@@ -374,6 +374,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (in_array($res['status'], ['Cancelled', 'Checked-out'], true)) {
                 throw new RuntimeException('Cannot change discounts on a ' . strtolower($res['status']) . ' reservation.');
             }
+            $grossForV = reservation_gross_subtotal($pdo, $id);
+            $rvCodeIn  = normalize_voucher_code((string)($_POST['resort_voucher_code'] ?? ''));
+            $pvCodeIn  = normalize_voucher_code((string)($_POST['platform_voucher_code'] ?? ''));
+            $rvObj     = validate_voucher_code($pdo, $rvCodeIn, 'resort', resort_id(), (string)$res['check_in_date'], $grossForV, $id);
+            $pvObj     = validate_voucher_code($pdo, $pvCodeIn, 'platform', resort_id(), (string)$res['check_in_date'], $grossForV, $id);
+            apply_reservation_vouchers($pdo, $id, $rvObj, $pvObj);
+
             $choice = trim((string)($_POST['discount_choice'] ?? 'none'));
             $note   = trim((string)($_POST['discount_note'] ?? ''));
             if ($choice === '' || $choice === 'none') {
@@ -389,7 +396,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                       WHERE reservation_id = ?'
                 )->execute([$id]);
                 recalc_total($pdo, $id);
-                flash('Discount removed. Booking total restored to regular price.');
+                flash(($rvObj || $pvObj) ? 'Vouchers updated on reservation.' : 'Discounts & vouchers cleared. Booking total restored to regular price.');
             } else {
                 $totalGuests = max(1, (int)$res['num_guests']);
                 $claimedCnt  = max(1, min($totalGuests, (int)($_POST['verified_senior_count'] ?? 1)));
@@ -535,6 +542,12 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
     <h2>Payment &amp; BIR Billing Summary</h2>
     <?php
       $grossTotal   = round($roomSum + $svcSum, 2);
+      $rvAmt        = (float)($res['resort_voucher_amount'] ?? 0);
+      $pvAmt        = (float)($res['platform_voucher_amount'] ?? 0);
+      $rvCode       = (string)($res['resort_voucher_code'] ?? '');
+      $pvCode       = (string)($res['platform_voucher_code'] ?? '');
+      $hasVouchers  = ($rvAmt > 0.004 && $rvCode !== '') || ($pvAmt > 0.004 && $pvCode !== '');
+      $afterVouchers = round(max(0.0, $grossTotal - $rvAmt - $pvAmt), 2);
       $totalPax     = max(1, (int)$res['num_guests']);
       $isSeniorClaim = (int)($res['has_senior_claim'] ?? 0) === 1 || in_array($res['discount_type'] ?? '', ['Senior', 'PWD'], true);
       $hasDisc      = !empty($res['discount_type']) || $isSeniorClaim;
@@ -543,11 +556,12 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       $discPct      = rtrim(rtrim(number_format((float)($res['discount_percent'] ?? 0), 2, '.', ''), '0'), '.');
       $discAmt      = (float)($res['discount_amount'] ?? 0);
       $activeOffers = active_special_discounts($pdo, resort_id(), (string)$res['check_in_date']);
+      $staffVouchers = active_vouchers_for_checkout($pdo, resort_id(), (string)$res['check_in_date'], false);
       $claimedSrCnt = max(1, min($totalPax, (int)($res['claimed_senior_count'] ?: 1)));
       $verifiedSrCnt = ($discSt === 'Approved' || $srVerSt === 'verified')
           ? max(1, min($totalPax, (int)($res['verified_senior_count'] ?: $claimedSrCnt)))
           : 0;
-      $raCalc = calculate_ra9994_discount($grossTotal, $totalPax, $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt, $paid);
+      $raCalc = calculate_ra9994_discount($afterVouchers, $totalPax, $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt, $paid);
       $overpayAmt = (float)($res['overpayment_amount'] ?? 0);
       if ($overpayAmt <= 0.004 && $paid > (float)$res['total_amount'] + 0.004) {
           $overpayAmt = round($paid - (float)$res['total_amount'], 2);
@@ -556,8 +570,18 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
     <dl class="facts">
       <dt><?= $res['booking_scope'] === 'Cottage' ? 'Cottage & entrance' : ($res['booking_scope'] === 'Rooms' ? 'Rooms' : 'Accommodation') ?></dt><dd class="num"><?= h(money($roomSum)) ?></dd>
       <dt>Add-ons</dt><dd class="num"><?= h(money($svcSum)) ?></dd>
-      <?php if ($hasDisc): ?>
+      <?php if ($hasDisc || $hasVouchers): ?>
         <dt>Regular total (12% VAT-incl.)</dt><dd class="num"><?= h(money($grossTotal)) ?></dd>
+      <?php endif; ?>
+      <?php if ($rvAmt > 0.004 && $rvCode !== ''): ?>
+        <dt>Resort voucher <code class="ref-code"><?= h($rvCode) ?></code> <span class="badge confirmed">Resort</span></dt>
+        <dd class="num">−<?= h(money($rvAmt)) ?></dd>
+      <?php endif; ?>
+      <?php if ($pvAmt > 0.004 && $pvCode !== ''): ?>
+        <dt>Platform voucher <code class="ref-code"><?= h($pvCode) ?></code> <span class="badge confirmed">Platform</span></dt>
+        <dd class="num">−<?= h(money($pvAmt)) ?></dd>
+      <?php endif; ?>
+      <?php if ($hasDisc): ?>
         <?php if ($isSeniorClaim): ?>
           <dt>VAT-Exempt Sales <small class="muted">(<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>/<?= $totalPax ?> pax senior base)</small></dt>
           <dd class="num"><?= h(money($raCalc['vat_exempt_sales'])) ?></dd>
@@ -653,7 +677,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       </div>
     <?php elseif (!$closed): ?>
       <div style="margin-top:12px">
-        <button type="button" class="btn sm" data-form-open="manage-discount-modal">Apply Senior (RA 9994) / PWD / Special discount</button>
+        <button type="button" class="btn sm" data-form-open="manage-discount-modal"><?= $hasVouchers ? 'Edit / Remove vouchers or apply discount' : 'Apply voucher / Senior (RA 9994) / PWD / Special discount' ?></button>
       </div>
     <?php endif; ?>
 
@@ -978,11 +1002,11 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
   </div>
 </div>
 
-<!-- Pop-up modal: Apply or change discount over the counter -->
+<!-- Pop-up modal: Apply or change vouchers & over-the-counter discount -->
 <div class="modal" id="manage-discount-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="mng-disc-title">
   <div class="modal-card form-card">
     <div class="modal-head">
-      <h2 id="mng-disc-title">Apply &amp; approve over-the-counter discount</h2>
+      <h2 id="mng-disc-title">Vouchers &amp; over-the-counter discount</h2>
       <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
     </div>
     <form method="post" class="stack">
@@ -997,7 +1021,25 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
             $curChoice = (string)$res['discount_type'];
         }
       ?>
-      <label><span>Discount type (Regular total: <?= h(money($grossTotal)) ?> · <?= $totalPax ?> total guests)</span>
+      <div class="grid-form two-col">
+        <label><span>Resort voucher code <small class="muted">(optional)</small></span>
+          <input type="text" name="resort_voucher_code" list="staff-rv-list" value="<?= h($rvCode) ?>" maxlength="30" placeholder="Leave blank for none" style="text-transform:uppercase">
+        </label>
+        <label><span>Platform voucher code <small class="muted">(optional)</small></span>
+          <input type="text" name="platform_voucher_code" list="staff-pv-list" value="<?= h($pvCode) ?>" maxlength="30" placeholder="Leave blank for none" style="text-transform:uppercase">
+        </label>
+      </div>
+      <datalist id="staff-rv-list">
+        <?php foreach ($staffVouchers['resort'] as $sv): ?>
+          <option value="<?= h($sv['code']) ?>"><?= h($sv['title'] . ' (' . voucher_value_label($sv) . ')') ?></option>
+        <?php endforeach; ?>
+      </datalist>
+      <datalist id="staff-pv-list">
+        <?php foreach ($staffVouchers['platform'] as $spv): ?>
+          <option value="<?= h($spv['code']) ?>"><?= h($spv['title'] . ' (' . voucher_value_label($spv) . ')') ?></option>
+        <?php endforeach; ?>
+      </datalist>
+      <label><span>Over-the-counter discount (Regular total: <?= h(money($grossTotal)) ?> · <?= $totalPax ?> total guests)</span>
         <select name="discount_choice">
           <option value="none"<?= $curChoice === 'none' ? ' selected' : '' ?>>No discount (full regular price)</option>
           <option value="Senior"<?= $curChoice === 'Senior' ? ' selected' : '' ?>>RA 9994 Senior Citizen (20% off + 12% VAT-exempt pro-rated share)</option>

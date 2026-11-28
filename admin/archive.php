@@ -24,6 +24,20 @@ if ($isSuper) {
         'search' => 't.name LIKE ? OR t.slug LIKE ? OR t.location LIKE ?',
         'n'      => 3,
     ];
+    $types['platform_vouchers'] = [
+        'label'  => 'Platform vouchers',
+        'badge'  => 'Platform voucher',
+        'one'    => 'platform voucher',
+        'table'  => 'voucher',
+        'pk'     => 'voucher_id',
+        'scope'  => 't.resort_id IS NULL',
+        'select' => "t.voucher_id AS id, CONCAT(t.code, ' · ', t.title) AS name,
+                     CONCAT_WS(' · ', IF(t.discount_kind = 'fixed', CONCAT('₱', FORMAT(t.discount_value, 2), ' off'), CONCAT(TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM t.discount_value)), '% off')), NULLIF(t.note, '')) AS detail,
+                     'All resorts (Platform)' AS resort_name, t.archived_at",
+        'from'   => 'voucher t',
+        'search' => 't.code LIKE ? OR t.title LIKE ? OR t.note LIKE ?',
+        'n'      => 3,
+    ];
 }
 $types['staff'] = [
     'label'  => 'Staff & admins',
@@ -79,6 +93,20 @@ $types['prices'] = [
                  COALESCE(r.name, '') AS resort_name, t.archived_at",
     'from'   => 'price_item t LEFT JOIN resort r ON r.resort_id = t.resort_id',
     'search' => 't.item_name LIKE ? OR t.category LIKE ? OR t.note LIKE ?',
+    'n'      => 3,
+];
+$types['resort_vouchers'] = [
+    'label'  => 'Resort vouchers',
+    'badge'  => 'Resort voucher',
+    'one'    => 'resort voucher',
+    'table'  => 'voucher',
+    'pk'     => 'voucher_id',
+    'scope'  => $isSuper ? 't.resort_id IS NOT NULL' : "t.resort_id = $RID",
+    'select' => "t.voucher_id AS id, CONCAT(t.code, ' · ', t.title) AS name,
+                 CONCAT_WS(' · ', IF(t.discount_kind = 'fixed', CONCAT('₱', FORMAT(t.discount_value, 2), ' off'), CONCAT(TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM t.discount_value)), '% off')), NULLIF(t.note, '')) AS detail,
+                 COALESCE(r.name, '') AS resort_name, t.archived_at",
+    'from'   => 'voucher t LEFT JOIN resort r ON r.resort_id = t.resort_id',
+    'search' => 't.code LIKE ? OR t.title LIKE ? OR t.note LIKE ?',
     'n'      => 3,
 ];
 $types['discounts'] = [

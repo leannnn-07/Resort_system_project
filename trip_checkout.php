@@ -45,7 +45,8 @@ foreach ($rows as $r) {
 $form       = ['first_name' => '', 'middle_name' => '', 'last_name' => '', 'email' => '', 'phone' => '', 'address' => ''];
 $bookerType = 'Adult';
 $discountChoice = 'none';
-$compValues = $svcOn = $svcQty = $reqs = [];   // each keyed by stay id
+$platformVoucherCode = '';
+$compValues = $svcOn = $svcQty = $reqs = $resortVoucherCodes = [];   // each keyed by stay id
 $error      = '';
 $notice     = '';
 
@@ -162,6 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $svcOn[$id]  = (array)($sp['svc_on'] ?? []);
                 $svcQty[$id] = (array)($sp['svc_qty'] ?? []);
                 $reqs[$id]   = $str($sp['requests'] ?? '');
+                $resortVoucherCodes[$id] = normalize_voucher_code($str($sp['resort_voucher_code'] ?? ''));
                 $ct = array_values((array)($sp['comp_type'] ?? []));
                 $cf = array_values((array)($sp['comp_first'] ?? []));
                 $cm = array_values((array)($sp['comp_middle'] ?? []));
@@ -196,8 +198,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $discountChoice = $str($_POST['discount_choice'] ?? 'none');
             $claimedSeniors = max(1, (int)($_POST['claimed_senior_count'] ?? 1));
+            $platformVoucherCode = normalize_voucher_code($str($_POST['platform_voucher_code'] ?? ''));
+            $firstStayDate = (string)($rows[0]['check_in'] ?? today());
+            $tripPlatformVoucher = validate_voucher_code($pdo, $platformVoucherCode, 'platform', 0, $firstStayDate, 0.0, 0, false);
 
             $extras = [];
+            $platformAppliedCount = 0;
             foreach ($rows as $row) {
                 $id = $row['id'];
                 $sp = (array)($stayPost[$id] ?? []);
@@ -206,6 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new RuntimeException('Special requests can be up to 500 characters.');
                     }
                     $chosen = [];
+                    $stayAddonSum = 0.0;
                     foreach ($services[$row['slug']] as $s) {
                         $sid = (int)$s['service_id'];
                         if (!empty($svcOn[$id][$sid])) {
@@ -214,6 +221,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 throw new RuntimeException('Service quantities must be between 1 and 20.');
                             }
                             $chosen[$sid] = $q;
+                            $stayAddonSum += (float)$s['unit_price'] * $q;
+                        }
+                    }
+                    $stayGross = round((float)$row['total'] + $stayAddonSum, 2);
+                    $stayResortVoucher = validate_voucher_code(
+                        $pdo,
+                        $resortVoucherCodes[$id] ?? '',
+                        'resort',
+                        (int)$row['resort']['resort_id'],
+                        (string)$row['check_in'],
+                        $stayGross
+                    );
+                    $stayPlatVoucher = null;
+                    if ($tripPlatformVoucher) {
+                        $validDates = (empty($tripPlatformVoucher['start_date']) || $row['check_in'] >= $tripPlatformVoucher['start_date'])
+                                   && (empty($tripPlatformVoucher['end_date'])   || $row['check_in'] <= $tripPlatformVoucher['end_date']);
+                        $meetsMin = (float)$tripPlatformVoucher['min_spend'] <= 0.004 || $stayGross + 0.004 >= (float)$tripPlatformVoucher['min_spend'];
+                        if ($validDates && $meetsMin) {
+                            $stayPlatVoucher = $tripPlatformVoucher;
+                            $platformAppliedCount++;
                         }
                     }
                     $maxStayCap = max(1, (int)$row['capacity']);
@@ -231,7 +258,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } catch (RuntimeException $e) {
                     throw new RuntimeException(trip_stay_name($row) . ': ' . $e->getMessage());
                 }
-                $extras[$id] = ['companions' => $comp, 'adults' => $numA, 'children' => $numC, 'services' => $chosen, 'requests' => $reqs[$id], 'discount' => $stayDisc];
+                $extras[$id] = [
+                    'companions'       => $comp,
+                    'adults'           => $numA,
+                    'children'         => $numC,
+                    'services'         => $chosen,
+                    'requests'         => $reqs[$id],
+                    'resort_voucher'   => $stayResortVoucher,
+                    'platform_voucher' => $stayPlatVoucher,
+                    'discount'         => $stayDisc,
+                ];
+            }
+            if ($tripPlatformVoucher && $platformAppliedCount === 0) {
+                throw new RuntimeException('Platform voucher "' . $tripPlatformVoucher['code'] . '" does not meet the minimum spend or valid dates for any stay in your trip.');
             }
 
             $data = [
@@ -394,8 +433,21 @@ site_start('Book your trip', 'trip', 'no-nav');
         <?php endif; ?>
         <?= companion_fields($row['adults'], $row['children'], $compValues[$id] ?? [], true, $ns, (int)$row['capacity']) ?>
 
-        <details class="tfs-more"<?= $has ? ' open' : '' ?>>
-          <summary>Add-ons and requests <small class="muted">(optional)</small></summary>
+        <details class="tfs-more"<?= ($has || !empty($resortVoucherCodes[$id])) ? ' open' : '' ?>>
+          <summary>Resort voucher, add-ons &amp; requests <small class="muted">(optional)</small></summary>
+          <?php $stayResVouchers = active_vouchers_for_checkout($pdo, (int)$row['resort']['resort_id'], (string)$row['check_in'], true)['resort']; ?>
+          <label style="margin-bottom:10px"><span>Resort voucher code <small class="muted">(<?= h($row['resort']['name']) ?>)</small></span>
+            <input type="text" id="rv-stay-<?= h($id) ?>" name="<?= h($ns) ?>[resort_voucher_code]" value="<?= h($resortVoucherCodes[$id] ?? '') ?>" maxlength="30" placeholder="Optional resort voucher code" style="text-transform:uppercase" autocapitalize="characters">
+          </label>
+          <?php if ($stayResVouchers): ?>
+          <div class="voucher-chips" style="margin-bottom:10px">
+            <?php foreach ($stayResVouchers as $srv): ?>
+              <button type="button" class="voucher-chip" data-voucher-pick="rv-stay-<?= h($id) ?>" data-code="<?= h($srv['code']) ?>">
+                <strong><?= h($srv['code']) ?></strong> · <?= h(voucher_value_label($srv)) ?>
+              </button>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
           <?php if ($services[$row['slug']]): ?>
           <div class="addon-pick">
             <?php foreach ($services[$row['slug']] as $s): $sid = (int)$s['service_id']; ?>
@@ -417,15 +469,30 @@ site_start('Book your trip', 'trip', 'no-nav');
       <?php endforeach; ?>
       </div>
 
+      <?php $tripPlatVouchers = active_vouchers_for_checkout($pdo, null, (string)($rows[0]['check_in'] ?? today()), true)['platform']; ?>
       <div class="pay-section">
         <div class="pay-sec-head">
           <span class="pay-sec-num">3</span>
           <div>
-            <h2 class="pay-sec-title">Over-the-Counter Discounts <small class="muted">(optional)</small></h2>
-            <p class="pay-sec-sub">Initial online downpayment uses the regular rate. No ID photo upload is needed—Senior Citizen (RA 9994) and PWD discounts are verified and approved over the counter by staff, admin, or superadmin.</p>
+            <h2 class="pay-sec-title">Platform Voucher &amp; Over-the-Counter Discounts <small class="muted">(optional)</small></h2>
+            <p class="pay-sec-sub">Apply a <strong>Platform Voucher</strong> (created by Superadmin and valid across resorts), or declare a Senior Citizen (RA 9994) / PWD over-the-counter discount.</p>
           </div>
         </div>
-        <label><span>Discount / claim type</span>
+        <div style="margin-bottom:14px">
+          <label><span>Platform voucher code <small class="muted">(optional · applies across eligible stays)</small></span>
+            <input type="text" name="platform_voucher_code" id="trip-platform-voucher" value="<?= h($platformVoucherCode) ?>" maxlength="30" placeholder="e.g. ZAMBO15" style="text-transform:uppercase" autocapitalize="characters" autocomplete="off">
+          </label>
+          <?php if ($tripPlatVouchers): ?>
+          <div class="voucher-chips">
+            <?php foreach ($tripPlatVouchers as $tpv): ?>
+              <button type="button" class="voucher-chip is-platform" data-voucher-pick="trip-platform-voucher" data-code="<?= h($tpv['code']) ?>">
+                <strong><?= h($tpv['code']) ?></strong> · <?= h(voucher_value_label($tpv)) ?><?= (float)$tpv['min_spend'] > 0.004 ? ' (min ' . h(money($tpv['min_spend'])) . ')' : '' ?>
+              </button>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+        </div>
+        <label><span>Over-the-counter discount / claim type</span>
           <select name="discount_choice" id="discount-choice">
             <option value="none" data-is-statutory="0"<?= $discountChoice === 'none' ? ' selected' : '' ?>>No discount (regular rate)</option>
             <option value="Senior" data-is-statutory="1"<?= $discountChoice === 'Senior' ? ' selected' : '' ?>>Senior Citizen Discount — RA 9994 (20% off + 12% VAT-exempt pro-rated share · verified over the counter)</option>
@@ -518,6 +585,14 @@ site_start('Book your trip', 'trip', 'no-nav');
   }
   discSel.addEventListener('change', syncDisc);
   syncDisc();
+  document.addEventListener('click', function (e) {
+    var chip = e.target.closest ? e.target.closest('[data-voucher-pick]') : null;
+    if (!chip) return;
+    var targetIn = document.getElementById(chip.getAttribute('data-voucher-pick'));
+    if (!targetIn) return;
+    var code = chip.getAttribute('data-code') || '';
+    targetIn.value = targetIn.value.trim().toUpperCase() === code ? '' : code;
+  });
 })();
 </script>
 <?php site_end();

@@ -776,18 +776,23 @@ function create_booking_rows(PDO $pdo, array $d): array
         }
 
         save_companions($pdo, $reservationId, $d['companions'] ?? []);
+        if (!empty($d['resort_voucher']) || !empty($d['platform_voucher'])) {
+            apply_reservation_vouchers($pdo, $reservationId, $d['resort_voucher'] ?? null, $d['platform_voucher'] ?? null);
+        }
         if (!empty($d['discount']) && is_array($d['discount'])) {
             apply_reservation_discount_data($pdo, $reservationId, $d['discount']);
         }
         recalc_total($pdo, $reservationId);
 
-        // Rule 1: Snapshot required downpayment strictly from the REGULAR (non-discounted) subtotal.
+        // Snapshot required downpayment from subtotal after validated vouchers, BEFORE unverified OTC discounts.
         $grossSubtotal = reservation_gross_subtotal($pdo, $reservationId);
-        $totStmt = $pdo->prepare('SELECT total_amount FROM reservation WHERE reservation_id = ?');
-        $totStmt->execute([$reservationId]);
-        $totalAmount = (float)$totStmt->fetchColumn();
+        $vDedStmt = $pdo->prepare('SELECT total_amount, COALESCE(resort_voucher_amount, 0) + COALESCE(platform_voucher_amount, 0) AS v_ded FROM reservation WHERE reservation_id = ?');
+        $vDedStmt->execute([$reservationId]);
+        $vDedRow     = $vDedStmt->fetch() ?: ['total_amount' => 0, 'v_ded' => 0];
+        $totalAmount = (float)$vDedRow['total_amount'];
+        $baseForDp   = round(max(0.0, $grossSubtotal - (float)$vDedRow['v_ded']), 2);
         $payRules    = resort_payment_rules();
-        $reqDp       = $payRules['enabled'] ? calc_downpayment($grossSubtotal, $payRules['downpayment_percent']) : 0.0;
+        $reqDp       = $payRules['enabled'] ? calc_downpayment($baseForDp, $payRules['downpayment_percent']) : 0.0;
         $pdo->prepare('UPDATE reservation SET required_downpayment = ? WHERE reservation_id = ?')
             ->execute([$reqDp, $reservationId]);
 
@@ -801,9 +806,17 @@ function create_booking_rows(PDO $pdo, array $d): array
             $datesLabel = $isCottage
                 ? date('M j', strtotime($d['check_in']))
                 : (date('M j', strtotime($d['check_in'])) . '–' . date('M j', strtotime($d['check_out'])));
-            $discNotice = (!empty($d['discount']['type']) && $d['discount']['type'] !== 'none')
-                ? (' · Discount claim (' . ($d['discount']['label'] ?? $d['discount']['type']) . ')')
-                : '';
+            $vTags = [];
+            if (!empty($d['resort_voucher']['code'])) {
+                $vTags[] = 'Resort voucher ' . $d['resort_voucher']['code'];
+            }
+            if (!empty($d['platform_voucher']['code'])) {
+                $vTags[] = 'Platform voucher ' . $d['platform_voucher']['code'];
+            }
+            if (!empty($d['discount']['type']) && $d['discount']['type'] !== 'none') {
+                $vTags[] = 'Discount claim (' . ($d['discount']['label'] ?? $d['discount']['type']) . ')';
+            }
+            $discNotice = $vTags ? (' · ' . implode(' · ', $vTags)) : '';
             add_staff_notification(
                 $pdo,
                 resort_id(),
@@ -1031,4 +1044,155 @@ function staff_decide_discount(
 
     $st->execute([$reservationId]);
     return $st->fetch() ?: $res;
+}
+
+
+// ---------- Resort Vouchers (Resort Admin) & Platform Vouchers (Superadmin Only) ----------
+
+/** Clean and uppercase a voucher code. */
+function normalize_voucher_code(string $raw): string
+{
+    return strtoupper(trim($raw));
+}
+
+/** Human-readable discount label for a voucher row, e.g. "15% off" or "₱500.00 off". */
+function voucher_value_label(array $v): string
+{
+    if (($v['discount_kind'] ?? 'percent') === 'fixed') {
+        return money((float)$v['discount_value']) . ' off';
+    }
+    $pct = rtrim(rtrim(number_format((float)$v['discount_value'], 2, '.', ''), '0'), '.');
+    return $pct . '% off';
+}
+
+/** Number of non-cancelled reservations that have redeemed $voucherId. */
+function voucher_used_count(PDO $pdo, int $voucherId, int $excludeReservationId = 0): int
+{
+    try {
+        $st = $pdo->prepare(
+            "SELECT COUNT(*) FROM reservation
+              WHERE status <> 'Cancelled'
+                AND reservation_id <> ?
+                AND (resort_voucher_id = ? OR platform_voucher_id = ?)"
+        );
+        $st->execute([$excludeReservationId, $voucherId, $voucherId]);
+        return (int)$st->fetchColumn();
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/**
+ * Return active vouchers grouped into ['resort' => [...], 'platform' => [...]] for checkout display / staff pickers.
+ * When $publicOnly = true, only vouchers marked is_public = 1 are returned (guests can still type secret codes manually).
+ */
+function active_vouchers_for_checkout(PDO $pdo, ?int $resortId, ?string $stayDate = null, bool $publicOnly = true): array
+{
+    $out = ['resort' => [], 'platform' => []];
+    try {
+        $sql = 'SELECT * FROM voucher WHERE is_active = 1 AND archived_at IS NULL';
+        $params = [];
+        if ($publicOnly) {
+            $sql .= ' AND is_public = 1';
+        }
+        if ($resortId !== null && $resortId > 0) {
+            $sql .= ' AND (resort_id IS NULL OR resort_id = :rid)';
+            $params['rid'] = $resortId;
+        } else {
+            $sql .= ' AND resort_id IS NULL';
+        }
+        if ($stayDate !== null && valid_date($stayDate)) {
+            $sql .= ' AND (start_date IS NULL OR start_date <= :d1) AND (end_date IS NULL OR end_date >= :d2)';
+            $params['d1'] = $stayDate;
+            $params['d2'] = $stayDate;
+        }
+        $sql .= ' ORDER BY resort_id IS NULL ASC, discount_value DESC, voucher_id DESC';
+        $st = $pdo->prepare($sql);
+        $st->execute($params);
+        foreach ($st->fetchAll() as $v) {
+            if ($v['max_uses'] !== null && voucher_used_count($pdo, (int)$v['voucher_id']) >= (int)$v['max_uses']) {
+                continue;
+            }
+            if ($v['resort_id'] === null) {
+                $out['platform'][] = $v;
+            } else {
+                $out['resort'][] = $v;
+            }
+        }
+    } catch (Throwable $e) {
+        // Table not ready yet
+    }
+    return $out;
+}
+
+/**
+ * Validate a typed or selected voucher code for $expectedScope ('resort' or 'platform').
+ * Returns the voucher row or null when $code is blank. Throws RuntimeException with a clear message if invalid.
+ */
+function validate_voucher_code(
+    PDO $pdo,
+    string $code,
+    string $expectedScope,
+    int $resortId,
+    string $stayDate,
+    float $grossSubtotal = 0.0,
+    int $excludeReservationId = 0,
+    bool $enforceMinSpend = true
+): ?array {
+    $code = normalize_voucher_code($code);
+    if ($code === '') {
+        return null;
+    }
+    $st = $pdo->prepare('SELECT * FROM voucher WHERE code = ? AND archived_at IS NULL LIMIT 1');
+    $st->execute([$code]);
+    $v = $st->fetch();
+    if (!$v) {
+        throw new RuntimeException('Voucher code "' . $code . '" is not valid or no longer exists.');
+    }
+    if ($expectedScope === 'platform' && $v['resort_id'] !== null) {
+        throw new RuntimeException('"' . $code . '" is a Resort Voucher, not a Platform Voucher. Enter it in the Resort Voucher field instead.');
+    }
+    if ($expectedScope === 'resort') {
+        if ($v['resort_id'] === null) {
+            throw new RuntimeException('"' . $code . '" is a Platform Voucher. Enter it in the Platform Voucher field instead.');
+        }
+        if ((int)$v['resort_id'] !== $resortId) {
+            throw new RuntimeException('Resort voucher "' . $code . '" belongs to another resort and cannot be used here.');
+        }
+    }
+    if (!(int)$v['is_active']) {
+        throw new RuntimeException('Voucher "' . $code . '" is currently inactive.');
+    }
+    if (!empty($v['start_date']) && valid_date($stayDate) && $stayDate < $v['start_date']) {
+        throw new RuntimeException('Voucher "' . $code . '" is only valid starting ' . fdate((string)$v['start_date']) . '.');
+    }
+    if (!empty($v['end_date']) && valid_date($stayDate) && $stayDate > $v['end_date']) {
+        throw new RuntimeException('Voucher "' . $code . '" expired on ' . fdate((string)$v['end_date']) . '.');
+    }
+    if ($v['max_uses'] !== null && voucher_used_count($pdo, (int)$v['voucher_id'], $excludeReservationId) >= (int)$v['max_uses']) {
+        throw new RuntimeException('Voucher "' . $code . '" has already reached its maximum redemption limit.');
+    }
+    if ($enforceMinSpend && (float)$v['min_spend'] > 0.004 && $grossSubtotal + 0.004 < (float)$v['min_spend']) {
+        throw new RuntimeException('Voucher "' . $code . '" requires a minimum booking subtotal of ' . money((float)$v['min_spend']) . '.');
+    }
+    return $v;
+}
+
+/** Persist validated Resort Voucher and/or Platform Voucher references on a reservation (before recalc_total). */
+function apply_reservation_vouchers(PDO $pdo, int $reservationId, ?array $resortVoucher, ?array $platformVoucher): void
+{
+    $pdo->prepare(
+        'UPDATE reservation
+            SET resort_voucher_id   = ?,
+                resort_voucher_code = ?,
+                platform_voucher_id   = ?,
+                platform_voucher_code = ?
+          WHERE reservation_id = ?'
+    )->execute([
+        $resortVoucher ? (int)$resortVoucher['voucher_id'] : null,
+        $resortVoucher ? (string)$resortVoucher['code'] : null,
+        $platformVoucher ? (int)$platformVoucher['voucher_id'] : null,
+        $platformVoucher ? (string)$platformVoucher['code'] : null,
+        $reservationId,
+    ]);
 }

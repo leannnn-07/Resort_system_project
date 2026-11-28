@@ -277,6 +277,12 @@ if ($justBooked) {
     <h2>Payment &amp; Billing Breakdown</h2>
     <?php
       $grossAmt     = reservation_gross_subtotal($pdo, $id);
+      $rvAmt        = (float)($res['resort_voucher_amount'] ?? 0);
+      $pvAmt        = (float)($res['platform_voucher_amount'] ?? 0);
+      $rvCode       = (string)($res['resort_voucher_code'] ?? '');
+      $pvCode       = (string)($res['platform_voucher_code'] ?? '');
+      $hasVouchers  = ($rvAmt > 0.004 && $rvCode !== '') || ($pvAmt > 0.004 && $pvCode !== '');
+      $afterVouchers = round(max(0.0, $grossAmt - $rvAmt - $pvAmt), 2);
       $totalPax     = max(1, (int)$res['num_guests']);
       $isSeniorClaim = (int)($res['has_senior_claim'] ?? 0) === 1 || in_array($res['discount_type'] ?? '', ['Senior', 'PWD'], true);
       $hasDisc      = !empty($res['discount_type']) || $isSeniorClaim;
@@ -288,15 +294,25 @@ if ($justBooked) {
       $verifiedSrCnt = ($discSt === 'Approved' || $srVerSt === 'verified')
           ? max(1, min($totalPax, (int)($res['verified_senior_count'] ?: $claimedSrCnt)))
           : 0;
-      $raCalc = calculate_ra9994_discount($grossAmt, $totalPax, $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt, $paid);
+      $raCalc = calculate_ra9994_discount($afterVouchers, $totalPax, $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt, $paid);
       $overpayAmt = (float)($res['overpayment_amount'] ?? 0);
       if ($overpayAmt <= 0.004 && $paid > (float)$res['total_amount'] + 0.004) {
           $overpayAmt = round($paid - (float)$res['total_amount'], 2);
       }
     ?>
     <dl class="facts totals">
-      <?php if ($hasDisc): ?>
+      <?php if ($hasDisc || $hasVouchers): ?>
         <dt>Regular price (12% VAT-incl.)</dt><dd class="num"><?= h(money($grossAmt)) ?></dd>
+      <?php endif; ?>
+      <?php if ($rvAmt > 0.004 && $rvCode !== ''): ?>
+        <dt>Resort voucher <code class="ref-code"><?= h($rvCode) ?></code></dt>
+        <dd class="num">−<?= h(money($rvAmt)) ?></dd>
+      <?php endif; ?>
+      <?php if ($pvAmt > 0.004 && $pvCode !== ''): ?>
+        <dt>Platform voucher <code class="ref-code"><?= h($pvCode) ?></code></dt>
+        <dd class="num">−<?= h(money($pvAmt)) ?></dd>
+      <?php endif; ?>
+      <?php if ($hasDisc): ?>
         <?php if ($isSeniorClaim): ?>
           <dt>VAT-Exempt Sales <small class="muted">(<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>/<?= $totalPax ?> pax senior base)</small></dt>
           <dd class="num"><?= h(money($raCalc['vat_exempt_sales'])) ?></dd>

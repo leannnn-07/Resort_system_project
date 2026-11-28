@@ -136,15 +136,16 @@ admin_head(
 <nav class="seg" aria-label="Pricing and add-ons">
   <a href="pricelist.php">Cottages &amp; Entrance</a>
   <a href="services.php">Add-ons</a>
+  <a href="resort_vouchers.php">Resort vouchers</a>
   <a href="discounts.php" aria-current="page">Special discounts</a>
 </nav>
 
 <section class="panel" style="margin-bottom:16px">
-  <h2 style="margin:0 0 6px;font-size:16px">How discounts work</h2>
+  <h2 style="margin:0 0 6px;font-size:16px">How discounts &amp; vouchers work</h2>
   <p class="muted" style="margin:0">
     All discounts are deducted directly from the original price—no separate Senior, PWD, or promo prices need to be added to the Price List.
-    Guests can request a <strong>Senior Citizen (RA 9994 · 20% + VAT-exempt pro-rated share)</strong>, <strong>PWD (20% + VAT-exempt pro-rated share)</strong>, or any active <strong>Special discount</strong> below during booking without uploading any ID photo.
-    Superadmin, Admin, and Staff verify and approve all discounts over the counter upon arrival.
+    Resort Admins can create <strong><a href="resort_vouchers.php">Resort Vouchers</a></strong> for this resort, while the Superadmin manages platform-wide <strong><?= $isSuper ? '<a href="platform_vouchers.php">Platform Vouchers</a>' : 'Platform Vouchers' ?></strong> across all resorts.
+    Guests can also request a <strong>Senior Citizen (RA 9994 · 20% + VAT-exempt pro-rated share)</strong>, <strong>PWD</strong>, or <strong>Special discount</strong> below, verified over the counter upon arrival.
   </p>
 </section>
 

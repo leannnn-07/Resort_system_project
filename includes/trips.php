@@ -323,6 +323,8 @@ function create_trip_booking(PDO $pdo, array $rows, array $guest, array $extras)
                 'first_name' => $guest['first_name'], 'middle_name' => (string)($guest['middle_name'] ?? ''), 'last_name' => $guest['last_name'], 'email' => $guest['email'],
                 'phone' => $guest['phone'], 'address' => $guest['address'], 'booker_type' => $guest['booker_type'],
                 'requests' => (string)($x['requests'] ?? ''), 'services' => (array)($x['services'] ?? []), 'companions' => (array)($x['companions'] ?? []),
+                'resort_voucher' => $x['resort_voucher'] ?? null,
+                'platform_voucher' => $x['platform_voucher'] ?? null,
                 'discount' => (array)($x['discount'] ?? ($guest['discount'] ?? [])),
             ];
             try {

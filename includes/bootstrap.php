@@ -309,12 +309,36 @@ try {
         CONSTRAINT fk_rd_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
 
+    // Vouchers: resort_id IS NULL = Platform Voucher (created strictly by Superadmin); resort_id = INT = Resort Voucher (created by Resort Admin).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS voucher (
+        voucher_id     INT AUTO_INCREMENT PRIMARY KEY,
+        resort_id      INT NULL,
+        code           VARCHAR(40) NOT NULL,
+        title          VARCHAR(100) NOT NULL,
+        discount_kind  VARCHAR(10) NOT NULL DEFAULT 'percent',
+        discount_value DECIMAL(10,2) NOT NULL DEFAULT 10.00,
+        min_spend      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+        max_uses       INT NULL,
+        start_date     DATE NULL,
+        end_date       DATE NULL,
+        is_public      TINYINT(1) NOT NULL DEFAULT 1,
+        is_active      TINYINT(1) NOT NULL DEFAULT 1,
+        note           VARCHAR(200) NULL,
+        created_by     INT NULL,
+        created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        archived_at    DATETIME NULL,
+        INDEX idx_voucher_code (code),
+        INDEX idx_voucher_resort (resort_id, is_active),
+        CONSTRAINT fk_voucher_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
     $discCols = $pdo->query(
         "SELECT column_name FROM information_schema.columns
           WHERE table_schema = DATABASE() AND table_name = 'reservation'
             AND column_name IN (
               'discount_type','discount_label','discount_percent','discount_amount','discount_status','discount_id_image','discount_offer_id','discount_verified_at','discount_verified_by','discount_approver_name','discount_note',
-              'has_senior_claim','claimed_senior_count','verified_senior_count','senior_verification_status','senior_full_name','osca_or_gov_id_number','id_image_path','senior_physical_present','vat_exempt_sales','vatable_sales','vat_amount','senior_discount_amount','overpayment_amount','overpayment_resolution'
+              'has_senior_claim','claimed_senior_count','verified_senior_count','senior_verification_status','senior_full_name','osca_or_gov_id_number','id_image_path','senior_physical_present','vat_exempt_sales','vatable_sales','vat_amount','senior_discount_amount','overpayment_amount','overpayment_resolution',
+              'resort_voucher_id','resort_voucher_code','resort_voucher_amount','platform_voucher_id','platform_voucher_code','platform_voucher_amount'
             )"
     )->fetchAll(PDO::FETCH_COLUMN);
     $addCol = function (string $col, string $def) use ($pdo, $discCols): void {
@@ -347,6 +371,12 @@ try {
     $addCol('senior_discount_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER vat_amount');
     $addCol('overpayment_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER senior_discount_amount');
     $addCol('overpayment_resolution', 'VARCHAR(30) NULL AFTER overpayment_amount');
+    $addCol('resort_voucher_id', 'INT NULL AFTER overpayment_resolution');
+    $addCol('resort_voucher_code', 'VARCHAR(40) NULL AFTER resort_voucher_id');
+    $addCol('resort_voucher_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER resort_voucher_code');
+    $addCol('platform_voucher_id', 'INT NULL AFTER resort_voucher_amount');
+    $addCol('platform_voucher_code', 'VARCHAR(40) NULL AFTER platform_voucher_id');
+    $addCol('platform_voucher_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER platform_voucher_code');
     // Ensure no ID image paths or ID numbers are ever stored in reservation rows.
     $pdo->exec('UPDATE reservation SET discount_id_image = NULL, id_image_path = NULL, osca_or_gov_id_number = NULL WHERE discount_id_image IS NOT NULL OR id_image_path IS NOT NULL OR osca_or_gov_id_number IS NOT NULL');
 } catch (Throwable $e) {
@@ -677,10 +707,29 @@ function calculate_ra9994_discount(
     ];
 }
 
+/** Calculate PHP deduction for a single voucher row against a regular booking subtotal ($gross). */
+function calculate_voucher_deduction(?array $voucher, float $gross): float
+{
+    if (!$voucher || $gross <= 0.004) {
+        return 0.0;
+    }
+    $minSpend = (float)($voucher['min_spend'] ?? 0.0);
+    if ($minSpend > 0.004 && $gross + 0.004 < $minSpend) {
+        return 0.0;
+    }
+    $kind = (string)($voucher['discount_kind'] ?? 'percent');
+    $val  = max(0.0, (float)($voucher['discount_value'] ?? 0.0));
+    if ($kind === 'fixed') {
+        return round(min($gross * 0.90, $val), 2);
+    }
+    $pct = min(90.0, $val);
+    return round($gross * $pct / 100, 2);
+}
+
 /**
- * Rebuild reservation.total_amount and BIR split-billing fields from original subtotal.
- * Downpayment during online checkout is strictly calculated from the regular (non-discounted) total,
- * and the discount is only deducted upon front-desk/admin verification.
+ * Rebuild reservation.total_amount, voucher deductions, and BIR split-billing fields from original subtotal.
+ * Validated Resort & Platform Vouchers deduct immediately; Over-the-Counter Senior/PWD/Special discounts
+ * deduct only upon front-desk/admin verification.
  */
 function recalc_total(PDO $pdo, int $reservationId): void
 {
@@ -689,11 +738,32 @@ function recalc_total(PDO $pdo, int $reservationId): void
         'SELECT resort_id, num_adults, num_children, num_guests,
                 discount_type, discount_percent, discount_status,
                 has_senior_claim, claimed_senior_count, verified_senior_count, senior_verification_status,
+                resort_voucher_id, platform_voucher_id,
                 required_downpayment
            FROM reservation WHERE reservation_id = ?'
     );
     $st->execute([$reservationId]);
     $row = $st->fetch() ?: [];
+
+    // 1. Resort Voucher & Platform Voucher deductions
+    $rvAmt = 0.0;
+    $pvAmt = 0.0;
+    $maxVoucherCap = round($gross * 0.90, 2);
+    if (!empty($row['resort_voucher_id'])) {
+        $vst = $pdo->prepare('SELECT * FROM voucher WHERE voucher_id = ?');
+        $vst->execute([(int)$row['resort_voucher_id']]);
+        if ($rv = $vst->fetch()) {
+            $rvAmt = min($maxVoucherCap, calculate_voucher_deduction($rv, $gross));
+        }
+    }
+    if (!empty($row['platform_voucher_id'])) {
+        $vst = $pdo->prepare('SELECT * FROM voucher WHERE voucher_id = ?');
+        $vst->execute([(int)$row['platform_voucher_id']]);
+        if ($pv = $vst->fetch()) {
+            $pvAmt = min(round(max(0.0, $maxVoucherCap - $rvAmt), 2), calculate_voucher_deduction($pv, $gross));
+        }
+    }
+    $afterVouchers = round(max(0.0, $gross - $rvAmt - $pvAmt), 2);
 
     $totalGuests = max(1, (int)($row['num_guests'] ?? ((int)($row['num_adults'] ?? 1) + (int)($row['num_children'] ?? 0))));
     $discType    = (string)($row['discount_type'] ?? '');
@@ -707,15 +777,17 @@ function recalc_total(PDO $pdo, int $reservationId): void
         $verifiedCnt = ($srStatus === 'verified' || $discStatus === 'Approved')
             ? max(1, min($totalGuests, (int)($row['verified_senior_count'] ?: $claimedCnt)))
             : 0;
-        $calc = calculate_ra9994_discount($gross, $totalGuests, $verifiedCnt, $paidSoFar);
+        $calc = calculate_ra9994_discount($afterVouchers, $totalGuests, $verifiedCnt, $paidSoFar);
         // Estimate for pending display
-        $estCalc = calculate_ra9994_discount($gross, $totalGuests, $claimedCnt, $paidSoFar);
-        $net     = $verifiedCnt > 0 ? $calc['final_discounted_total'] : $gross;
+        $estCalc = calculate_ra9994_discount($afterVouchers, $totalGuests, $claimedCnt, $paidSoFar);
+        $net     = $verifiedCnt > 0 ? $calc['final_discounted_total'] : $afterVouchers;
         $discAmt = $verifiedCnt > 0 ? $calc['total_savings'] : $estCalc['total_savings'];
 
         $pdo->prepare(
             'UPDATE reservation
-                SET discount_amount = ?,
+                SET resort_voucher_amount = ?,
+                    platform_voucher_amount = ?,
+                    discount_amount = ?,
                     vat_exempt_sales = ?,
                     vatable_sales = ?,
                     vat_amount = ?,
@@ -724,6 +796,8 @@ function recalc_total(PDO $pdo, int $reservationId): void
                     total_amount = ?
               WHERE reservation_id = ?'
         )->execute([
+            $rvAmt,
+            $pvAmt,
             $discAmt,
             $calc['vat_exempt_sales'],
             $calc['vatable_sales'],
@@ -734,19 +808,21 @@ function recalc_total(PDO $pdo, int $reservationId): void
             $reservationId,
         ]);
     } else {
-        // Promotional / Special Offer percentage discount (or no discount)
+        // Promotional / Special Offer percentage discount (or no OTC discount)
         $pct     = max(0.0, min(90.0, (float)($row['discount_percent'] ?? 0)));
         $discAmt = ($pct > 0 && in_array($discStatus, ['Pending', 'Approved'], true))
-            ? round($gross * $pct / 100, 2)
+            ? round($afterVouchers * $pct / 100, 2)
             : 0.0;
-        $net     = ($discStatus === 'Approved') ? round(max(0.0, $gross - $discAmt), 2) : $gross;
+        $net     = ($discStatus === 'Approved') ? round(max(0.0, $afterVouchers - $discAmt), 2) : $afterVouchers;
         $vatable = round($net / 1.12, 2);
         $vatAmt  = round($net - $vatable, 2);
         $overpay = ($paidSoFar > $net + 0.004) ? round($paidSoFar - $net, 2) : 0.0;
 
         $pdo->prepare(
             'UPDATE reservation
-                SET discount_amount = ?,
+                SET resort_voucher_amount = ?,
+                    platform_voucher_amount = ?,
+                    discount_amount = ?,
                     vat_exempt_sales = 0.00,
                     vatable_sales = ?,
                     vat_amount = ?,
@@ -754,17 +830,17 @@ function recalc_total(PDO $pdo, int $reservationId): void
                     overpayment_amount = ?,
                     total_amount = ?
               WHERE reservation_id = ?'
-        )->execute([$discAmt, $vatable, $vatAmt, $overpay, $net, $reservationId]);
+        )->execute([$rvAmt, $pvAmt, $discAmt, $vatable, $vatAmt, $overpay, $net, $reservationId]);
     }
 
-    // Rule 1: Downpayment during online checkout is strictly calculated from the REGULAR (non-discounted) total ($gross).
+    // Online downpayment uses subtotal after validated vouchers ($afterVouchers), before unverified OTC discounts.
     if (!empty($row['resort_id']) && (float)($row['required_downpayment'] ?? 0) > 0) {
         $rStmt = $pdo->prepare('SELECT online_payment_enabled, downpayment_percent FROM resort WHERE resort_id = ?');
         $rStmt->execute([(int)$row['resort_id']]);
         if ($rRow = $rStmt->fetch()) {
             $on  = (int)($rRow['online_payment_enabled'] ?? 1) === 1;
             $dpP = $on ? max(0, min(100, (int)($rRow['downpayment_percent'] ?? 50))) : 0;
-            $reqDp = ($on && $dpP > 0) ? ($dpP >= 100 ? $gross : round($gross * $dpP / 100, 2)) : 0.0;
+            $reqDp = ($on && $dpP > 0) ? ($dpP >= 100 ? $afterVouchers : round($afterVouchers * $dpP / 100, 2)) : 0.0;
             $pdo->prepare('UPDATE reservation SET required_downpayment = ? WHERE reservation_id = ?')
                 ->execute([$reqDp, $reservationId]);
         }

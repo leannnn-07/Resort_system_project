@@ -7,7 +7,7 @@ USE resort_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS staff_notification_read, staff_notification, resort_photo, review_media, review, password_reset, reservation_companion, payment, reservation_service, reservation_cottage, reservation_pool, reservation_room,
-                     reservation, rate_limit, price_item, service, room, room_type, pool, building, staff, guest, resort;
+                     voucher, resort_discount, reservation, rate_limit, price_item, service, room, room_type, pool, building, staff, guest, resort;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- One row per resort. Everything below (rooms, buildings, pools, services, prices, staff, bookings) belongs to one resort.
@@ -155,6 +155,29 @@ CREATE TABLE price_item (
   sort_order    INT NOT NULL DEFAULT 0,
   CONSTRAINT ck_price_item_price CHECK (price >= 0),
   CONSTRAINT fk_price_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Vouchers: resort_id IS NULL = Platform Voucher (created strictly by Superadmin); resort_id = INT = Resort Voucher (created by Resort Admin).
+CREATE TABLE voucher (
+  voucher_id     INT AUTO_INCREMENT PRIMARY KEY,
+  resort_id      INT NULL,
+  code           VARCHAR(40) NOT NULL,
+  title          VARCHAR(100) NOT NULL,
+  discount_kind  VARCHAR(10) NOT NULL DEFAULT 'percent',
+  discount_value DECIMAL(10,2) NOT NULL DEFAULT 10.00,
+  min_spend      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  max_uses       INT NULL,
+  start_date     DATE NULL,
+  end_date       DATE NULL,
+  is_public      TINYINT(1) NOT NULL DEFAULT 1,
+  is_active      TINYINT(1) NOT NULL DEFAULT 1,
+  note           VARCHAR(200) NULL,
+  created_by     INT NULL,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  archived_at    DATETIME NULL,
+  INDEX idx_voucher_code (code),
+  INDEX idx_voucher_resort (resort_id, is_active),
+  CONSTRAINT fk_voucher_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- One-time staff password reset links (only a hash of the token is stored; the link itself goes by email).

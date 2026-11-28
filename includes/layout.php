@@ -587,7 +587,7 @@ function require_login(PDO $pdo, bool $platformOnly = false, string $need = 'sta
                 flash($need === 'super' ? 'Only the super admin can open that page.' : 'Only resort admins can open that page.', 'error');
                 redirect('index.php');
             }
-            if (!$resort && !in_array(basename($_SERVER['SCRIPT_NAME']), ['resorts.php', 'resort_new.php', 'platform.php', 'analytics.php', 'accounts.php', 'users.php', 'search.php', 'archive.php', 'links.php'], true)) {
+            if (!$resort && !in_array(basename($_SERVER['SCRIPT_NAME']), ['resorts.php', 'resort_new.php', 'platform.php', 'analytics.php', 'platform_vouchers.php', 'accounts.php', 'users.php', 'search.php', 'archive.php', 'links.php'], true)) {
                 flash('Add your first resort to get started.');
                 redirect('resort_new.php');
             }
@@ -619,14 +619,15 @@ function admin_hubs(): array
             'staff'        => ['staff.php',        'Staff',        'admin'],
         ]],
         'services' => ['title' => 'Services', 'icon' => 'services', 'pages' => [
-            'buildings'    => ['buildings.php',  'Buildings',         'admin'],
-            'room_types'   => ['room_types.php', 'Room types',        'admin'],
-            'pools'        => ['pools.php',      'Pools',             'admin'],
-            'services'     => ['services.php',   'Add-ons',           'admin'],
-            'pricelist'    => ['pricelist.php',  'Price list',        'admin'],
-            'discounts'    => ['discounts.php',  'Special discounts', 'admin'],
-            'gallery'      => ['gallery.php',    'Resort photos',     'admin'],
-            'photos'       => ['photos.php',     'Room photos',       'admin'],
+            'buildings'       => ['buildings.php',       'Buildings',         'admin'],
+            'room_types'      => ['room_types.php',      'Room types',        'admin'],
+            'pools'           => ['pools.php',           'Pools',             'admin'],
+            'services'        => ['services.php',        'Add-ons',           'admin'],
+            'pricelist'       => ['pricelist.php',       'Price list',        'admin'],
+            'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers',   'admin'],
+            'discounts'       => ['discounts.php',       'Special discounts', 'admin'],
+            'gallery'         => ['gallery.php',         'Resort photos',     'admin'],
+            'photos'          => ['photos.php',          'Room photos',       'admin'],
         ]],
         // Super admin only. Staff sign-ins and guest (user) accounts are kept apart, as two tabs.
         'accounts' => ['title' => 'Accounts', 'icon' => 'shield', 'group' => 'Platform', 'pages' => [
@@ -670,11 +671,12 @@ function admin_start(string $title, string $active = ''): void
             ],
         ];
         $subMap = [
-            'rooms'      => 'buildings',
-            'room_types' => 'buildings',
-            'services'   => 'pricelist',
-            'discounts'  => 'pricelist',
-            'photos'     => 'gallery',
+            'rooms'           => 'buildings',
+            'room_types'      => 'buildings',
+            'services'        => 'pricelist',
+            'resort_vouchers' => 'pricelist',
+            'discounts'       => 'pricelist',
+            'photos'          => 'gallery',
         ];
         if (isset($subMap[$active])) {
             $tabActive = $subMap[$active];
@@ -699,10 +701,11 @@ function admin_start(string $title, string $active = ''): void
     if ($isSuper) {
         $nav = [
             'Platform' => array_filter([
-                'dashboard'   => $hubFirst['dashboard'] ?? null,
-                'analytics'   => ['analytics.php', 'Analytics', 'chart', 'super'],
-                'all_records' => $hubFirst['all_records'] ?? null,
-                'search'      => ['search.php',    'Search',    'search', 'super'],
+                'dashboard'         => $hubFirst['dashboard'] ?? null,
+                'analytics'         => ['analytics.php',         'Analytics',         'chart',  'super'],
+                'platform_vouchers' => ['platform_vouchers.php', 'Platform vouchers', 'tag',    'super'],
+                'all_records'       => $hubFirst['all_records'] ?? null,
+                'search'            => ['search.php',            'Search',            'search', 'super'],
             ]),
             'Resort' => array_filter([
                 'management' => $hubFirst['management'] ?? null,
@@ -733,7 +736,7 @@ function admin_start(string $title, string $active = ''): void
             $groups[$gName] = $items;
         }
     }
-    $platformPage = in_array($active, ['platform', 'analytics', 'resorts', 'admins', 'users', 'search'], true)
+    $platformPage = in_array($active, ['platform', 'analytics', 'platform_vouchers', 'resorts', 'admins', 'users', 'search'], true)
                  || ($isSuper && $active === 'archive')
                  || (in_array($active, ['archive', 'links'], true) && !$resort);
     $resortName = $resort ? $config['resort'] : $config['platform'];
@@ -753,7 +756,7 @@ function admin_start(string $title, string $active = ''): void
     $isAdminRooms = ($adminScript === 'rooms.php' || $active === 'rooms');
     $isAdminPools = ($adminScript === 'pools.php' || $active === 'pools');
     $isAdminServices = ($adminScript === 'services.php' || $active === 'services');
-    $isAdminPricelist = ($adminScript === 'pricelist.php' || $adminScript === 'discounts.php' || $active === 'pricelist' || $active === 'discounts');
+    $isAdminPricelist = ($adminScript === 'pricelist.php' || $adminScript === 'resort_vouchers.php' || $adminScript === 'discounts.php' || $active === 'pricelist' || $active === 'resort_vouchers' || $active === 'discounts');
     $isAdminGallery = ($adminScript === 'gallery.php' || $active === 'gallery');
     $isAdminPhotos = ($adminScript === 'photos.php' || $active === 'photos');
     $isAdminReviews = ($adminScript === 'reviews.php' || $active === 'reviews');
@@ -762,7 +765,7 @@ function admin_start(string $title, string $active = ''): void
     $isAdminStaff = ($adminScript === 'staff.php' || $active === 'staff');
     $isAdminGuests = ($adminScript === 'guests.php' || $active === 'guests');
     $isAdminUsers = ($adminScript === 'users.php' || $active === 'users');
-    $isAdminPlatform = ($adminScript === 'platform.php' || $active === 'platform');
+    $isAdminPlatform = ($adminScript === 'platform.php' || $adminScript === 'platform_vouchers.php' || $active === 'platform' || $active === 'platform_vouchers');
     $isAdminSettings = ($adminScript === 'settings.php' || $active === 'settings');
     $isAdminSearch = ($adminScript === 'search.php' || $active === 'search');
     $isAdminReservations = ($adminScript === 'reservations.php' || ($active === 'reservations' && !$isAdminResNew && !$isAdminResView));
