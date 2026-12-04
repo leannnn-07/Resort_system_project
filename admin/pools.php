@@ -4,6 +4,7 @@ require __DIR__ . '/../includes/crud.php';
 crud_page($pdo, [
     'title' => 'Pools', 'singular' => 'Pool', 'active' => 'pools', 'scoped' => true, 'archive' => true,
     'table' => 'pool', 'pk' => 'pool_id', 'order' => 'name',
+    'before_panel' => fn(): string => facilities_subnav('pools'),
     'fields' => [
         ['name' => 'name',         'label' => 'Name',        'type' => 'text',   'required' => true, 'placeholder' => 'e.g. Family Pool'],
         ['name' => 'max_guests',   'label' => 'Max guests',  'type' => 'number', 'required' => true, 'step' => '1', 'default' => 20],

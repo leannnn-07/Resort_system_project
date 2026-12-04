@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     unset($_SESSION['admin_resort']);
                 }
             }
-            flash('Resort deleted and moved to All Records → Archived. You can restore it anytime.');
+            flash('Resort deleted and moved to Resorts & Accounts → Archived. You can restore it anytime.');
             redirect('archive.php?type=resorts');
         }
         flash('That resort was already archived or no longer exists.', 'error');
@@ -59,13 +59,19 @@ admin_start('All resorts', 'resorts');
 ?>
 <?php admin_head('All resorts', $q !== '' ? plural(count($rows), 'resort') . ' match' . (count($rows) === 1 ? 'es' : '') : '', '<a class="btn primary" href="resort_new.php">Add a resort</a>'); ?>
 
-<form method="get" class="filters" role="search">
-  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search resorts by name or location" aria-label="Search resorts" maxlength="80" autocomplete="off">
+<form method="get" class="filters" role="search" data-live-table-filters>
+  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search resorts by name or location" aria-label="Search resorts" maxlength="80" autocomplete="off" data-dt-q>
+  <select data-dt-col="4" aria-label="Filter by status">
+    <option value="">All statuses</option>
+    <option value="Open">Open</option>
+    <option value="Hidden">Hidden</option>
+  </select>
   <select name="sort" aria-label="Sort resorts" onchange="this.form.submit()">
     <?php foreach ($sorts as $k => $label): ?><option value="<?= h($k) ?>"<?= $k === $sort ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
   </select>
   <button class="btn" type="submit">Search</button>
-  <?php if ($q !== '' || $sort !== 'default'): ?><a class="btn" href="resorts.php">Reset</a><?php endif; ?>
+  <button class="btn" type="button" data-dt-reset hidden>Reset</button>
+  <?php if ($q !== '' || $sort !== 'default'): ?><a class="btn" href="resorts.php">Clear</a><?php endif; ?>
 </form>
 
 <section class="panel flush">
@@ -113,7 +119,7 @@ admin_start('All resorts', 'resorts');
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="resort_id" value="<?= (int)$r['resort_id'] ?>">
                 <button class="btn sm danger" type="submit"
-                        data-confirm="Delete <?= h($r['name']) ?>? It will be hidden from guests and moved to All Records → Archived, where you can restore it anytime. Existing bookings are kept."
+                        data-confirm="Delete <?= h($r['name']) ?>? It will be hidden from guests and moved to Resorts & Accounts → Archived, where you can restore it anytime. Existing bookings are kept."
                         data-confirm-title="Delete resort"
                         data-confirm-ok="Yes, delete"
                         data-confirm-tone="danger">Delete</button>

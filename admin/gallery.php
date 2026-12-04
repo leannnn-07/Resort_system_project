@@ -63,9 +63,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $photos = gallery_photos($pdo, $RID);
 $lim = review_media_limits();
 
-admin_start('Resort photos', 'gallery');
+admin_start('Resort photos', 'settings');
 $coverRel = (string)($resort['hero_image'] ?? '');
 $hasCover = $coverRel !== '' && is_file(__DIR__ . '/../assets/' . $coverRel);
+?>
+<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('settings.php')) ?>">&larr; Back</a></div>
+<?php
 admin_head(
     'Resort photos',
     '',
@@ -74,10 +77,6 @@ admin_head(
   . '<a class="btn" href="../' . h(ru('photos.php')) . '" target="_blank" rel="noopener">View photos page</a>'
 );
 ?>
-<nav class="seg" aria-label="Photos">
-  <a href="gallery.php" aria-current="page">Resort photos</a>
-  <a href="photos.php">Room photos</a>
-</nav>
 <div class="modal" id="upload-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="upload-title">
   <div class="modal-card form-card narrow-card">
     <div class="modal-head"><h2 id="upload-title">Upload photos</h2><button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button></div>

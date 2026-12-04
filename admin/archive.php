@@ -244,14 +244,14 @@ admin_start('Archived', 'archive');
 admin_head('Archived', $q !== '' ? plural(count($rows), 'archived record') . ' match' . (count($rows) === 1 ? 'es' : '') : '');
 ?>
 
-<form method="get" class="filters" role="search">
+<form method="get" class="filters" role="search" data-live-table-filters>
   <select name="type" aria-label="Record category" onchange="this.form.submit()">
     <option value="all"<?= $type === 'all' ? ' selected' : '' ?>>All archived (<?= $totalArchived ?>)</option>
     <?php foreach ($types as $k => $tt): ?>
       <option value="<?= h($k) ?>"<?= $k === $type ? ' selected' : '' ?>><?= h($tt['label']) ?> (<?= $counts[$k] ?>)</option>
     <?php endforeach; ?>
   </select>
-  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search archived records" aria-label="Search archived records" maxlength="80" autocomplete="off">
+  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter archived records…" aria-label="Search archived records" maxlength="80" autocomplete="off" data-dt-q>
   <button class="btn" type="submit">Search</button>
   <?php if ($q !== '' || $type !== 'all'): ?><a class="btn" href="<?= h($self) ?>">Reset</a><?php endif; ?>
 </form>

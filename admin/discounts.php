@@ -133,12 +133,7 @@ admin_head(
     '<button type="button" class="btn primary" data-form-open="crud-modal">Add special discount</button>'
 );
 ?>
-<nav class="seg" aria-label="Pricing and add-ons">
-  <a href="pricelist.php">Cottages &amp; Entrance</a>
-  <a href="services.php">Add-ons</a>
-  <a href="resort_vouchers.php">Resort vouchers</a>
-  <a href="discounts.php" aria-current="page">Special discounts</a>
-</nav>
+<?= facilities_subnav('discounts') ?>
 
 <section class="panel" style="margin-bottom:16px">
   <h2 style="margin:0 0 6px;font-size:16px">How discounts &amp; vouchers work</h2>
@@ -149,10 +144,20 @@ admin_head(
   </p>
 </section>
 
-<section class="panel flush">
+<section class="panel flush" data-dt-scope>
   <?php if (!$rows): ?>
     <p class="empty">No special discount offers yet. <button type="button" class="link-btn" data-form-open="crud-modal">Add the first special discount</button> (e.g. December Special Offer).</p>
   <?php else: ?>
+  <div class="dt-toolbar" data-dt-toolbar>
+    <input type="search" data-dt-q placeholder="Filter by offer title or note…" aria-label="Filter special discounts" maxlength="80" autocomplete="off">
+    <select data-dt-col="4" aria-label="Filter by status">
+      <option value="">All statuses</option>
+      <option value="Active">Active</option>
+      <option value="Paused">Paused</option>
+    </select>
+    <span class="dt-count muted" data-dt-count></span>
+    <button type="button" class="btn sm" data-dt-reset hidden>Reset</button>
+  </div>
   <div class="table-scroll">
     <table>
       <thead>

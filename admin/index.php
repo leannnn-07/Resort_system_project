@@ -161,9 +161,10 @@ function reservation_rows(array $rows, string $lastLabel): void
     <?php
 }
 
-admin_start('Dashboard', 'index');
+$dashTitle = staff_can($staffMember, 'super') ? ($config['resort'] . ' overview') : 'Dashboard';
+admin_start($dashTitle, 'index');
 ?>
-<?php admin_head('Dashboard', date('l, F j')); ?>
+<?php admin_head($dashTitle, date('l, F j')); ?>
 
 <div class="dash-grid">
   <section class="card hero-card" aria-labelledby="hero-h">

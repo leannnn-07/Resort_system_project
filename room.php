@@ -1,14 +1,525 @@
 <?php
 require __DIR__ . '/includes/layout.php';
 require __DIR__ . '/includes/booking.php';
+require_once __DIR__ . '/includes/gallery.php';
 require_resort($pdo);
 
+$exScope   = (string)($_GET['exclusive'] ?? '');
 $cottageId = (int)($_GET['cottage'] ?? 0);
 $id        = (int)($_GET['id'] ?? 0);
-$isCottage = $cottageId > 0;
+$isEx      = in_array($exScope, ['Resort', 'Building', 'Pool'], true);
+$isCottage = !$isEx && $cottageId > 0;
 
 $loggedIn = (int)($_SESSION['guest_id'] ?? 0) > 0;
 $arrow    = fn(string $d) => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $d . '"/></svg>';
+
+if ($isEx) {
+    $RID        = resort_id();
+    $exTargetId = $exScope === 'Resort' ? $RID : (int)($_GET['target'] ?? 0);
+    $in         = isset($_GET['check_in']) ? (string)$_GET['check_in'] : add_days(today(), 1);
+    $defaultOut = $exScope === 'Pool'
+        ? (valid_date($in) ? add_days($in, 1) : add_days(today(), 2))
+        : (valid_date($in) ? add_days($in, 2) : add_days(today(), 3));
+    $out        = isset($_GET['check_out']) ? (string)$_GET['check_out'] : $defaultOut;
+
+    $ex = exclusive_target($pdo, $exScope, $exTargetId, $in, $out);
+    if (!$ex) {
+        redirect(ru('rooms.php'));
+    }
+
+    $title    = (string)$ex['name'];
+    $cap      = max(1, (int)$ex['capacity']);
+    $rate     = (float)$ex['rate'];
+    $isPool   = $exScope === 'Pool';
+    $unit     = $isPool ? 'per day' : 'per night';
+    $kindLbl  = ['Resort' => 'Entire resort', 'Building' => 'Entire building', 'Pool' => 'Entire pool'][$exScope];
+    $bookVerb = ['Resort' => 'Book entire resort', 'Building' => 'Book entire building', 'Pool' => 'Book entire pool'][$exScope];
+
+    $adults   = max(1, (int)($_GET['adults'] ?? min(4, $cap)));
+    $children = max(0, (int)($_GET['children'] ?? 0));
+    $guests   = $adults + $children;
+
+    $problems = validate_stay($in, $out, $adults, $children, $cap);
+    $n        = !$problems ? nights($in, $out) : 1;
+    $ok       = !$problems && $ex['free'] && $guests <= $cap && ($isPool || count($ex['rooms']) > 0);
+
+    // Group included rooms by room type
+    $roomGroups = [];
+    $roomsByBuilding = [];
+    foreach ($ex['rooms'] as $rm) {
+        $rtId = (int)$rm['room_type_id'];
+        $bId  = (int)($rm['building_id'] ?? 0);
+        $roomsByBuilding[$bId][] = $rm;
+        if (!isset($roomGroups[$rtId])) {
+            $rtPhotos = room_photos((string)$rm['type_name']);
+            $roomGroups[$rtId] = [
+                'room_type_id'     => $rtId,
+                'type_name'        => (string)$rm['type_name'],
+                'type_description' => trim((string)($rm['type_description'] ?? '')),
+                'max_occupancy'    => (int)$rm['max_occupancy'],
+                'base_rate'        => (float)$rm['base_rate'],
+                'photo'            => $rtPhotos ? $rtPhotos[0]['url'] : resort_hero(),
+                'rooms'            => [],
+            ];
+        }
+        $roomGroups[$rtId]['rooms'][] = $rm;
+    }
+
+    $allCottages = $exScope === 'Resort' ? $ex['cottages'] : cottage_availability($pdo, $in);
+    if ($exScope === 'Resort') {
+        $allPools = $ex['pools'];
+    } else {
+        $pSt = $pdo->prepare('SELECT * FROM pool WHERE resort_id = ? AND archived_at IS NULL ORDER BY pool_id');
+        $pSt->execute([$RID]);
+        $allPools = $pSt->fetchAll();
+    }
+    $sSt = $pdo->prepare('SELECT * FROM service WHERE resort_id = ? AND archived_at IS NULL ORDER BY category, service_name');
+    $sSt->execute([$RID]);
+    $allServices = $sSt->fetchAll();
+
+    // Assemble deduplicated photo gallery showing everything included
+    $photos     = [];
+    $seenPhotos = [];
+    $pushPhoto  = function (string $u) use (&$photos, &$seenPhotos): void {
+        $u = trim($u);
+        if ($u === '' || isset($seenPhotos[$u])) {
+            return;
+        }
+        $seenPhotos[$u] = true;
+        $photos[] = ['url' => $u, 'fit' => 'cover', 'portrait' => false];
+    };
+
+    $pushPhoto((string)($ex['photo'] ?? ''));
+    if ($exScope === 'Resort') {
+        $pushPhoto(resort_hero());
+        foreach (gallery_photos($pdo, $RID) as $gp) {
+            $pushPhoto(gallery_url($gp));
+        }
+        foreach ($ex['buildings'] as $b) {
+            $pushPhoto(exclusive_photo_url($b['photo'] ?? null));
+        }
+        foreach ($ex['pools'] as $pl) {
+            $pushPhoto(exclusive_photo_url($pl['photo'] ?? null));
+            foreach (room_photos((string)$pl['name']) as $rp) {
+                $pushPhoto($rp['url']);
+            }
+        }
+        foreach ($roomGroups as $rg) {
+            foreach (room_photos($rg['type_name']) as $rp) {
+                $pushPhoto($rp['url']);
+            }
+        }
+        foreach ($allCottages as $ct) {
+            foreach (room_photos((string)$ct['item_name']) as $rp) {
+                $pushPhoto($rp['url']);
+            }
+        }
+    } elseif ($exScope === 'Building') {
+        foreach (room_photos($title) as $rp) {
+            $pushPhoto($rp['url']);
+        }
+        foreach ($roomGroups as $rg) {
+            foreach (room_photos($rg['type_name']) as $rp) {
+                $pushPhoto($rp['url']);
+            }
+        }
+        if (!$photos) {
+            $pushPhoto(resort_hero());
+        }
+    } else {
+        foreach (room_photos($title) as $rp) {
+            $pushPhoto($rp['url']);
+        }
+        if (!$photos) {
+            $pushPhoto(resort_hero());
+        }
+    }
+
+    $totalCotUnits = array_sum(array_map(fn($c) => max(1, (int)($c['quantity_available'] ?? 1)), $allCottages));
+    if ($exScope === 'Resort') {
+        $sleepsLine = plural(count($ex['rooms']), 'room')
+            . ($totalCotUnits > 0 ? ' · ' . plural($totalCotUnits, 'cottage') : '')
+            . (count($ex['pools']) > 0 ? ' · ' . plural(count($ex['pools']), 'pool') : '')
+            . ' · Up to ' . $cap . ' guests';
+    } elseif ($exScope === 'Building') {
+        $sleepsLine = plural(count($ex['rooms']), 'room') . ' in this building · Sleeps up to ' . $cap . ' guests';
+    } else {
+        $sleepsLine = 'Private pool access · Up to ' . $cap . ' guests';
+    }
+
+    $paras = [];
+    if ($exScope === 'Resort') {
+        $rDesc = trim((string)($resort['description'] ?? ''));
+        if ($rDesc !== '') {
+            foreach (preg_split('/\R{2,}/', $rDesc) ?: [] as $pr) {
+                if (trim($pr) !== '') $paras[] = trim($pr);
+            }
+        }
+        $paras[] = 'Reserving the entire resort gives your group exclusive, private access to every overnight room, building, day-use cottage, and swimming pool on the property.';
+    } elseif ($exScope === 'Building') {
+        if (trim((string)$ex['info']) !== '') {
+            $paras[] = trim((string)$ex['info']);
+        }
+        $paras[] = 'Book every room inside ' . $title . ' together under one reservation so your family, company, or group has the entire wing to yourselves.';
+    } else {
+        if (trim((string)$ex['info']) !== '') {
+            $paras[] = trim((string)$ex['info']);
+        }
+        $paras[] = 'Reserve ' . $title . ' exclusively for your group—ideal for private celebrations, family gatherings, and team events.';
+    }
+
+    $exOpts = exclusive_options($pdo, $in, $out);
+    $otherExLinks = [];
+    if ($exScope !== 'Resort' && !empty($exOpts['Resort']) && $exOpts['Resort']['rooms']) {
+        $otherExLinks[] = [
+            'href'  => ru('room.php?exclusive=Resort&target=' . (int)$exOpts['Resort']['id']),
+            'label' => 'Entire resort: ' . $exOpts['Resort']['name'],
+            'price' => money($exOpts['Resort']['rate']) . '/night',
+        ];
+    }
+    foreach ($exOpts['Building'] as $ob) {
+        if ($exScope === 'Building' && (int)$ob['id'] === (int)$ex['id']) continue;
+        $otherExLinks[] = [
+            'href'  => ru('room.php?exclusive=Building&target=' . (int)$ob['id']),
+            'label' => $ob['name'] . ' (building)',
+            'price' => money($ob['rate']) . '/night',
+        ];
+    }
+    foreach ($exOpts['Pool'] as $op) {
+        if ($exScope === 'Pool' && (int)$op['id'] === (int)$ex['id']) continue;
+        $otherExLinks[] = [
+            'href'  => ru('room.php?exclusive=Pool&target=' . (int)$op['id']),
+            'label' => $op['name'] . ' (pool)',
+            'price' => money($op['rate']) . '/day',
+        ];
+    }
+
+    site_start($title . ' · ' . $kindLbl, 'rooms', 'room-detail');
+    ?>
+<div class="page-head has-back">
+  <div class="ph-left">
+    <a class="btn sm page-back" href="<?= h(back_url(ru('rooms.php'))) ?>">&larr; Back</a>
+    <div>
+      <p class="rd-kicker"><?= h($kindLbl) ?></p>
+      <h1><?= h($title) ?></h1>
+    </div>
+  </div>
+</div>
+
+<div class="rd">
+  <section class="rd-gallery" aria-label="Photos of <?= h($title) ?>" data-gallery>
+    <?php if ($photos): ?>
+      <div class="rd-main">
+        <img src="<?= h($photos[0]['url']) ?>" alt="<?= h($title) ?>, photo 1 of <?= count($photos) ?>" data-main>
+        <?php if (count($photos) > 1): ?>
+          <button type="button" class="rd-nav prev" data-prev aria-label="Previous photo"><?= $arrow('M15 6l-6 6 6 6') ?></button>
+          <button type="button" class="rd-nav next" data-next aria-label="Next photo"><?= $arrow('M9 6l6 6-6 6') ?></button>
+          <span class="rd-count" data-count>1 / <?= count($photos) ?></span>
+          <button type="button" class="rd-all" data-showall><?= icon('photos', 16) ?> Show all <?= count($photos) ?> photos</button>
+        <?php endif; ?>
+      </div>
+      <?php foreach ($photos as $i => $p): ?>
+        <a href="<?= h($p['url']) ?>" data-lightbox="room" data-room-photo hidden><img src="<?= h($p['url']) ?>" alt="<?= h($title) ?>, photo <?= $i + 1 ?> of <?= count($photos) ?>"></a>
+      <?php endforeach; ?>
+      <?php if (count($photos) > 1): ?>
+      <div class="rd-thumbs">
+        <?php foreach ($photos as $i => $p): ?>
+          <button type="button" class="rd-thumb<?= $i === 0 ? ' is-on' : '' ?>" data-thumb="<?= $i ?>" data-src="<?= h($p['url']) ?>" aria-label="Show photo <?= $i + 1 ?>"<?= $i === 0 ? ' aria-current="true"' : '' ?>>
+            <img src="<?= h($p['url']) ?>" alt="" loading="lazy">
+          </button>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+    <?php else: ?>
+      <div class="rd-main no-photo" role="img" aria-label="No photo yet"></div>
+    <?php endif; ?>
+  </section>
+
+  <aside class="rd-aside">
+    <section class="panel rd-book" id="book" aria-label="Book <?= h($title) ?>">
+      <p class="rd-kicker"><?= h($kindLbl) ?></p>
+      <p class="rd-price"><strong><?= h(money($rate)) ?></strong> <small><?= h($unit) ?></small></p>
+      <p class="muted rd-sleeps"><?= h($sleepsLine) ?></p>
+
+      <form method="get" action="checkout.php" class="rd-form" data-stay data-room-form data-exclusive="1" data-cap="<?= $cap ?>" data-live="1" data-self="<?= h(ru('room.php')) ?>">
+        <?= rhidden() ?>
+        <input type="hidden" name="exclusive" value="<?= h($exScope) ?>" data-self-only>
+        <input type="hidden" name="scope" value="<?= h($exScope) ?>">
+        <input type="hidden" name="target" value="<?= (int)$ex['id'] ?>">
+        <label><span><?= $isPool ? 'Start date' : 'Check-in' ?></span>
+          <input type="date" name="check_in" value="<?= h($in) ?>" min="<?= h(today()) ?>" max="<?= h(add_days(today(), (int)$config['max_advance_days'])) ?>" required>
+        </label>
+        <label><span><?= $isPool ? 'End date' : 'Check-out' ?> <em class="nights" data-nights></em></span>
+          <input type="date" name="check_out" value="<?= h($out) ?>" min="<?= h(add_days(today(), 1)) ?>" required>
+        </label>
+        <label class="rd-wide"><span>Guests (max <?= $cap ?>)</span>
+          <input type="number" name="adults" value="<?= $guests ?>" min="1" max="<?= $cap ?>" step="1" required>
+        </label>
+        <input type="hidden" name="children" value="0">
+
+        <?php if ($problems): ?>
+          <div class="notice error rd-wide" role="alert"><?= h($problems[0]) ?></div>
+        <?php elseif ($ok): ?>
+          <div class="rp-result rd-wide" role="status">
+            <p class="rp-result-line"><strong>Available</strong> for <?= h(fdate($in)) ?> to <?= h(fdate($out)) ?>.</p>
+            <p class="muted"><?= h($kindLbl) ?> · <?= h(plural($n, $isPool ? 'day' : 'night')) ?> · <?= h(plural($guests, 'guest')) ?></p>
+            <p class="rp-total-line">Total <strong class="rp-total"><?= h(money($rate * $n)) ?></strong></p>
+          </div>
+        <?php else: ?>
+          <div class="notice error rd-wide" role="alert">
+            <?= h($ex['why'] ?: ($guests > $cap ? 'Holds up to ' . $cap . ' guests.' : 'Not available for those dates. Try other dates.')) ?>
+          </div>
+        <?php endif; ?>
+
+        <div class="rd-actions rd-wide">
+          <button class="btn primary" type="submit"<?= $ok ? '' : ' disabled' ?>><?= h($bookVerb) ?></button>
+          <?= str_replace('<button class="btn"', '<button class="btn"' . ($ok ? '' : ' disabled'), trip_add_button()) ?>
+        </div>
+      </form>
+
+      <?php
+        $rPayOn = !empty($config['online_payment_enabled']);
+        $rDpPct = $rPayOn ? (int)($config['downpayment_percent'] ?? 50) : 0;
+      ?>
+      <p class="muted rd-fine"><?= $rDpPct >= 100
+        ? '100% GCash/Maya payment required.'
+        : ($rDpPct > 0
+            ? $rDpPct . '% GCash/Maya downpayment to confirm · balance at resort.'
+            : 'Pay at the resort' . ($rPayOn ? ' or via GCash/Maya.' : '.')) ?></p>
+    </section>
+  </aside>
+
+  <section class="rd-details">
+    <h2>About <?= h($exScope === 'Resort' ? $title : 'this ' . strtolower($exScope)) ?></h2>
+    <?php foreach ($paras as $para): ?><p><?= h($para) ?></p><?php endforeach; ?>
+
+    <dl class="facts rd-facts">
+      <dt>Booking type</dt><dd><?= h($kindLbl) ?> (private / exclusive)</dd>
+      <dt>Capacity</dt><dd>Up to <?= $cap ?> guests</dd>
+      <dt>Rate</dt><dd><?= h(money($rate)) ?> <?= h($unit) ?></dd>
+      <?php if (!$isPool): ?>
+        <dt>Rooms included</dt><dd><?= h(plural(count($ex['rooms']), 'room')) ?><?= count($roomGroups) > 0 ? ' across ' . h(plural(count($roomGroups), 'room type')) : '' ?></dd>
+      <?php endif; ?>
+      <?php if ($exScope === 'Resort' && $totalCotUnits > 0): ?>
+        <dt>Cottages included</dt><dd><?= h(plural($totalCotUnits, 'day-use cottage')) ?> (<?= h(plural(count($allCottages), 'style')) ?>)</dd>
+      <?php endif; ?>
+      <?php if ($exScope === 'Resort' && count($ex['pools']) > 0): ?>
+        <dt>Pools included</dt><dd><?= h(plural(count($ex['pools']), 'swimming pool')) ?></dd>
+      <?php endif; ?>
+      <?php if (!$isPool): ?>
+        <dt>Check-in</dt><dd>From <?= h($config['checkin_time']) ?></dd>
+        <dt>Check-out</dt><dd>By <?= h($config['checkout_time']) ?></dd>
+      <?php endif; ?>
+    </dl>
+
+    <div class="rd-inclusions">
+      <?php if ($exScope === 'Resort' && count($ex['buildings']) > 0): ?>
+      <div class="rd-inc-section">
+        <div class="rd-inc-head">
+          <h3>Buildings &amp; wings included (<?= count($ex['buildings']) ?>)</h3>
+          <p class="muted">Every building and room wing across the resort is reserved for your group.</p>
+        </div>
+        <div class="rd-inc-grid">
+          <?php foreach ($ex['buildings'] as $b):
+              $bId    = (int)$b['building_id'];
+              $bRooms = $roomsByBuilding[$bId] ?? [];
+              $bCap   = array_sum(array_column($bRooms, 'max_occupancy'));
+              $bPhoto = exclusive_photo_url($b['photo'] ?? null);
+              if ($bPhoto === '') {
+                  $bp = room_photos((string)$b['name']);
+                  $bPhoto = $bp ? $bp[0]['url'] : resort_hero();
+              }
+              $bHref = $bRooms ? ru('room.php?exclusive=Building&target=' . $bId) : '';
+          ?>
+          <article class="rd-inc-card">
+            <?php if ($bHref !== ''): ?>
+              <a class="rd-inc-photo<?= $bPhoto === '' ? ' no-photo' : '' ?>" href="<?= h($bHref) ?>"<?= $bPhoto !== '' ? ' style="background-image:url(\'' . h($bPhoto) . '\')"' : '' ?> aria-label="View <?= h($b['name']) ?>"></a>
+            <?php else: ?>
+              <div class="rd-inc-photo<?= $bPhoto === '' ? ' no-photo' : '' ?>"<?= $bPhoto !== '' ? ' style="background-image:url(\'' . h($bPhoto) . '\')"' : '' ?>></div>
+            <?php endif; ?>
+            <div class="rd-inc-body">
+              <div class="rd-inc-top">
+                <h4><?= $bHref !== '' ? '<a href="' . h($bHref) . '">' . h($b['name']) . '</a>' : h($b['name']) ?></h4>
+                <span class="rd-inc-pill">Included</span>
+              </div>
+              <p class="muted rd-inc-meta"><?= $bRooms ? h(plural(count($bRooms), 'room') . ' · Sleeps up to ' . $bCap) : 'Resort facility' ?></p>
+              <?php if (trim((string)($b['description'] ?? '')) !== ''): ?>
+                <p class="rd-inc-desc"><?= h($b['description']) ?></p>
+              <?php endif; ?>
+              <?php if ($bHref !== ''): ?>
+                <a class="rd-inc-link" href="<?= h($bHref) ?>">Inspect building &rarr;</a>
+              <?php endif; ?>
+            </div>
+          </article>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if (!$isPool && $roomGroups): ?>
+      <div class="rd-inc-section">
+        <div class="rd-inc-head">
+          <h3><?= $exScope === 'Resort' ? 'Overnight rooms &amp; stays included' : 'Rooms inside ' . h($title) ?> (<?= count($ex['rooms']) ?>)</h3>
+          <p class="muted"><?= $exScope === 'Resort'
+              ? 'All overnight rooms and villas below are held exclusively for your group. Click any stay to view its full room photos and layout.'
+              : 'Every room listed below is inside ' . h($title) . ' and included in your whole-building booking.' ?></p>
+        </div>
+        <div class="rd-inc-grid">
+          <?php foreach ($roomGroups as $rg):
+              $rtHref = ru('room.php?id=' . (int)$rg['room_type_id']);
+              $rNums  = array_map(function ($rm) use ($exScope) {
+                  $lbl = '#' . $rm['room_number'];
+                  if ($exScope === 'Building' && !empty($rm['floor'])) {
+                      $lbl .= ' (Flr ' . (int)$rm['floor'] . ')';
+                  } elseif ($exScope === 'Resort' && !empty($rm['building_name'])) {
+                      $lbl .= ' · ' . $rm['building_name'];
+                  }
+                  return $lbl;
+              }, $rg['rooms']);
+          ?>
+          <article class="rd-inc-card">
+            <a class="rd-inc-photo<?= $rg['photo'] === '' ? ' no-photo' : '' ?>" href="<?= h($rtHref) ?>"<?= $rg['photo'] !== '' ? ' style="background-image:url(\'' . h($rg['photo']) . '\')"' : '' ?> aria-label="View <?= h($rg['type_name']) ?>"></a>
+            <div class="rd-inc-body">
+              <div class="rd-inc-top">
+                <h4><a href="<?= h($rtHref) ?>"><?= h($rg['type_name']) ?></a></h4>
+                <span class="rd-inc-pill"><?= h(plural(count($rg['rooms']), 'room')) ?></span>
+              </div>
+              <p class="muted rd-inc-meta">Sleeps up to <?= (int)$rg['max_occupancy'] ?> per room · Regular rate <?= h(money($rg['base_rate'])) ?>/night</p>
+              <?php if ($rg['type_description'] !== ''): ?>
+                <p class="rd-inc-desc"><?= h($rg['type_description']) ?></p>
+              <?php endif; ?>
+              <div class="rd-inc-tags">
+                <?php foreach (array_slice($rNums, 0, 8) as $rn): ?>
+                  <span class="rd-inc-tag"><?= h($rn) ?></span>
+                <?php endforeach; ?>
+                <?php if (count($rNums) > 8): ?>
+                  <span class="rd-inc-tag">+<?= count($rNums) - 8 ?> more</span>
+                <?php endif; ?>
+              </div>
+              <a class="rd-inc-link" href="<?= h($rtHref) ?>">View room details &amp; photos &rarr;</a>
+            </div>
+          </article>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($allCottages): ?>
+      <div class="rd-inc-section">
+        <div class="rd-inc-head">
+          <h3><?= $exScope === 'Resort' ? 'Day-use cottages included (' . $totalCotUnits . ')' : 'Day-use cottages at ' . h($config['resort']) ?></h3>
+          <p class="muted"><?= $exScope === 'Resort'
+              ? 'All open-air and shaded day-use cottages across the resort are yours for dining, lounging, and group activities.'
+              : 'Need shaded hangout space by the water? You can also explore or add individual day-use cottages below.' ?></p>
+        </div>
+        <div class="rd-inc-grid">
+          <?php foreach ($allCottages as $ct):
+              $ctPhotos = room_photos((string)$ct['item_name']);
+              $ctCover  = $ctPhotos ? $ctPhotos[0]['url'] : resort_hero();
+              $ctHref   = ru('room.php?cottage=' . (int)$ct['price_item_id']);
+              $ctQty    = max(1, (int)($ct['quantity_available'] ?? 1));
+              $ctCap    = max(1, (int)($ct['max_guests'] ?? 15));
+              $ctNote   = trim((string)($ct['note'] ?? ''));
+          ?>
+          <article class="rd-inc-card">
+            <a class="rd-inc-photo<?= $ctCover === '' ? ' no-photo' : '' ?>" href="<?= h($ctHref) ?>"<?= $ctCover !== '' ? ' style="background-image:url(\'' . h($ctCover) . '\')"' : '' ?> aria-label="View <?= h($ct['item_name']) ?>"></a>
+            <div class="rd-inc-body">
+              <div class="rd-inc-top">
+                <h4><a href="<?= h($ctHref) ?>"><?= h($ct['item_name']) ?></a></h4>
+                <span class="rd-inc-pill"><?= $exScope === 'Resort' ? h(plural($ctQty, 'unit') . ' included') : h(money($ct['price'])) ?></span>
+              </div>
+              <p class="muted rd-inc-meta">Up to <?= $ctCap ?> guests per cottage<?= $exScope === 'Resort' ? ' · Value ' . h(money($ct['price'])) . ' ' . h($ct['unit'] ?: 'each') : ' · ' . h($ct['unit'] ?: 'per cottage') ?></p>
+              <?php if ($ctNote !== ''): ?>
+                <p class="rd-inc-desc"><?= h($ctNote) ?></p>
+              <?php endif; ?>
+              <a class="rd-inc-link" href="<?= h($ctHref) ?>">View cottage details &rarr;</a>
+            </div>
+          </article>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if (!$isPool && $allPools): ?>
+      <div class="rd-inc-section">
+        <div class="rd-inc-head">
+          <h3><?= $exScope === 'Resort' ? 'Swimming pools included (' . count($allPools) . ')' : 'Swimming pools at ' . h($config['resort']) ?></h3>
+          <p class="muted"><?= $exScope === 'Resort'
+              ? 'Every swimming pool on the property is reserved exclusively for your guests.'
+              : 'Guests staying in ' . h($title) . ' enjoy access to the resort pools (or book a pool privately when available).' ?></p>
+        </div>
+        <div class="rd-inc-grid">
+          <?php foreach ($allPools as $pl):
+              $plPhoto = exclusive_photo_url($pl['photo'] ?? null);
+              if ($plPhoto === '') {
+                  $pp = room_photos((string)$pl['name']);
+                  $plPhoto = $pp ? $pp[0]['url'] : resort_hero();
+              }
+              $plRate = (float)($pl['rate_per_day'] ?? 0);
+              $plHref = $plRate > 0 ? ru('room.php?exclusive=Pool&target=' . (int)$pl['pool_id']) : '';
+          ?>
+          <article class="rd-inc-card">
+            <?php if ($plHref !== ''): ?>
+              <a class="rd-inc-photo<?= $plPhoto === '' ? ' no-photo' : '' ?>" href="<?= h($plHref) ?>"<?= $plPhoto !== '' ? ' style="background-image:url(\'' . h($plPhoto) . '\')"' : '' ?> aria-label="View <?= h($pl['name']) ?>"></a>
+            <?php else: ?>
+              <div class="rd-inc-photo<?= $plPhoto === '' ? ' no-photo' : '' ?>"<?= $plPhoto !== '' ? ' style="background-image:url(\'' . h($plPhoto) . '\')"' : '' ?>></div>
+            <?php endif; ?>
+            <div class="rd-inc-body">
+              <div class="rd-inc-top">
+                <h4><?= $plHref !== '' ? '<a href="' . h($plHref) . '">' . h($pl['name']) . '</a>' : h($pl['name']) ?></h4>
+                <span class="rd-inc-pill"><?= $exScope === 'Resort' ? 'Included' : ($plRate > 0 ? h(money($plRate)) . '/day private' : 'Resort pool') ?></span>
+              </div>
+              <p class="muted rd-inc-meta">Up to <?= (int)$pl['max_guests'] ?> guests in the water</p>
+              <?php if (trim((string)($pl['description'] ?? '')) !== ''): ?>
+                <p class="rd-inc-desc"><?= h($pl['description']) ?></p>
+              <?php endif; ?>
+              <?php if ($plHref !== ''): ?>
+                <a class="rd-inc-link" href="<?= h($plHref) ?>">View pool details &rarr;</a>
+              <?php endif; ?>
+            </div>
+          </article>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($allServices): ?>
+      <div class="rd-inc-section">
+        <div class="rd-inc-head">
+          <h3>Optional add-ons &amp; resort services</h3>
+          <p class="muted">You can add any of these extras during checkout.</p>
+        </div>
+        <div class="rd-svc-grid">
+          <?php foreach ($allServices as $sv): ?>
+            <div class="rd-svc-item">
+              <div>
+                <strong><?= h($sv['service_name']) ?></strong>
+                <?php if (trim((string)($sv['category'] ?? '')) !== ''): ?>
+                  <small class="muted"><?= h($sv['category']) ?></small>
+                <?php endif; ?>
+              </div>
+              <span class="rd-svc-price"><?= h(money($sv['unit_price'])) ?></span>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+    </div>
+
+    <?php if ($otherExLinks): ?>
+    <div class="rp-others">
+      <span class="muted">Other whole-place options</span>
+      <?php foreach ($otherExLinks as $ol): ?>
+        <a href="<?= h($ol['href']) ?>"><?= h($ol['label']) ?> <small><?= h($ol['price']) ?></small></a>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+  </section>
+</div>
+<?php
+    site_end();
+    exit;
+}
 
 if ($isCottage) {
     $stmt = $pdo->prepare("SELECT * FROM price_item WHERE price_item_id = ? AND resort_id = ? AND category = 'Cottage (day use)' AND archived_at IS NULL");
@@ -58,7 +569,7 @@ if ($isCottage) {
     ?>
 <div class="page-head has-back">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(ru('rooms.php')) ?>">&larr; Back to book</a>
+    <a class="btn sm page-back" href="<?= h(back_url(ru('rooms.php'))) ?>">&larr; Back</a>
     <h1><?= h($title) ?></h1>
   </div>
 </div>
@@ -220,7 +731,7 @@ site_start($type['type_name'], 'rooms', 'room-detail');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(ru('rooms.php')) ?>">&larr; Back to book</a>
+    <a class="btn sm page-back" href="<?= h(back_url(ru('rooms.php'))) ?>">&larr; Back</a>
     <h1><?= h($type['type_name']) ?></h1>
   </div>
 </div>

@@ -348,7 +348,7 @@ site_start('Book your trip', 'trip', 'no-nav');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">
-    <a class="btn sm page-back" href="trip.php">&larr; Back to trip</a>
+    <a class="btn sm page-back" href="<?= h(back_url('trip.php')) ?>">&larr; Back</a>
     <h1>Book your trip</h1>
   </div>
 </div>

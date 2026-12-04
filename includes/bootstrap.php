@@ -994,3 +994,55 @@ function exclusive_photo_url(?string $rel): string
     $full = __DIR__ . '/../assets/' . $f;
     return is_file($full) ? ('assets/' . $f . '?v=' . filemtime($full)) : '';
 }
+
+
+/**
+ * Return the same-origin previous page URL from HTTP_REFERER (ignoring reloads of the current page
+ * and any excluded scripts), falling back to $fallback when opened directly.
+ */
+function back_url(string $fallback, array $skipScripts = []): string
+{
+    $ref = (string)($_SERVER['HTTP_REFERER'] ?? '');
+    if ($ref === '') {
+        return $fallback;
+    }
+    $host        = (string)($_SERVER['HTTP_HOST'] ?? '');
+    $refHost     = (string)parse_url($ref, PHP_URL_HOST);
+    $refPort     = parse_url($ref, PHP_URL_PORT);
+    $refHostPort = $refHost . ($refPort ? ':' . $refPort : '');
+    if ($refHost !== '' && strcasecmp($refHost, $host) !== 0 && strcasecmp($refHostPort, $host) !== 0) {
+        return $fallback;
+    }
+    $refPath = (string)parse_url($ref, PHP_URL_PATH);
+    $curPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    if ($refPath === '') {
+        return $fallback;
+    }
+    $refBase = strtolower(basename($refPath));
+    $curBase = strtolower(basename($curPath));
+    $skip    = array_merge(['logout.php'], array_map('strtolower', $skipScripts));
+    if (in_array($refBase, $skip, true)) {
+        return $fallback;
+    }
+    $refQuery = (string)parse_url($ref, PHP_URL_QUERY);
+    $curReq   = (string)($_SERVER['REQUEST_URI'] ?? '');
+    $refReq   = $refPath . ($refQuery !== '' ? '?' . $refQuery : '');
+    if ($refReq === $curReq) {
+        return $fallback;
+    }
+    if ($refBase === $curBase) {
+        if ($curBase === 'room.php') {
+            parse_str($refQuery, $rq);
+            $sameItem = (($rq['exclusive'] ?? '') === ($_GET['exclusive'] ?? ''))
+                     && ((string)($rq['target'] ?? '') === (string)($_GET['target'] ?? ''))
+                     && ((string)($rq['id'] ?? '') === (string)($_GET['id'] ?? ''))
+                     && ((string)($rq['cottage'] ?? '') === (string)($_GET['cottage'] ?? ''));
+            if ($sameItem) {
+                return $fallback;
+            }
+        } else {
+            return $fallback;
+        }
+    }
+    return $refReq;
+}

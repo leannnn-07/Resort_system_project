@@ -208,7 +208,7 @@ if ($justBooked) {
 ?>
 <div class="page-head has-back">
   <div class="ph-left">
-    <a class="btn sm page-back no-print" href="<?= !empty($_SESSION['guest_id']) ? 'account.php#bookings' : 'resorts.php' ?>">&larr; <?= !empty($_SESSION['guest_id']) ? 'Back to my account' : 'Back to resorts' ?></a>
+    <a class="btn sm page-back no-print" href="<?= h(back_url(!empty($_SESSION['guest_id']) ? 'account.php#bookings' : 'resorts.php', ['checkout.php', 'trip_checkout.php', 'payment.php', 'login.php', 'register.php'])) ?>">&larr; Back</a>
     <h1>Booking <span class="ref"><?= h($ref) ?></span> <?= reservation_status_badge($res, $paid) ?></h1>
   </div>
   <button class="btn no-print" type="button" onclick="window.print()">Print</button>
@@ -274,7 +274,7 @@ if ($justBooked) {
   </section>
 
   <section class="panel">
-    <h2>Payment &amp; Billing Breakdown</h2>
+    <h2>Payment &amp; Billing</h2>
     <?php
       $grossAmt     = reservation_gross_subtotal($pdo, $id);
       $rvAmt        = (float)($res['resort_voucher_amount'] ?? 0);
@@ -299,71 +299,81 @@ if ($justBooked) {
       if ($overpayAmt <= 0.004 && $paid > (float)$res['total_amount'] + 0.004) {
           $overpayAmt = round($paid - (float)$res['total_amount'], 2);
       }
+      $voucherTotal = round($rvAmt + $pvAmt, 2);
+      $hasDetailBreakdown = $hasDisc || $hasVouchers || $paySum['required_downpayment'] > 0.004;
+      $unclaimedBal = round(max(0.0, $balance - $paySum['pending']), 2);
     ?>
-    <dl class="facts totals">
+    <dl class="facts totals is-compact-bill">
       <?php if ($hasDisc || $hasVouchers): ?>
-        <dt>Regular price (12% VAT-incl.)</dt><dd class="num"><?= h(money($grossAmt)) ?></dd>
+        <dt>Regular price</dt><dd class="num"><?= h(money($grossAmt)) ?></dd>
       <?php endif; ?>
-      <?php if ($rvAmt > 0.004 && $rvCode !== ''): ?>
-        <dt>Resort voucher <code class="ref-code"><?= h($rvCode) ?></code></dt>
-        <dd class="num">−<?= h(money($rvAmt)) ?></dd>
-      <?php endif; ?>
-      <?php if ($pvAmt > 0.004 && $pvCode !== ''): ?>
-        <dt>Platform voucher <code class="ref-code"><?= h($pvCode) ?></code></dt>
-        <dd class="num">−<?= h(money($pvAmt)) ?></dd>
+      <?php if ($voucherTotal > 0.004): ?>
+        <dt>Vouchers <?= $rvCode !== '' ? '<code class="ref-code">' . h($rvCode) . '</code> ' : '' ?><?= $pvCode !== '' ? '<code class="ref-code">' . h($pvCode) . '</code>' : '' ?></dt>
+        <dd class="num">−<?= h(money($voucherTotal)) ?></dd>
       <?php endif; ?>
       <?php if ($hasDisc): ?>
-        <?php if ($isSeniorClaim): ?>
-          <dt>VAT-Exempt Sales <small class="muted">(<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>/<?= $totalPax ?> pax senior base)</small></dt>
-          <dd class="num"><?= h(money($raCalc['vat_exempt_sales'])) ?></dd>
-          <dt>Less: 20% Senior / PWD Discount</dt>
-          <dd class="num">−<?= h(money($raCalc['senior_discount_amount'])) ?></dd>
-          <dt>Senior / PWD Net Share <small class="muted">(VAT-exempt)</small></dt>
-          <dd class="num"><?= h(money($raCalc['senior_share_total'])) ?></dd>
-          <?php if ($raCalc['regular_guest_count'] > 0): ?>
-            <dt>VATable Sales <small class="muted">(<?= $raCalc['regular_guest_count'] ?>/<?= $totalPax ?> regular companions)</small></dt>
-            <dd class="num"><?= h(money($raCalc['vatable_sales'])) ?></dd>
-            <dt>12% VAT <small class="muted">(regular companions)</small></dt>
-            <dd class="num"><?= h(money($raCalc['vat_amount'])) ?></dd>
-          <?php endif; ?>
-        <?php endif; ?>
         <dt>
           <?= h($res['discount_label'] ?: ($res['discount_type'] . ' (' . $discPct . '%)')) ?>
-          <?php if ($discSt === 'Approved'): ?>
-            <span class="badge confirmed">Verified</span>
-          <?php elseif ($discSt === 'Rejected'): ?>
-            <span class="badge cancelled">Rejected</span>
-          <?php else: ?>
-            <span class="badge pending">Verify over the counter upon arrival</span>
-          <?php endif; ?>
-          <?php if (!empty($res['discount_note'])): ?>
-            <br><small class="muted"><?= h($res['discount_note']) ?></small>
-          <?php endif; ?>
+          <span class="badge <?= $discSt === 'Approved' ? 'confirmed' : ($discSt === 'Rejected' ? 'cancelled' : 'pending') ?>">
+            <?= $discSt === 'Approved' ? 'Verified' : ($discSt === 'Rejected' ? 'Rejected' : 'Verify at resort') ?>
+          </span>
         </dt>
         <dd class="num"><?= $discSt === 'Approved' ? '−' . h(money($discAmt)) : '<span class="muted">Est. −' . h(money($raCalc['total_savings'])) . '</span>' ?></dd>
       <?php endif; ?>
       <dt>Total</dt><dd class="num strong"><?= h(money($res['total_amount'])) ?></dd>
-      <?php if ($paySum['required_downpayment'] > 0.004): ?>
-        <dt>Required downpayment <small class="muted">(regular rate)</small></dt><dd class="num"><?= h(money($paySum['required_downpayment'])) ?><?= $paySum['downpayment_met'] ? ' <span class="badge confirmed">Paid</span>' : '' ?></dd>
-      <?php endif; ?>
-      <dt>Paid (verified)</dt><dd class="num"><?= h(money($paid)) ?></dd>
-      <?php if ($paySum['pending'] > 0.004): ?>
-        <dt>Pending verification</dt><dd class="num"><?= h(money($paySum['pending'])) ?></dd>
-      <?php endif; ?>
-      <dt><?= $balance > 0.004 ? 'Balance due' : 'Balance' ?></dt><dd class="num strong"><?= h(money(max(0, $balance))) ?></dd>
+      <dt>Paid<?= $paySum['pending'] > 0.004 ? ' <span class="badge pending">+' . h(money($paySum['pending'])) . ' pending</span>' : '' ?></dt>
+      <dd class="num"><?= h(money($paid)) ?></dd>
+      <dt><?= $balance > 0.004 ? 'Balance due' : 'Balance' ?></dt>
+      <dd class="num strong"><?= h(money(max(0, $balance))) ?></dd>
       <?php if ($overpayAmt > 0.004): ?>
-        <dt style="color:#b45309;font-weight:700">Overpayment (Refund / Credit)</dt>
-        <dd class="num strong" style="color:#b45309"><?= h(money($overpayAmt)) ?> <span class="badge confirmed"><?= h($res['overpayment_resolution'] ?: 'Cash Refund / Resort Credit at check-in') ?></span></dd>
+        <dt style="color:#b45309;font-weight:700">Refund / Credit</dt>
+        <dd class="num strong" style="color:#b45309"><?= h(money($overpayAmt)) ?></dd>
       <?php endif; ?>
     </dl>
-    <?php if ($payments): ?>
-      <h3 style="margin:16px 0 8px;font-size:14px">Payment history</h3>
-      <ul class="pay-history">
+
+    <?php if ($hasDetailBreakdown): ?>
+    <details class="bill-drawer">
+      <summary>View tax &amp; billing breakdown</summary>
+      <dl class="facts totals is-sub-bill">
+        <?php if ($rvAmt > 0.004 && $rvCode !== ''): ?>
+          <dt>Resort voucher (<code><?= h($rvCode) ?></code>)</dt><dd class="num">−<?= h(money($rvAmt)) ?></dd>
+        <?php endif; ?>
+        <?php if ($pvAmt > 0.004 && $pvCode !== ''): ?>
+          <dt>Platform voucher (<code><?= h($pvCode) ?></code>)</dt><dd class="num">−<?= h(money($pvAmt)) ?></dd>
+        <?php endif; ?>
+        <?php if ($hasDisc && $isSeniorClaim): ?>
+          <dt>VAT-Exempt Sales <small class="muted">(<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>/<?= $totalPax ?> pax)</small></dt>
+          <dd class="num"><?= h(money($raCalc['vat_exempt_sales'])) ?></dd>
+          <dt>Less: 20% Senior / PWD</dt>
+          <dd class="num">−<?= h(money($raCalc['senior_discount_amount'])) ?></dd>
+          <dt>Senior / PWD Net Share</dt>
+          <dd class="num"><?= h(money($raCalc['senior_share_total'])) ?></dd>
+          <?php if ($raCalc['regular_guest_count'] > 0): ?>
+            <dt>VATable Sales <small class="muted">(<?= $raCalc['regular_guest_count'] ?> pax)</small></dt>
+            <dd class="num"><?= h(money($raCalc['vatable_sales'])) ?></dd>
+            <dt>12% VAT</dt>
+            <dd class="num"><?= h(money($raCalc['vat_amount'])) ?></dd>
+          <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($paySum['required_downpayment'] > 0.004): ?>
+          <dt>Required downpayment</dt>
+          <dd class="num"><?= h(money($paySum['required_downpayment'])) ?><?= $paySum['downpayment_met'] ? ' <span class="badge confirmed">Met</span>' : '' ?></dd>
+        <?php endif; ?>
+      </dl>
+    </details>
+    <?php endif; ?>
+
+    <?php if ($payments):
+        $hasRejectedPay = (bool)array_filter($payments, fn($px) => ($px['payment_status'] ?? '') === 'Voided');
+    ?>
+    <details class="bill-drawer"<?= $hasRejectedPay ? ' open' : '' ?>>
+      <summary>Payment history (<?= count($payments) ?>)</summary>
+      <ul class="pay-history is-compact">
         <?php foreach ($payments as $p):
             $stLbl = match ($p['payment_status']) {
                 'Paid'     => 'Verified',
-                'Pending'  => 'Pending verification',
-                'Voided'   => ($p['source'] ?? '') === 'Guest' ? 'Not verified' : 'Voided',
+                'Pending'  => 'Pending',
+                'Voided'   => ($p['source'] ?? '') === 'Guest' ? 'Rejected' : 'Voided',
                 default    => $p['payment_status'],
             };
             $stCls = match ($p['payment_status']) {
@@ -376,9 +386,9 @@ if ($justBooked) {
             <span>
               <strong><?= h($p['method']) ?></strong> · <?= h(fdate($p['payment_date'])) ?>
               <span class="badge <?= h($stCls) ?>"><?= h($stLbl) ?></span>
-              <?php if (!empty($p['reference_no'])): ?><br><small class="muted">Ref: <code><?= h($p['reference_no']) ?></code></small><?php endif; ?>
+              <?php if (!empty($p['reference_no'])): ?> · <code class="ref-code"><?= h($p['reference_no']) ?></code><?php endif; ?>
               <?php if ($proofUrl = payment_proof_url($p['proof_image'] ?? null)): ?>
-                <br><a class="proof-link" href="<?= h($proofUrl) ?>" data-proof-title="<?= h($p['method'] . (!empty($p['reference_no']) ? ' · Ref ' . $p['reference_no'] : '') . ' · ' . money($p['amount'])) ?>"><img class="proof-thumb" src="<?= h($proofUrl) ?>" alt="Payment screenshot"><span>View screenshot</span></a>
+                · <a class="proof-pill" href="<?= h($proofUrl) ?>" data-proof-title="<?= h($p['method'] . (!empty($p['reference_no']) ? ' · Ref ' . $p['reference_no'] : '') . ' · ' . money($p['amount'])) ?>">Screenshot</a>
               <?php endif; ?>
               <?php if ($p['payment_status'] === 'Voided' && !empty($p['verification_note'])): ?><br><small class="muted"><?= h($p['verification_note']) ?></small><?php endif; ?>
             </span>
@@ -386,6 +396,13 @@ if ($justBooked) {
           </li>
         <?php endforeach; ?>
       </ul>
+    </details>
+    <?php endif; ?>
+
+    <?php if (!$paySum['needs_downpayment'] && in_array($res['status'], ['Pending', 'Confirmed', 'Checked-in'], true) && $unclaimedBal > 0.004 && !empty($config['online_payment_enabled'])): ?>
+      <div class="detail-triggers no-print" id="pay">
+        <a class="btn sm primary" href="payment.php?ref=<?= urlencode($ref) ?>">Pay balance (<?= h(money($unclaimedBal)) ?>) &rarr;</a>
+      </div>
     <?php endif; ?>
   </section>
 </div>
@@ -454,17 +471,6 @@ if ($justBooked) {
     <div class="modal-actions" style="margin-top:16px"><button class="btn" type="button" data-modal-close>Close</button></div>
   </div>
 </div>
-
-<?php
-  $unclaimedBal = round(max(0.0, $balance - $paySum['pending']), 2);
-  if (!$paySum['needs_downpayment'] && in_array($res['status'], ['Pending', 'Confirmed', 'Checked-in'], true) && $unclaimedBal > 0.004 && !empty($config['online_payment_enabled'])):
-?>
-<section class="panel stack no-print" id="pay">
-  <h2>Pay remaining balance (<?= h(money($unclaimedBal)) ?>)</h2>
-  <?= payment_accounts_box() ?>
-  <div class="actions"><a class="btn primary" href="payment.php?ref=<?= urlencode($ref) ?>">Upload screenshot &amp; reference no. →</a></div>
-</section>
-<?php endif; ?>
 
 <?php if ($res['status'] === 'Checked-out'): $myReview = review_for($pdo, $id); $myMedia = $myReview ? review_media_for($pdo, (int)$myReview['review_id']) : []; ?>
 <section class="panel no-print" id="review">

@@ -1,16 +1,10 @@
 <?php
 require __DIR__ . '/../includes/crud.php';
 
-$seg = '<nav class="seg" aria-label="Buildings and rooms">'
-     . '<a href="buildings.php" aria-current="page">Buildings</a>'
-     . '<a href="rooms.php">All rooms</a>'
-     . '<a href="room_types.php">Room types</a>'
-     . '</nav>';
-
 crud_page($pdo, [
     'title' => 'Buildings', 'singular' => 'Building', 'active' => 'buildings', 'scoped' => true, 'archive' => true, 'archive_col' => 'b.archived_at',
     'table' => 'building', 'pk' => 'building_id', 'order' => 'name',
-    'before_panel' => $seg . admin_quick_book_bar(),
+    'before_panel' => fn(): string => facilities_subnav('buildings'),
     'fields' => [
         ['name' => 'name',           'label' => 'Name',        'type' => 'text',   'required' => true, 'placeholder' => 'e.g. Lakeside Wing'],
         ['name' => 'exclusive_rate', 'label' => 'Whole-building price per night', 'type' => 'number', 'step' => '0.01', 'placeholder' => 'Optional, e.g. 12000'],

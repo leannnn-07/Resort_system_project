@@ -99,9 +99,20 @@ admin_start('Users', 'users');
 admin_head('Users', $q !== '' ? plural(count($rows), 'user') . ' match' . (count($rows) === 1 ? 'es' : '') : '');
 $qs = $q !== '' ? 'q=' . urlencode($q) : '';
 ?>
-<form method="get" class="filters" role="search">
-  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search name or email" aria-label="Search users">
+<form method="get" class="filters" role="search" data-live-table-filters>
+  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter by name, email, or phone…" aria-label="Search users" data-dt-q>
+  <select data-dt-col="3" aria-label="Filter by email verification">
+    <option value="">All verification</option>
+    <option value="Verified">Verified</option>
+    <option value="Unverified">Unverified</option>
+  </select>
+  <select data-dt-col="6" aria-label="Filter by login access">
+    <option value="">All login states</option>
+    <option value="On">On</option>
+    <option value="Off">Off</option>
+  </select>
   <button class="btn" type="submit">Search</button>
+  <button class="btn" type="button" data-dt-reset hidden>Reset</button>
   <?php if ($q !== ''): ?><a class="btn" href="<?= h($self) ?>">Clear</a><?php endif; ?>
 </form>
 

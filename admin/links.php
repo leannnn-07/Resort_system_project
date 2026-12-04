@@ -86,9 +86,15 @@ admin_start('Linked accounts', 'links');
 admin_head('Linked accounts', '',
     '<button type="button" class="btn primary" data-form-open="link-modal">Link accounts</button>');
 ?>
-<form method="get" class="filters" role="search">
-  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search linked accounts" aria-label="Search linked accounts" maxlength="80" autocomplete="off">
+<form method="get" class="filters" role="search" data-live-table-filters>
+  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter linked accounts…" aria-label="Search linked accounts" maxlength="80" autocomplete="off" data-dt-q>
+  <select data-dt-col="2" aria-label="Filter by User to staff permission">
+    <option value="">All User &rarr; Staff</option>
+    <option value="Allowed">Allowed</option>
+    <option value="Off">Off</option>
+  </select>
   <button class="btn" type="submit">Search</button>
+  <button class="btn" type="button" data-dt-reset hidden>Reset</button>
   <?php if ($q !== ''): ?><a class="btn" href="<?= h($self) ?>">Clear</a><?php endif; ?>
 </form>
 

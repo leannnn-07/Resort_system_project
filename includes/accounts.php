@@ -85,24 +85,7 @@ function auth_back_url(): string
 {
     global $resort;
     $fallback = $resort ? ru('landing.php') : 'index.php';
-    $ref = (string)($_SERVER['HTTP_REFERER'] ?? '');
-    if ($ref !== '') {
-        $host    = (string)($_SERVER['HTTP_HOST'] ?? '');
-        $refHost = (string)parse_url($ref, PHP_URL_HOST);
-        $refPort = parse_url($ref, PHP_URL_PORT);
-        $refHostPort = $refHost . ($refPort ? ':' . $refPort : '');
-        if ($refHost === '' || strcasecmp($refHost, $host) === 0 || strcasecmp($refHostPort, $host) === 0) {
-            $file = basename((string)parse_url($ref, PHP_URL_PATH));
-            $qs   = (string)parse_url($ref, PHP_URL_QUERY);
-            if (!in_array($file, ['login.php', 'register.php', 'forgot.php', 'logout.php'], true)) {
-                $cand = $file . ($qs !== '' ? '?' . $qs : '');
-                if (preg_match('#^[a-z_]+\.php(\?[A-Za-z0-9_=&.%\-]*)?$#', $cand)) {
-                    return $cand;
-                }
-            }
-        }
-    }
-    return $fallback;
+    return back_url($fallback, ['login.php', 'register.php', 'forgot.php', 'logout.php']);
 }
 
 // ---------- Passwords ----------

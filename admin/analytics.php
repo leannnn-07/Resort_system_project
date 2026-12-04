@@ -772,10 +772,15 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
 </section>
 
 <?php if ($view === 'all'): ?>
-<section class="panel flush">
+<section class="panel flush" data-dt-scope>
   <div class="list-head">
     <h2>Resort performance comparison</h2>
     <span class="muted"><?= h($ranges[$range]) ?></span>
+  </div>
+  <div class="dt-toolbar" data-dt-toolbar>
+    <input type="search" data-dt-q placeholder="Filter resorts or locations…" aria-label="Filter resort performance table" maxlength="80" autocomplete="off">
+    <span class="dt-count muted" data-dt-count></span>
+    <button type="button" class="btn sm" data-dt-reset hidden>Reset</button>
   </div>
   <div class="table-scroll">
     <table>
@@ -827,7 +832,7 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
   </div>
 </section>
 <?php else: ?>
-<section class="panel flush">
+<section class="panel flush" data-dt-scope>
   <div class="list-head">
     <h2>Recent bookings · <?= h($activeResort['name']) ?></h2>
     <a href="reservations.php?resort=<?= (int)$activeResort['resort_id'] ?>">All reservations →</a>
@@ -835,6 +840,19 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
   <?php if (!$recentBookings): ?>
     <p class="empty">No bookings at this resort in the selected time range.</p>
   <?php else: ?>
+  <div class="dt-toolbar" data-dt-toolbar>
+    <input type="search" data-dt-q placeholder="Filter by ref, guest, or stay…" aria-label="Filter recent bookings" maxlength="80" autocomplete="off">
+    <select data-dt-col="5" aria-label="Filter by booking status">
+      <option value="">All statuses</option>
+      <option value="Pending">Pending</option>
+      <option value="Confirmed">Confirmed</option>
+      <option value="Checked-in">Checked-in</option>
+      <option value="Checked-out">Checked-out</option>
+      <option value="Cancelled">Cancelled</option>
+    </select>
+    <span class="dt-count muted" data-dt-count></span>
+    <button type="button" class="btn sm" data-dt-reset hidden>Reset</button>
+  </div>
   <div class="table-scroll">
     <table>
       <thead>

@@ -585,7 +585,22 @@ site_start('Your details', 'rooms', 'no-nav');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(ru($isEx ? 'exclusive.php' : 'search.php') . '&' . http_build_query($isCottage ? ['mode' => 'cottage', 'check_in' => $in, 'adults' => $adults, 'children' => $children] : ['mode' => 'rooms', 'check_in' => $in, 'check_out' => $out, 'adults' => $adults, 'children' => $children])) ?>">&larr; <?= $isCottage ? 'Back to cottages' : ($isEx ? 'Back' : 'Back to rooms') ?></a>
+    <?php
+      if ($isEx) {
+          $backUrl = ru('room.php?' . http_build_query([
+              'exclusive' => $scope, 'target' => (int)($target['id'] ?? $targetId ?? 0),
+              'check_in' => $in, 'check_out' => $out, 'adults' => $adults, 'children' => $children,
+          ]));
+          $backLbl = 'Back to ' . strtolower($scope);
+      } elseif ($isCottage) {
+          $backUrl = ru('search.php') . '&' . http_build_query(['mode' => 'cottage', 'check_in' => $in, 'adults' => $adults, 'children' => $children]);
+          $backLbl = 'Back to cottages';
+      } else {
+          $backUrl = ru('search.php') . '&' . http_build_query(['mode' => 'rooms', 'check_in' => $in, 'check_out' => $out, 'adults' => $adults, 'children' => $children]);
+          $backLbl = 'Back to rooms';
+      }
+    ?>
+    <a class="btn sm page-back" href="<?= h(back_url($backUrl)) ?>">&larr; Back</a>
     <h1>Your details</h1>
   </div>
 </div>

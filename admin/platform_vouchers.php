@@ -171,10 +171,25 @@ admin_head(
   </p>
 </section>
 
-<section class="panel flush">
+<section class="panel flush" data-dt-scope>
   <?php if (!$rows): ?>
     <p class="empty">No platform vouchers created yet. <button type="button" class="link-btn" data-form-open="crud-modal">Create the first platform voucher</button> (e.g. <code>ZAMBO15</code> or <code>WELCOME200</code>).</p>
   <?php else: ?>
+  <div class="dt-toolbar" data-dt-toolbar>
+    <input type="search" data-dt-q placeholder="Filter by code, title, or note…" aria-label="Filter platform vouchers" maxlength="80" autocomplete="off">
+    <select data-dt-col="6" aria-label="Filter by checkout display">
+      <option value="">All displays</option>
+      <option value="Clickable chip">Clickable chip</option>
+      <option value="Code only">Code only</option>
+    </select>
+    <select data-dt-col="7" aria-label="Filter by status">
+      <option value="">All statuses</option>
+      <option value="Active">Active</option>
+      <option value="Paused">Paused</option>
+    </select>
+    <span class="dt-count muted" data-dt-count></span>
+    <button type="button" class="btn sm" data-dt-reset hidden>Reset</button>
+  </div>
   <div class="table-scroll">
     <table>
       <thead>
@@ -239,10 +254,20 @@ admin_head(
 </section>
 
 <?php if ($resortVoucherSummary): ?>
-<section class="panel flush" style="margin-top:20px">
+<section class="panel flush" style="margin-top:20px" data-dt-scope>
   <div style="padding:16px 18px 8px">
     <h2 style="margin:0 0 4px;font-size:16px">Resort Vouchers Across Resorts (<?= count($resortVoucherSummary) ?>)</h2>
     <p class="muted" style="margin:0;font-size:13px">Created by individual Resort Admins for their own resorts.</p>
+  </div>
+  <div class="dt-toolbar" data-dt-toolbar>
+    <input type="search" data-dt-q placeholder="Filter by resort, code, or title…" aria-label="Filter resort vouchers across resorts" maxlength="80" autocomplete="off">
+    <select data-dt-col="5" aria-label="Filter by status">
+      <option value="">All statuses</option>
+      <option value="Active">Active</option>
+      <option value="Paused">Paused</option>
+    </select>
+    <span class="dt-count muted" data-dt-count></span>
+    <button type="button" class="btn sm" data-dt-reset hidden>Reset</button>
   </div>
   <div class="table-scroll">
     <table>

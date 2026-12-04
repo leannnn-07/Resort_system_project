@@ -206,6 +206,7 @@
       pw.placeholder = id ? pw.getAttribute('data-pw-edit') : (pw.getAttribute('data-ph-add') || 'Min. 8 characters');
     });
     delete modal.dataset.dirty;
+    modal.dispatchEvent(new CustomEvent('crud:fill', { detail: { values: values || {}, id: id || 0 } }));
   }
 
   function openForm(modal, opener, values, id) {
@@ -614,16 +615,19 @@
     var g = Math.max(1, parseInt(adults.value, 10) || 1) + Math.max(0, parseInt(children.value, 10) || 0);
     return Math.max(1, Math.ceil(g / cap));
   }
-  function sync() { if (rooms) rooms.value = need(); }
+  function sync() { if (rooms && !form.hasAttribute('data-exclusive')) rooms.value = need(); }
   var timer = null;
   function refresh() {
     if (form.getAttribute('data-live') !== '1' || !form.checkValidity()) return;
-    var q = new URLSearchParams();
-    ['r', 'id', 'cottage', 'check_in', 'check_out', 'adults', 'children'].forEach(function (k) {
+    var u = new URL(form.getAttribute('data-self'), location.href);
+    var keys = ['r', 'id', 'cottage', 'check_in', 'check_out', 'adults', 'children'];
+    if (form.querySelector('[name="exclusive"]')) keys.push('exclusive', 'target');
+    keys.forEach(function (k) {
       var el = form.querySelector('[name="' + k + '"]');
-      if (el && el.value !== '') q.set(k, el.value);
+      if (el && el.value !== '') u.searchParams.set(k, el.value);
     });
-    location.replace(form.getAttribute('data-self') + (form.getAttribute('data-self').indexOf('?') > -1 ? '&' : '?') + q.toString() + '#book');
+    u.hash = 'book';
+    location.replace(u.toString());
   }
   form.addEventListener('input', sync);
   form.addEventListener('change', function () {
@@ -898,7 +902,7 @@
   }
 
   document.addEventListener('click', function (e) {
-    var link = e.target.closest ? e.target.closest('a.proof-link') : null;
+    var link = e.target.closest ? e.target.closest('a.proof-link, a.proof-pill') : null;
     if (!link) return;
     var href = link.getAttribute('href') || '';
     if (!href) return;
@@ -1013,20 +1017,121 @@ document.addEventListener('click', function (e) {
   btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
 });
 
-// Back button on Login / Create account: return to previous non-auth page if referrer is same-origin, otherwise follow fallback href.
-document.addEventListener('click', function (e) {
-  var back = e.target.closest ? e.target.closest('[data-auth-back]') : null;
-  if (!back || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  try {
-    if (document.referrer && window.history.length > 1) {
-      var ref = new URL(document.referrer, location.href);
-      if (ref.origin === location.origin && !/\/(login|register|forgot|logout)\.php$/i.test(ref.pathname)) {
-        e.preventDefault();
-        window.history.back();
+// Universal smart Back button handler across all guest and admin pages:
+// Maintains a session navigation stack so clicking any .page-back / .back-btn / [data-auth-back]
+// reliably reverts to the actual previous page without getting stuck on reloads, POSTs, or auth tab switches.
+(function () {
+  var KEY = 'agy_nav_stack_v1';
+
+  function pageKey(u) {
+    try {
+      var parsed = new URL(u, location.origin);
+      var path = parsed.pathname.replace(/\/+$/, '');
+      if (/\/(login|register)\.php$/i.test(path)) {
+        return path.replace(/\/(login|register)\.php$/i, '/__auth__');
       }
+      if (/\/room\.php$/i.test(path)) {
+        var sp = parsed.searchParams;
+        return path + '|' + (sp.get('exclusive') || '') + '|' + (sp.get('target') || '') + '|' + (sp.get('id') || '') + '|' + (sp.get('cottage') || '');
+      }
+      if (/\/resort_new\.php$/i.test(path)) {
+        return path + '|id=' + (parsed.searchParams.get('id') || '');
+      }
+      return path;
+    } catch (e) {
+      return String(u);
     }
-  } catch (err) {}
-});
+  }
+
+  function loadStack() {
+    try {
+      var raw = sessionStorage.getItem(KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveStack(arr) {
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify(arr.slice(-30)));
+    } catch (e) {}
+  }
+
+  var curUrl = location.href;
+  var curKey = pageKey(curUrl);
+  var stack = loadStack();
+
+  // Seed stack with same-origin referrer if this is the first tracked page in the tab
+  if (!stack.length && document.referrer) {
+    try {
+      var r0 = new URL(document.referrer, location.href);
+      if (r0.origin === location.origin && !/\/logout\.php$/i.test(r0.pathname)) {
+        var rk = pageKey(r0.href);
+        if (rk !== curKey) stack.push({ url: r0.href, key: rk });
+      }
+    } catch (e) {}
+  }
+
+  if (stack.length && stack[stack.length - 1].key === curKey) {
+    stack[stack.length - 1].url = curUrl;
+  } else if (stack.length >= 2 && stack[stack.length - 2].key === curKey) {
+    stack.pop();
+    stack[stack.length - 1].url = curUrl;
+  } else {
+    stack.push({ url: curUrl, key: curKey });
+  }
+  saveStack(stack);
+
+  document.addEventListener('click', function (e) {
+    var back = e.target.closest ? e.target.closest('a.page-back, a.back-btn, [data-back], [data-auth-back]') : null;
+    if (!back || back.hasAttribute('data-no-history-back') || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+
+    var isConfirmedReceipt = /\/(booking|trip_booked)\.php$/i.test(location.pathname);
+    var st = loadStack();
+    var targetIdx = -1;
+    for (var i = st.length - 2; i >= 0; i--) {
+      if (st[i].key === curKey) continue;
+      if (isConfirmedReceipt && /\/(checkout|trip_checkout|payment|__auth__)/i.test(st[i].key + '|' + st[i].url)) continue;
+      targetIdx = i;
+      break;
+    }
+
+    if (targetIdx >= 0) {
+      e.preventDefault();
+      var prev = st[targetIdx];
+      saveStack(st.slice(0, targetIdx + 1));
+      var directPrev = (targetIdx === st.length - 2);
+      var refMatches = false;
+      try {
+        if (document.referrer) {
+          var rf = new URL(document.referrer, location.href);
+          refMatches = (rf.href === prev.url);
+        }
+      } catch (err) {}
+      if (directPrev && refMatches && window.history.length > 1) {
+        window.history.back();
+      } else {
+        window.location.href = prev.url;
+      }
+      return;
+    }
+
+    // Fallback if sessionStorage had no prior entry but same-origin referrer is a different page
+    try {
+      if (document.referrer && window.history.length > 1) {
+        var ref = new URL(document.referrer, location.href);
+        if (ref.origin === location.origin && pageKey(ref.href) !== curKey && !/\/logout\.php$/i.test(ref.pathname)) {
+          if (!isConfirmedReceipt || !/\/(checkout|trip_checkout|payment|login|register)\.php$/i.test(ref.pathname)) {
+            e.preventDefault();
+            window.history.back();
+          }
+        }
+      }
+    } catch (err) {}
+  });
+})();
 
 
 // Editorial magazine homepage (index.php · body.home-lp): sticky header transition & directory tabs.
@@ -1281,6 +1386,387 @@ document.addEventListener('click', function (e) {
     if (e.target && e.target.classList && e.target.classList.contains('comp-type')) {
       var mgr = e.target.closest ? e.target.closest('[data-companion-manager]') : null;
       if (mgr) syncManager(mgr);
+    }
+  });
+})();
+
+
+// ---------- Admin Data Tables: Instant Live Filtering, Column Dropdowns & Clickable Sorting ----------
+(function () {
+  if (!document.body || !document.body.classList.contains('admin')) return;
+
+  function norm(s) {
+    return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function cellValueForFilter(cell) {
+    if (!cell) return '';
+    var sw = cell.querySelector('.switch-label');
+    if (sw) return norm(sw.textContent);
+    return norm(cell.textContent);
+  }
+
+  function parseSortKey(text) {
+    var raw = String(text || '').replace(/\s+/g, ' ').trim();
+    if (raw === '' || raw === '–' || raw === '—' || raw.toLowerCase() === 'none') {
+      return { kind: 'empty', num: -Infinity, str: '' };
+    }
+    var numClean = raw.replace(/[₱$,%\s]/g, '').replace(/,/g, '');
+    var numMatch = numClean.match(/^(-?\d+(?:\.\d+)?)/);
+    if (numMatch && /^[-₱$,%\d.,\s()a-z]*$/i.test(raw) && !/[a-z]{3,}/i.test(raw.replace(/saved|off|paid|none/gi, ''))) {
+      return { kind: 'num', num: parseFloat(numMatch[1]), str: raw.toLowerCase() };
+    }
+    var ts = Date.parse(raw.replace(/\s*\(.*?\)\s*/g, ''));
+    if (!isNaN(ts) && /[a-z]{3}\s+\d{1,2}/i.test(raw)) {
+      return { kind: 'num', num: ts, str: raw.toLowerCase() };
+    }
+    return { kind: 'str', num: 0, str: raw.toLowerCase() };
+  }
+
+  function bindTable(table, controlsRoot) {
+    if (!table || table.dataset.dtBound === '1') return;
+    var tbody = table.tBodies && table.tBodies[0];
+    var thead = table.tHead;
+    if (!tbody || !thead) return;
+    var origRows = [].slice.call(tbody.rows);
+    if (!origRows.length) return;
+    table.dataset.dtBound = '1';
+
+    var qInput = controlsRoot ? controlsRoot.querySelector('[data-dt-q]') : null;
+    var colSelects = controlsRoot ? [].slice.call(controlsRoot.querySelectorAll('[data-dt-col]')) : [];
+    var countEl = controlsRoot ? controlsRoot.querySelector('[data-dt-count]') : null;
+    var resetBtn = controlsRoot ? controlsRoot.querySelector('[data-dt-reset]') : null;
+    var colCount = thead.rows[0] ? thead.rows[0].cells.length : 1;
+
+    var emptyRow = document.createElement('tr');
+    emptyRow.className = 'dt-empty-row';
+    emptyRow.hidden = true;
+    var emptyTd = document.createElement('td');
+    emptyTd.colSpan = colCount;
+    emptyTd.className = 'empty';
+    emptyTd.textContent = 'No matching records found.';
+    emptyRow.appendChild(emptyTd);
+    tbody.appendChild(emptyRow);
+
+    function applyFilter() {
+      var q = qInput ? norm(qInput.value) : '';
+      var activeCols = [];
+      colSelects.forEach(function (sel) {
+        if (sel.value !== '') {
+          activeCols.push({ idx: parseInt(sel.getAttribute('data-dt-col'), 10), val: norm(sel.value) });
+        }
+      });
+      var shown = 0;
+      origRows.forEach(function (tr) {
+        var ok = true;
+        if (q !== '' && norm(tr.textContent).indexOf(q) === -1) {
+          ok = false;
+        }
+        if (ok && activeCols.length) {
+          for (var i = 0; i < activeCols.length; i++) {
+            var c = tr.cells[activeCols[i].idx];
+            var cv = cellValueForFilter(c);
+            if (cv !== activeCols[i].val && cv.indexOf(activeCols[i].val) === -1) {
+              ok = false;
+              break;
+            }
+          }
+        }
+        tr.hidden = !ok;
+        if (ok) shown++;
+      });
+      emptyRow.hidden = shown > 0;
+      var hasActive = q !== '' || activeCols.length > 0;
+      if (countEl) {
+        countEl.textContent = hasActive
+          ? (shown + ' of ' + origRows.length + ' shown')
+          : (origRows.length + ' ' + (origRows.length === 1 ? 'row' : 'rows'));
+      }
+      if (resetBtn) {
+        resetBtn.hidden = !hasActive;
+      }
+    }
+
+    if (qInput) {
+      qInput.addEventListener('input', applyFilter);
+      qInput.addEventListener('search', applyFilter);
+    }
+    colSelects.forEach(function (sel) {
+      sel.addEventListener('change', applyFilter);
+    });
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        if (qInput) qInput.value = '';
+        colSelects.forEach(function (sel) { sel.value = ''; });
+        applyFilter();
+        if (qInput) qInput.focus();
+      });
+    }
+
+    // Clickable column sorting on headers
+    if (thead.rows[0] && origRows.length > 1) {
+      [].forEach.call(thead.rows[0].cells, function (th, colIdx) {
+        var lbl = norm(th.textContent);
+        if (!lbl || lbl === 'actions' || lbl === 'photo' || th.classList.contains('no-sort')) return;
+        th.setAttribute('data-dt-sort', 'none');
+        th.tabIndex = 0;
+        th.setAttribute('role', 'button');
+        th.title = 'Sort by ' + th.textContent.trim();
+
+        function toggleSort() {
+          var cur = th.getAttribute('data-dt-sort');
+          var dir = cur === 'asc' ? 'desc' : 'asc';
+          [].forEach.call(thead.rows[0].cells, function (other) {
+            if (other !== th && other.hasAttribute('data-dt-sort')) {
+              other.setAttribute('data-dt-sort', 'none');
+            }
+          });
+          th.setAttribute('data-dt-sort', dir);
+          origRows.sort(function (a, b) {
+            var ka = parseSortKey(a.cells[colIdx] ? a.cells[colIdx].textContent : '');
+            var kb = parseSortKey(b.cells[colIdx] ? b.cells[colIdx].textContent : '');
+            if (ka.kind === 'empty' && kb.kind === 'empty') return 0;
+            if (ka.kind === 'empty') return 1;
+            if (kb.kind === 'empty') return -1;
+            var cmp = (ka.kind === 'num' && kb.kind === 'num')
+              ? (ka.num - kb.num)
+              : ka.str.localeCompare(kb.str, undefined, { numeric: true, sensitivity: 'base' });
+            return dir === 'asc' ? cmp : -cmp;
+          });
+          origRows.forEach(function (tr) { tbody.insertBefore(tr, emptyRow); });
+        }
+
+        th.addEventListener('click', toggleSort);
+        th.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleSort();
+          }
+        });
+      });
+    }
+
+    applyFilter();
+    return { qInput: qInput, applyFilter: applyFilter };
+  }
+
+  // 1. Bind explicit [data-dt-scope] panels
+  var primaryPlatformBinding = null;
+  [].forEach.call(document.querySelectorAll('[data-dt-scope]'), function (scope) {
+    var toolbar = scope.querySelector('[data-dt-toolbar]');
+    var table = scope.querySelector('.table-scroll table');
+    var b = bindTable(table, toolbar);
+    if (!primaryPlatformBinding && b) primaryPlatformBinding = b;
+  });
+
+  // 2. Bind [data-live-table-filters] forms paired with the following .panel.flush table
+  [].forEach.call(document.querySelectorAll('form[data-live-table-filters]'), function (form) {
+    var next = form.nextElementSibling;
+    while (next && !next.classList.contains('panel')) next = next.nextElementSibling;
+    var table = next ? next.querySelector('.table-scroll table') : null;
+    if (table) bindTable(table, form);
+  });
+
+  // 3. Auto-add a compact filter bar to any remaining multi-row data tables (such as drill-down modal tables)
+  [].forEach.call(document.querySelectorAll('.table-scroll table:not(.cal):not(.plain)'), function (table) {
+    if (table.dataset.dtBound === '1') return;
+    if (!table.tHead || !table.tBodies[0] || table.tBodies[0].rows.length < 2) return;
+    var scrollWrap = table.closest('.table-scroll');
+    if (!scrollWrap || !scrollWrap.parentNode) return;
+    var bar = document.createElement('div');
+    bar.className = 'dt-toolbar is-compact';
+    bar.innerHTML = '<input type="search" data-dt-q placeholder="Filter table rows…" aria-label="Filter table rows" maxlength="80" autocomplete="off">'
+      + '<span class="dt-count muted" data-dt-count></span>'
+      + '<button type="button" class="btn sm" data-dt-reset hidden>Reset</button>';
+    scrollWrap.parentNode.insertBefore(bar, scrollWrap);
+    bindTable(table, bar);
+  });
+
+  // 4. On Platform Overview (platform.php), typing in the top nav search bar also live-filters the resorts table
+  var navSearchForm = document.querySelector('[data-platform-nav-search]');
+  if (navSearchForm && primaryPlatformBinding && primaryPlatformBinding.qInput && /\/platform\.php$/i.test(location.pathname)) {
+    var navIn = navSearchForm.querySelector('input[name="q"]');
+    if (navIn) {
+      navIn.addEventListener('input', function () {
+        primaryPlatformBinding.qInput.value = navIn.value;
+        primaryPlatformBinding.applyFilter();
+      });
+    }
+  }
+})();
+
+
+// ---------- CRUD Modal Photo Management (Single Image & Multi-Photo Room/Cottage Galleries) ----------
+(function () {
+  var modal = document.getElementById('crud-modal');
+  if (!modal) return;
+
+  // 1. Single-image preview, replace & remove (Buildings & Pools)
+  [].forEach.call(modal.querySelectorAll('[data-crud-img-wrap]'), function (wrap) {
+    var field = wrap.getAttribute('data-crud-img-wrap');
+    var curBox = wrap.querySelector('[data-crud-img-current]');
+    var thumb = wrap.querySelector('[data-crud-img-thumb]');
+    var statusEl = wrap.querySelector('[data-crud-img-status]');
+    var remBtn = wrap.querySelector('[data-crud-img-remove-btn]');
+    var remVal = wrap.querySelector('[data-crud-img-remove-val]');
+    var fileIn = wrap.querySelector('[data-crud-img-file]');
+    var origUrl = '';
+
+    function renderState() {
+      var removing = remVal.value === '1';
+      wrap.classList.toggle('is-removing', removing);
+      if (removing) {
+        statusEl.textContent = 'Photo will be removed when you save';
+        remBtn.textContent = 'Keep photo';
+        remBtn.classList.remove('danger');
+      } else {
+        statusEl.textContent = fileIn.files && fileIn.files.length ? 'New photo selected' : 'Current photo';
+        remBtn.textContent = 'Remove photo';
+        remBtn.classList.add('danger');
+      }
+    }
+
+    modal.addEventListener('crud:fill', function (e) {
+      var vals = (e.detail && e.detail.values) || {};
+      origUrl = vals['_img_url_' + field] || '';
+      remVal.value = '0';
+      if (fileIn) fileIn.value = '';
+      if (origUrl !== '') {
+        thumb.src = origUrl;
+        curBox.hidden = false;
+      } else {
+        thumb.removeAttribute('src');
+        curBox.hidden = true;
+      }
+      renderState();
+    });
+
+    if (remBtn) {
+      remBtn.addEventListener('click', function () {
+        if (fileIn && fileIn.files && fileIn.files.length) {
+          fileIn.value = '';
+          if (origUrl !== '') {
+            thumb.src = origUrl;
+            curBox.hidden = false;
+          } else {
+            curBox.hidden = true;
+          }
+          remVal.value = '0';
+        } else {
+          remVal.value = remVal.value === '1' ? '0' : '1';
+        }
+        renderState();
+      });
+    }
+
+    if (fileIn) {
+      fileIn.addEventListener('change', function () {
+        if (fileIn.files && fileIn.files[0]) {
+          thumb.src = URL.createObjectURL(fileIn.files[0]);
+          curBox.hidden = false;
+          remVal.value = '0';
+          remBtn.hidden = false;
+          renderState();
+        } else if (origUrl !== '') {
+          thumb.src = origUrl;
+          curBox.hidden = false;
+          renderState();
+        } else {
+          curBox.hidden = true;
+        }
+      });
+    }
+  });
+
+  // 2. Multi-photo gallery preview, upload & per-photo remove (Room Types & Cottages)
+  [].forEach.call(modal.querySelectorAll('[data-crud-gallery-wrap]'), function (wrap) {
+    var listEl = wrap.querySelector('[data-crud-gal-list]');
+    var delBox = wrap.querySelector('[data-crud-gal-deletes]');
+    var newBox = wrap.querySelector('[data-crud-gal-new]');
+    var fileIn = wrap.querySelector('[data-crud-gal-file]');
+    var catSel = modal.querySelector('select[name="category"]');
+
+    function syncCategoryVisibility() {
+      if (!catSel) return;
+      wrap.hidden = (catSel.value !== '' && catSel.value !== 'Cottage (day use)');
+    }
+    if (catSel) {
+      catSel.addEventListener('change', syncCategoryVisibility);
+    }
+
+    modal.addEventListener('crud:fill', function (e) {
+      var vals = (e.detail && e.detail.values) || {};
+      var photos = Array.isArray(vals._room_photos) ? vals._room_photos : [];
+      listEl.innerHTML = '';
+      delBox.innerHTML = '';
+      newBox.innerHTML = '';
+      newBox.hidden = true;
+      if (fileIn) fileIn.value = '';
+      syncCategoryVisibility();
+
+      if (!photos.length) {
+        listEl.hidden = true;
+        return;
+      }
+      listEl.hidden = false;
+      photos.forEach(function (ph) {
+        var item = document.createElement('div');
+        item.className = 'crud-gal-item';
+        var img = document.createElement('img');
+        img.src = ph.url;
+        img.alt = ph.file;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn sm danger crud-gal-btn';
+        btn.textContent = 'Remove';
+        var hiddenIn = null;
+        btn.addEventListener('click', function () {
+          if (!hiddenIn) {
+            hiddenIn = document.createElement('input');
+            hiddenIn.type = 'hidden';
+            hiddenIn.name = 'delete_room_photos[]';
+            hiddenIn.value = ph.file;
+            delBox.appendChild(hiddenIn);
+            item.classList.add('is-removing');
+            btn.textContent = 'Undo';
+            btn.classList.remove('danger');
+          } else {
+            hiddenIn.remove();
+            hiddenIn = null;
+            item.classList.remove('is-removing');
+            btn.textContent = 'Remove';
+            btn.classList.add('danger');
+          }
+        });
+        item.appendChild(img);
+        item.appendChild(btn);
+        listEl.appendChild(item);
+      });
+    });
+
+    if (fileIn) {
+      fileIn.addEventListener('change', function () {
+        newBox.innerHTML = '';
+        var files = fileIn.files ? [].slice.call(fileIn.files) : [];
+        if (!files.length) {
+          newBox.hidden = true;
+          return;
+        }
+        newBox.hidden = false;
+        files.forEach(function (f) {
+          var item = document.createElement('div');
+          item.className = 'crud-gal-item is-adding';
+          var img = document.createElement('img');
+          img.src = URL.createObjectURL(f);
+          img.alt = f.name;
+          var tag = document.createElement('span');
+          tag.className = 'crud-gal-tag';
+          tag.textContent = 'New';
+          item.appendChild(img);
+          item.appendChild(tag);
+          newBox.appendChild(item);
+        });
+      });
     }
   });
 })();

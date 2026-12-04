@@ -91,15 +91,15 @@ admin_start('Payment records', 'records');
   <a class="metric" href="records.php?status=Voided"><b><?= (int)($stats['voided_count'] ?? 0) ?></b><span><i class="dot orange"></i>Rejected / voided</span></a>
 </div>
 
-<form method="get" class="filters">
-  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search booking ref, guest, or GCash/Maya ref no." aria-label="Search payment records">
-  <select name="status" aria-label="Status">
+<form method="get" class="filters" data-live-table-filters>
+  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter by booking ref, guest, or GCash/Maya ref no.…" aria-label="Search payment records" data-dt-q>
+  <select name="status" aria-label="Status" onchange="this.form.submit()">
     <option value="">All statuses</option>
     <?php foreach ($allowedStatuses as $s): ?>
       <option value="<?= h($s) ?>"<?= $s === $status ? ' selected' : '' ?>><?= h($s) ?></option>
     <?php endforeach; ?>
   </select>
-  <select name="method" aria-label="Method">
+  <select name="method" aria-label="Method" onchange="this.form.submit()">
     <option value="">All methods</option>
     <?php foreach ($allowedMethods as $m): ?>
       <option value="<?= h($m) ?>"<?= $m === $method ? ' selected' : '' ?>><?= h($m) ?></option>
@@ -120,9 +120,8 @@ admin_start('Payment records', 'records');
           <th>Date</th>
           <th>Booking</th>
           <th>Guest</th>
-          <th>Method</th>
-          <th>Reference &amp; screenshot</th>
-          <th>Approved by</th>
+          <th>Method &amp; Ref</th>
+          <th>Verified by</th>
           <th>Status</th>
           <th class="right">Amount</th>
           <th class="right">Actions</th>
@@ -132,6 +131,10 @@ admin_start('Payment records', 'records');
       <?php foreach ($rows as $p):
           $proofUrl = payment_proof_url($p['proof_image'] ?? null, '../');
           $isPend   = $p['payment_status'] === 'Pending';
+          $aName    = trim((string)($p['approver_name'] ?? ''));
+          $aEmail   = trim((string)($p['approver_email'] ?? ''));
+          $aWhen    = !empty($p['verified_at']) ? date('M j, Y · g:i A', strtotime($p['verified_at'])) : '';
+          $aTip     = trim($aName . ($aEmail !== '' ? ' (' . $aEmail . ')' : '') . ($aWhen !== '' ? ' · ' . $aWhen : ''));
       ?>
         <tr>
           <td class="nowrap"><?= h(date('M j, Y', strtotime($p['payment_date']))) ?></td>
@@ -139,37 +142,19 @@ admin_start('Payment records', 'records');
             <a href="reservation_view.php?id=<?= (int)$p['reservation_id'] ?>#payments"><?= h($p['booking_ref']) ?></a>
           </td>
           <td><?= h($p['guest']) ?></td>
-          <td class="nowrap"><?= h($p['method']) ?></td>
           <td>
-            <?php if (!empty($p['reference_no'])): ?>
-              <code class="ref-code"><?= h($p['reference_no']) ?></code>
-              <?php if (!empty($p['sender_name'])): ?><br><small class="muted"><?= h($p['sender_name']) ?></small><?php endif; ?>
-            <?php else: ?>
-              <span class="muted">–</span>
-            <?php endif; ?>
+            <strong><?= h($p['method']) ?></strong><?php if (!empty($p['reference_no'])): ?> · <code class="ref-code"<?= !empty($p['sender_name']) ? ' title="Sender: ' . h($p['sender_name']) . '"' : '' ?>><?= h($p['reference_no']) ?></code><?php endif; ?>
             <?php if ($proofUrl !== ''): ?>
-              <br><a class="proof-link" href="<?= h($proofUrl) ?>" data-proof-title="<?= h($p['booking_ref'] . ' · ' . $p['method'] . (!empty($p['reference_no']) ? ' · Ref ' . $p['reference_no'] : '') . ' · ' . money($p['amount'])) ?>"><img class="proof-thumb" src="<?= h($proofUrl) ?>" alt="Payment screenshot"><span>Screenshot</span></a>
+              <a class="proof-pill" href="<?= h($proofUrl) ?>" data-proof-title="<?= h($p['booking_ref'] . ' · ' . $p['method'] . (!empty($p['reference_no']) ? ' · Ref ' . $p['reference_no'] : '') . ' · ' . money($p['amount'])) ?>">Screenshot</a>
             <?php endif; ?>
           </td>
-          <td>
-            <?php
-              $aName  = trim((string)($p['approver_name'] ?? ''));
-              $aEmail = trim((string)($p['approver_email'] ?? ''));
-              $aWhen  = !empty($p['verified_at']) ? date('M j, Y · g:i A', strtotime($p['verified_at'])) : '';
-            ?>
-            <?php if ($p['payment_status'] === 'Paid' && $aName !== ''): ?>
-              <span><?= h($aName) ?></span>
-              <?php if ($aEmail !== ''): ?><br><small class="muted"><?= h($aEmail) ?></small><?php endif; ?>
-              <?php if ($aWhen !== ''): ?><br><small class="muted"><?= h($aWhen) ?></small><?php endif; ?>
-            <?php elseif ($p['payment_status'] === 'Voided' && !empty($p['verification_note'])): ?>
-              <small class="muted"><?= h($p['verification_note']) ?><?= $aName !== '' ? ' · ' . h($aName) : '' ?><?= $aEmail !== '' ? ' (' . h($aEmail) . ')' : '' ?></small>
-              <?php if ($aWhen !== ''): ?><br><small class="muted"><?= h($aWhen) ?></small><?php endif; ?>
+          <td class="nowrap">
+            <?php if ($p['payment_status'] === 'Voided' && !empty($p['verification_note'])): ?>
+              <small class="muted" title="<?= h($aTip !== '' ? $p['verification_note'] . ' · ' . $aTip : $p['verification_note']) ?>"><?= h(mb_strimwidth((string)$p['verification_note'], 0, 28, '…')) ?></small>
             <?php elseif ($isPend): ?>
               <small class="muted">Awaiting staff</small>
             <?php elseif ($aName !== ''): ?>
-              <span><?= h($aName) ?></span>
-              <?php if ($aEmail !== ''): ?><br><small class="muted"><?= h($aEmail) ?></small><?php endif; ?>
-              <?php if ($aWhen !== ''): ?><br><small class="muted"><?= h($aWhen) ?></small><?php endif; ?>
+              <span title="<?= h($aTip) ?>"><?= h($aName) ?></span>
             <?php else: ?>
               <span class="muted">–</span>
             <?php endif; ?>

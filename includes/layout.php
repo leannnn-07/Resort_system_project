@@ -442,7 +442,7 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
 <?php if (!$hideNav): ?>
 <header class="top" id="top">
   <div class="bar">
-    <?php if ($resort): ?><a class="back-btn" href="resorts.php" title="Back to all resorts" aria-label="Back to all resorts"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><?php endif; ?>
+    <?php if ($resort): ?><a class="back-btn" href="<?= h(back_url('resorts.php')) ?>" title="Back" aria-label="Go back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><?php endif; ?>
     <a class="brand" href="<?= h($brandHref) ?>" title="<?= h($brandName) ?>"><span class="brand-name"<?= $brandSize ?>><?= h($brandName) ?></span></a>
     <?php if ($showSearch): ?>
     <form class="top-search" method="get" action="resorts.php" role="search">
@@ -618,24 +618,37 @@ function admin_hubs(): array
             'rooms'        => ['rooms.php',        'Rooms',        'staff'],
             'staff'        => ['staff.php',        'Staff',        'admin'],
         ]],
-        'services' => ['title' => 'Services', 'icon' => 'services', 'pages' => [
-            'buildings'       => ['buildings.php',       'Buildings',         'admin'],
-            'room_types'      => ['room_types.php',      'Room types',        'admin'],
-            'pools'           => ['pools.php',           'Pools',             'admin'],
-            'services'        => ['services.php',        'Add-ons',           'admin'],
-            'pricelist'       => ['pricelist.php',       'Price list',        'admin'],
-            'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers',   'admin'],
-            'discounts'       => ['discounts.php',       'Special discounts', 'admin'],
-            'gallery'         => ['gallery.php',         'Resort photos',     'admin'],
-            'photos'          => ['photos.php',          'Room photos',       'admin'],
+        'services' => ['title' => 'Facilities & Services', 'icon' => 'services', 'pages' => [
+            'buildings' => ['buildings.php', 'Facilities & Services', 'admin'],
         ]],
         // Super admin only. Staff sign-ins and guest (user) accounts are kept apart, as two tabs.
         'accounts' => ['title' => 'Accounts', 'icon' => 'shield', 'group' => 'Platform', 'pages' => [
             'admins' => ['accounts.php', 'Staff & admins', 'super'],
-            'users'  => ['users.php',    'Users',          'super'],
+            'users'  => ['users.php',    'Guest accounts', 'super'],
             'links'  => ['links.php',    'Linked accounts', 'admin'],
         ]],
     ];
+}
+
+/** Shared sub-navigation across all resort spaces, accommodations, pools, cottages, add-ons, vouchers, and discounts. */
+function facilities_subnav(string $current): string
+{
+    $tabs = [
+        'buildings'       => ['buildings.php',       'Buildings'],
+        'rooms'           => ['rooms.php',           'All rooms'],
+        'room_types'      => ['room_types.php',      'Room types'],
+        'pools'           => ['pools.php',           'Pools'],
+        'pricelist'       => ['pricelist.php',       'Cottages & Entrance'],
+        'services'        => ['services.php',        'Add-ons'],
+        'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers'],
+        'discounts'       => ['discounts.php',       'Special discounts'],
+    ];
+    $html = '<nav class="seg" aria-label="Facilities and services">';
+    foreach ($tabs as $k => [$href, $lbl]) {
+        $cur = $k === $current ? ' aria-current="page"' : '';
+        $html .= '<a href="' . h($href) . '"' . $cur . '>' . h($lbl) . '</a>';
+    }
+    return $html . '</nav>';
 }
 
 function admin_start(string $title, string $active = ''): void
@@ -646,41 +659,46 @@ function admin_start(string $title, string $active = ''): void
     $isSuper = staff_can($staffMember, 'super');
     $hubs = admin_hubs();
     $tabActive = $active;
-    // On Super Admin side, consolidate Resort Management & Services into clean grouped tabs (sub-pages map to their parent tab).
+    $subMap = [
+        'room_types'      => 'buildings',
+        'pools'           => 'buildings',
+        'pricelist'       => 'buildings',
+        'services'        => 'buildings',
+        'resort_vouchers' => 'buildings',
+        'discounts'       => 'buildings',
+        'photos'          => 'buildings',
+        'gallery'         => 'settings',
+    ];
+    // On Super Admin side, separate Platform overview from Selected Resort overview and consolidate all spaces & services into Facilities & Services.
     if ($isSuper && isset($hubs['management'], $hubs['services'])) {
-        $hubs['management']['pages'] = [
-            'reservations' => ['reservations.php', 'Reservations',      'staff'],
-            'calendar'     => ['calendar.php',     'Calendar',          'staff'],
-            'guests'       => ['guests.php',       'Guests',            'staff'],
-            'buildings'    => ['buildings.php',    'Buildings & Rooms', 'admin'],
-            'pools'        => ['pools.php',        'Pools',             'admin'],
-            'pricelist'    => ['pricelist.php',    'Pricing & Add-ons', 'admin'],
-            'gallery'      => ['gallery.php',      'Photos',            'admin'],
-            'staff'        => ['staff.php',        'Staff',             'admin'],
+        unset($hubs['dashboard']);
+        $hubs['management'] = [
+            'title' => 'Manage resort',
+            'icon'  => 'buildings',
+            'pages' => [
+                'reservations' => ['reservations.php', 'Reservations',          'staff'],
+                'calendar'     => ['calendar.php',     'Calendar',              'staff'],
+                'guests'       => ['guests.php',       'Guests',                'staff'],
+                'buildings'    => ['buildings.php',    'Facilities & Services', 'admin'],
+                'staff'        => ['staff.php',        'Staff',                 'admin'],
+            ],
         ];
         unset($hubs['services']);
         unset($hubs['accounts']);
         $hubs['all_records'] = [
-            'title' => 'All Records',
-            'icon'  => 'archive',
+            'title' => 'Resorts & Accounts',
+            'icon'  => 'shield',
             'pages' => [
                 'resorts' => ['resorts.php',  'All resorts',    'super'],
                 'admins'  => ['accounts.php', 'Staff & admins', 'super'],
-                'users'   => ['users.php',    'Users',          'super'],
+                'users'   => ['users.php',    'Guest accounts', 'super'],
                 'archive' => ['archive.php',  'Archived',       'super'],
             ],
         ];
-        $subMap = [
-            'rooms'           => 'buildings',
-            'room_types'      => 'buildings',
-            'services'        => 'pricelist',
-            'resort_vouchers' => 'pricelist',
-            'discounts'       => 'pricelist',
-            'photos'          => 'gallery',
-        ];
-        if (isset($subMap[$active])) {
-            $tabActive = $subMap[$active];
-        }
+        $subMap['rooms'] = 'buildings';
+    }
+    if (isset($subMap[$active])) {
+        $tabActive = $subMap[$active];
     }
     $hubOf = null;      // the hub the current page belongs to
     $hubItems = [];     // that hub's tabs this person may open
@@ -699,19 +717,20 @@ function admin_start(string $title, string $active = ''): void
     }
 
     if ($isSuper) {
+        $resortGroupKey = $resort ? 'Selected resort||' . $resort['name'] : 'Selected resort';
         $nav = [
-            'Platform' => array_filter([
-                'dashboard'         => $hubFirst['dashboard'] ?? null,
-                'analytics'         => ['analytics.php',         'Analytics',         'chart',  'super'],
-                'platform_vouchers' => ['platform_vouchers.php', 'Platform vouchers', 'tag',    'super'],
+            'Platform · All resorts' => array_filter([
+                'platform'          => ['platform.php',          'Platform overview', 'dashboard', 'super'],
+                'analytics'         => ['analytics.php',         'Analytics',         'chart',     'super'],
+                'platform_vouchers' => ['platform_vouchers.php', 'Platform vouchers', 'tag',       'super'],
                 'all_records'       => $hubFirst['all_records'] ?? null,
-                'search'            => ['search.php',            'Search',            'search', 'super'],
             ]),
-            'Resort' => array_filter([
+            $resortGroupKey => array_filter([
+                'index'      => ['index.php',    'Resort overview', 'dashboard', 'staff'],
                 'management' => $hubFirst['management'] ?? null,
-                'reviews'    => ['reviews.php',  'Reviews',  'star',     'admin'],
-                'records'    => ['records.php',  'Records',  'receipt',  'staff'],
-                'settings'   => ['settings.php', 'Settings', 'settings', 'admin'],
+                'records'    => ['records.php',  'Payments',        'receipt',   'staff'],
+                'reviews'    => ['reviews.php',  'Reviews',         'star',      'admin'],
+                'settings'   => ['settings.php', 'Resort settings', 'settings',  'admin'],
             ]),
         ];
     } else {
@@ -721,8 +740,8 @@ function admin_start(string $title, string $active = ''): void
                 'management' => $hubFirst['management'] ?? null,
                 'services'   => $hubFirst['services']   ?? null,
                 'accounts'   => $hubFirst['accounts']   ?? null,
+                'records'    => ['records.php',  'Payments', 'receipt',  'staff'],
                 'reviews'    => ['reviews.php',  'Reviews',  'star',     'admin'],
-                'records'    => ['records.php',  'Records',  'receipt',  'staff'],
                 'archive'    => ['archive.php',  'Archive',  'archive',  'admin'],
                 'settings'   => ['settings.php', 'Settings', 'settings', 'admin'],
             ]),
@@ -871,13 +890,22 @@ function admin_start(string $title, string $active = ''): void
 <div class="bg-layer" aria-hidden="true"></div>
 <div class="frame shell">
   <aside class="rail" aria-label="Staff navigation">
-    <a class="rail-brand" href="<?= $platformPage ? 'platform.php' : 'index.php' ?>" title="<?= h($platformPage ? $config['platform'] : $resortName) ?>">
+    <?php
+      $brandHref  = $isSuper ? 'platform.php' : 'index.php';
+      $brandTitle = $isSuper ? $config['platform'] : $resortName;
+      $brandRole  = $isSuper ? 'Super admin' : (($staffMember['level'] ?? 'staff') === 'admin' ? 'Resort admin' : 'Staff desk');
+    ?>
+    <a class="rail-brand" href="<?= h($brandHref) ?>" title="<?= h($brandTitle) ?>">
       <span class="rail-logo" aria-hidden="true"></span>
-      <span class="lbl"><strong><?= h($platformPage ? $config['platform'] : $resortName) ?></strong><small><?= h($platformPage ? 'Super admin' : 'Staff desk') ?></small></span>
+      <span class="lbl"><strong><?= h($brandTitle) ?></strong><small><?= h($brandRole) ?></small></span>
     </a>
     <nav class="rail-nav">
-      <?php foreach ($groups as $gName => $items): ?>
-        <?php if ($gName !== ''): ?><p class="rail-group"><?= h($gName) ?></p><?php endif; ?>
+      <?php foreach ($groups as $gName => $items):
+          $gParts = explode('||', (string)$gName, 2);
+      ?>
+        <?php if ($gName !== ''): ?>
+          <p class="rail-group"><?= h($gParts[0]) ?><?php if (!empty($gParts[1])): ?><span class="rg-resort" title="<?= h($gParts[1]) ?>"><?= h($gParts[1]) ?></span><?php endif; ?></p>
+        <?php endif; ?>
         <?php foreach ($items as $key => [$href, $label, $ic]): ?>
           <a href="<?= h($href) ?>" title="<?= h($label) ?>" aria-label="<?= h($label) ?>"<?= (string)$key === (string)$current ? ' aria-current="page"' : '' ?>>
             <?= icon($ic) ?><span class="lbl"><?= h($label) ?></span>
@@ -908,6 +936,7 @@ $notifHtml = admin_notif_html($notifs);
 $GLOBALS['pending_notif_bell'] = '';
 $GLOBALS['pending_subnav']     = '';
 
+$showResortNavSearch = in_array($adminScript, ['index.php', 'calendar.php', 'reviews.php', 'settings.php', 'reservation_view.php', 'reservation_new.php'], true);
 if (!$platformPage && $resort): ?>
 <div class="context-bar">
 <?php if (!empty($staffMember['is_platform'])): ?>
@@ -943,10 +972,28 @@ if (!$platformPage && $resort): ?>
 <?php else: ?>
   <p class="resort-badge"><span>Managing</span> <strong><?= h($resort['name']) ?></strong></p>
 <?php endif; ?>
-  <?= $notifHtml ?>
+  <div class="context-bar-end">
+    <?php if ($showResortNavSearch): ?>
+      <form method="get" action="reservations.php" class="admin-nav-search" role="search">
+        <span class="ans-ico" aria-hidden="true"><?= icon('search', 16) ?></span>
+        <input type="search" name="q" placeholder="Search booking ref or guest…" aria-label="Search reservations in <?= h($resort['name']) ?>" maxlength="80" autocomplete="off">
+      </form>
+    <?php endif; ?>
+    <?= $notifHtml ?>
+  </div>
+</div>
+<?php elseif ($isSuper): ?>
+<div class="context-bar is-platform-bar">
+  <span class="rs-label">Platform</span>
+  <div class="context-bar-end">
+    <form method="get" action="search.php" class="admin-nav-search is-wide" role="search" data-platform-nav-search>
+      <span class="ans-ico" aria-hidden="true"><?= icon('search', 16) ?></span>
+      <input type="search" name="q" value="<?= h($adminScript === 'search.php' ? (string)($_GET['q'] ?? '') : '') ?>" placeholder="Search resorts, bookings, guests, rooms across platform…" aria-label="Search across platform" maxlength="80" autocomplete="off">
+    </form>
+    <?= $notifHtml ?>
+  </div>
 </div>
 <?php else:
-  // Platform page with no left-side Managing switcher: merge the bell into the page header row so no blank bar sits on top.
   $GLOBALS['pending_notif_bell'] = $notifHtml;
 endif;
 
@@ -1071,30 +1118,47 @@ function exclusive_card(array $t, ?array $stay): string
     global $resort;
     $kind  = ['Resort' => 'Entire resort', 'Building' => 'Entire building', 'Pool' => 'Entire pool'][$t['scope']] ?? '';
     $unit  = $t['scope'] === 'Pool' ? 'per day' : 'per night';
-    $sub   = match ($t['scope']) {
-        'Resort'   => plural(count($t['rooms']), 'room') . ' and ' . plural(count($t['pools']), 'pool') . ', all yours · sleeps up to ' . $t['capacity'],
-        'Building' => plural(count($t['rooms']), 'room') . ' · sleeps up to ' . $t['capacity'],
-        default    => 'Up to ' . plural((int)$t['capacity'], 'guest') . ' in the water',
-    };
+    if ($t['scope'] === 'Resort') {
+        $rParts = [plural(count($t['rooms']), 'room')];
+        if (!empty($t['cottages'])) {
+            $cotUnits = array_sum(array_map(fn($c) => max(1, (int)($c['quantity_available'] ?? 1)), $t['cottages']));
+            $rParts[] = plural($cotUnits, 'cottage');
+        }
+        if (!empty($t['pools'])) {
+            $rParts[] = plural(count($t['pools']), 'pool');
+        }
+        $lastP = array_pop($rParts);
+        $rSummary = $rParts ? implode(', ', $rParts) . ' and ' . $lastP : $lastP;
+        $sub = $rSummary . ', all yours · sleeps up to ' . $t['capacity'];
+    } elseif ($t['scope'] === 'Building') {
+        $sub = plural(count($t['rooms']), 'room') . ' · sleeps up to ' . $t['capacity'];
+    } else {
+        $sub = 'Up to ' . plural((int)$t['capacity'], 'guest') . ' in the water';
+    }
     $photo = (string)($t['photo'] ?? '');
     if ($photo === '') {
         $rp = room_photos((string)$t['name']);
         $photo = $rp ? $rp[0]['url'] : resort_hero();
     }
-    $checkUrl = ru('exclusive.php#' . strtolower($t['scope']) . '-' . $t['id']);
+    $slug        = (string)($resort['slug'] ?? '');
+    $defIn       = $stay ? (string)$stay['check_in'] : add_days(today(), 1);
+    $defOut      = $stay ? (string)$stay['check_out'] : ($t['scope'] === 'Pool' ? add_days(today(), 2) : add_days(today(), 3));
+    $defAdults   = $stay ? (int)$stay['adults'] : min(4, max(1, (int)$t['capacity']));
+    $defChildren = $stay ? (int)$stay['children'] : 0;
+    $detailParams = ['exclusive' => $t['scope'], 'target' => (int)$t['id']];
+    if ($stay !== null) {
+        $detailParams += ['check_in' => $defIn, 'check_out' => $defOut, 'adults' => $defAdults, 'children' => $defChildren];
+    }
+    $url      = ru('room.php?' . http_build_query($detailParams));
     $locShort = address_short((string)($resort['location'] ?? ''));
     ob_start(); ?>
 <article class="type-row has-photo<?= $stay && !$t['free'] ? ' is-off' : '' ?>">
-  <?php if ($photo !== ''): ?>
-    <a class="tr-photo" href="<?= h($photo) ?>" data-lightbox="exclusive" style="background-image:url('<?= h($photo) ?>')" aria-label="View photo of <?= h($t['name']) ?>"></a>
-  <?php else: ?>
-    <div class="tr-photo no-photo" aria-hidden="true"></div>
-  <?php endif; ?>
+  <a class="tr-photo<?= $photo === '' ? ' no-photo' : '' ?>" href="<?= h($url) ?>"<?= $photo !== '' ? ' style="background-image:url(\'' . h($photo) . '\')"' : '' ?> aria-label="View <?= h($t['name']) ?>"></a>
   <div>
     <p class="muted" style="margin:0 0 2px;font-size:12.5px">
       <strong style="color:#0b7f97;font-weight:600"><?= h($kind) ?></strong><?= $locShort !== '' ? ' · ' . h($locShort) : '' ?>
     </p>
-    <h2><?= h($t['name']) ?></h2>
+    <h2><a href="<?= h($url) ?>"><?= h($t['name']) ?></a></h2>
     <?php if ($t['info'] !== ''): ?><p><?= h($t['info']) ?></p><?php endif; ?>
     <p class="muted"><?= h($sub) ?></p>
     <?php if ($stay !== null):
@@ -1110,9 +1174,17 @@ function exclusive_card(array $t, ?array $stay): string
   <div class="type-side">
     <p class="price"><?= h(money($t['rate'])) ?> <small><?= h($unit) ?></small></p>
     <?php if ($stay === null): ?>
-      <div class="reserve">
-        <a class="btn primary" href="<?= h($checkUrl) ?>">Check dates</a>
-      </div>
+      <form method="post" action="trip_add.php" class="reserve">
+        <input type="hidden" name="r" value="<?= h($slug) ?>">
+        <input type="hidden" name="scope" value="<?= h($t['scope']) ?>">
+        <input type="hidden" name="target" value="<?= (int)$t['id'] ?>">
+        <input type="hidden" name="check_in" value="<?= h($defIn) ?>">
+        <input type="hidden" name="check_out" value="<?= h($defOut) ?>">
+        <input type="hidden" name="adults" value="<?= $defAdults ?>">
+        <input type="hidden" name="children" value="<?= $defChildren ?>">
+        <a class="btn primary" href="<?= h($url . '#book') ?>">View &amp; book</a>
+        <?= trip_add_button() ?>
+      </form>
     <?php else:
         $guests  = $stay['adults'] + $stay['children'];
         $n       = nights($stay['check_in'], $stay['check_out']);
@@ -1129,7 +1201,12 @@ function exclusive_card(array $t, ?array $stay): string
             <input type="hidden" name="children" value="<?= (int)$stay['children'] ?>">
             <button class="btn primary" type="submit">Book now</button>
             <?= trip_add_button() ?>
+            <a class="btn" href="<?= h($url) ?>">View details</a>
           </form>
+        <?php else: ?>
+          <div class="reserve">
+            <a class="btn" href="<?= h($url) ?>">View details</a>
+          </div>
         <?php endif;
     endif; ?>
   </div>

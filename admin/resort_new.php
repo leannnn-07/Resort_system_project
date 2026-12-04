@@ -344,7 +344,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // ---------- Show the step ----------
 $title = $res ? 'Set up ' . $res['name'] : 'Add a resort';
 admin_start($title, 'resorts');
-admin_head($title, 'Step ' . $step . ' of ' . count($STEPS) . ': ' . $STEPS[$step][1], '<a class="btn" href="resorts.php">' . ($res ? 'Finish later' : 'Cancel') . '</a>');
+?>
+<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('resorts.php')) ?>">&larr; Back</a></div>
+<?php
+admin_head($title, 'Step ' . $step . ' of ' . count($STEPS) . ': ' . $STEPS[$step][1], '<a class="btn page-back" href="' . h(back_url('resorts.php')) . '">' . ($res ? 'Finish later' : 'Cancel') . '</a>');
 ?>
 <nav class="wiz-steps" aria-label="Setup steps" style="--n:<?= count($STEPS) ?>">
   <div class="wiz-bar" aria-hidden="true"><i style="width:<?= round(($step - 1) / (count($STEPS) - 1) * 100, 3) ?>%"></i></div>

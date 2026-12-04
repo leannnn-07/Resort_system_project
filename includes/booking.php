@@ -221,8 +221,12 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
     $rid = resort_id();
     $busy = busy_ids($pdo, $in, $out);
     $roomStmt = fn(string $extra, array $args) => (function () use ($pdo, $rid, $extra, $args) {
-        $st = $pdo->prepare("SELECT r.room_id, r.room_number, t.max_occupancy, t.base_rate FROM room r
+        $st = $pdo->prepare("SELECT r.room_id, r.room_number, r.floor, r.building_id, r.room_type_id,
+                                    t.type_name, t.description AS type_description, t.max_occupancy, t.base_rate,
+                                    b.name AS building_name
+                               FROM room r
                                JOIN room_type t ON t.room_type_id = r.room_type_id
+                               LEFT JOIN building b ON b.building_id = r.building_id
                               WHERE r.resort_id = ? AND r.status <> 'Maintenance' AND r.archived_at IS NULL AND t.archived_at IS NULL $extra ORDER BY r.room_id");
         $st->execute(array_merge([$rid], $args));
         return $st->fetchAll();
@@ -238,7 +242,7 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
         $st->execute(array_merge([$rid], $args));
         return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     };
-    $t = ['scope' => $scope, 'id' => $id, 'name' => '', 'rooms' => [], 'hold' => [], 'pools' => [], 'rate' => 0.0, 'capacity' => 0, 'free' => false, 'why' => '', 'info' => '', 'photo' => ''];
+    $t = ['scope' => $scope, 'id' => $id, 'name' => '', 'rooms' => [], 'hold' => [], 'pools' => [], 'buildings' => [], 'cottages' => [], 'rate' => 0.0, 'capacity' => 0, 'free' => false, 'why' => '', 'info' => '', 'photo' => ''];
 
     if ($scope === 'Building') {
         $st = $pdo->prepare('SELECT * FROM building WHERE building_id = ? AND resort_id = ? AND archived_at IS NULL');
@@ -266,14 +270,18 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
         $st->execute([$rid]);
         $r = $st->fetch();
         if (!$r) { return null; }
-        $t['name']  = $r['name'];
-        $t['photo'] = exclusive_photo_url($r['hero_image'] ?? null);
-        $t['rooms'] = $roomStmt('', []);
-        $t['hold']  = $holdStmt('', []);
-        $t['pools'] = $poolStmt('', []);
-        $t['rate']  = (float)($r['exclusive_rate'] ?? 0);
+        $bSt = $pdo->prepare('SELECT * FROM building WHERE resort_id = ? AND archived_at IS NULL ORDER BY name');
+        $bSt->execute([$rid]);
+        $t['name']      = $r['name'];
+        $t['photo']     = exclusive_photo_url($r['hero_image'] ?? null);
+        $t['rooms']     = $roomStmt('', []);
+        $t['hold']      = $holdStmt('', []);
+        $t['pools']     = $poolStmt('', []);
+        $t['buildings'] = $bSt->fetchAll();
+        $t['cottages']  = cottage_availability($pdo, $in);
+        $t['rate']      = (float)($r['exclusive_rate'] ?? 0);
         if ($t['rate'] <= 0) { $t['rate'] = (float)array_sum(array_column($t['rooms'], 'base_rate')); }
-        $t['info']  = 'Every room, cottage and pool, for your group only.';
+        $t['info']      = 'Every room, cottage and pool, for your group only.';
     } else {
         return null;
     }

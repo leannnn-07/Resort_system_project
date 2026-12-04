@@ -55,9 +55,9 @@ admin_head('Reservations', $subLabel, '<a class="btn primary" href="reservation_
 
 <?= admin_quick_book_bar() ?>
 
-<form method="get" class="filters">
-  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search guest name, email or booking reference" aria-label="Search">
-  <select name="status" aria-label="Status">
+<form method="get" class="filters" data-live-table-filters>
+  <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter by guest name, email, stay, or booking ref…" aria-label="Search" data-dt-q>
+  <select name="status" aria-label="Status" onchange="this.form.submit()">
     <option value="">All statuses</option>
     <?php foreach (array_keys(RESERVATION_FLOW) as $s): ?>
       <option<?= $s === $status ? ' selected' : '' ?>><?= h($s) ?></option>

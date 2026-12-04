@@ -25,6 +25,12 @@ if ($item['scope'] === 'Cottage') {
         $params = ['r' => $item['slug']] + $params;
     }
     $back = 'search.php?' . http_build_query($params);
+} elseif (!empty($_POST['exclusive']) && in_array($item['scope'], ['Resort', 'Building', 'Pool'], true)) {
+    $back = 'room.php?' . http_build_query([
+        'r' => $item['slug'], 'exclusive' => $item['scope'], 'target' => $item['target'],
+        'check_in' => $item['check_in'], 'check_out' => $item['check_out'],
+        'adults' => max(1, $item['adults']), 'children' => max(0, $item['children']),
+    ]);
 } else {
     $back = 'exclusive.php?' . http_build_query([
         'r' => $item['slug'], 'check_in' => $item['check_in'], 'check_out' => $item['check_out'],

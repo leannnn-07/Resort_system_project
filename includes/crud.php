@@ -100,10 +100,16 @@ function crud_page(PDO $pdo, array $c): void
                         $data[$f['name']] = password_hash($raw, PASSWORD_DEFAULT);
                         continue;
                     }
+                    if ($f['type'] === 'room_photos') {
+                        continue; // handled after row save against assets/rooms/<slug>/
+                    }
                     if ($f['type'] === 'image') {
                         $file = $_FILES[$f['name']] ?? null;
                         if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-                            continue; // blank on edit keeps existing photo
+                            if (!empty($_POST['remove_photo_' . $f['name']])) {
+                                $data[$f['name']] = null;
+                            }
+                            continue; // blank on edit keeps existing photo unless marked for removal
                         }
                         if (in_array($file['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $file['size'] > 8 * 1024 * 1024) {
                             throw new RuntimeException('That photo is too big. Use a picture under 8 MB.');
@@ -147,6 +153,21 @@ function crud_page(PDO $pdo, array $c): void
                 }
 
                 $id = (int)($_POST[$pk] ?? 0);
+                $roomPhotoField = null;
+                foreach ($c['fields'] as $rf) {
+                    if (($rf['type'] ?? '') === 'room_photos') {
+                        $roomPhotoField = $rf;
+                        break;
+                    }
+                }
+                $oldPhotoSlug = '';
+                if ($id > 0 && $roomPhotoField) {
+                    $nf = $roomPhotoField['name_field'];
+                    $oldSt = $pdo->prepare("SELECT $nf FROM $table WHERE $pk = ?$and");
+                    $oldSt->execute([$id]);
+                    $oldPhotoSlug = slugify((string)$oldSt->fetchColumn());
+                }
+
                 if (isset($c['before_save'])) { $data = $c['before_save']($data, $_POST, $staffMember, $id); }
                 // Nobody can change their own access or resort (so they can't lock themselves out or promote themselves).
                 if (!empty($c['protect_self']) && $id === (int)($_SESSION['staff_id'] ?? 0)) {
@@ -172,6 +193,70 @@ function crud_page(PDO $pdo, array $c): void
                     $vals = implode(', ', array_map(fn($k) => ":$k", array_keys($data)));
                     $pdo->prepare("INSERT INTO $table ($cols) VALUES ($vals)")->execute($data);
                     flash($c['singular'] . ' added.');
+                }
+
+                // Sync multi-photo gallery files in assets/rooms/<resort-slug>/ when room_photos is configured
+                if ($roomPhotoField && !empty($GLOBALS['resort']['slug'])) {
+                    $nf       = $roomPhotoField['name_field'];
+                    $newSlug  = slugify((string)($data[$nf] ?? ''));
+                    $roomDir  = __DIR__ . '/../assets/rooms/' . $GLOBALS['resort']['slug'];
+                    if ($newSlug !== '') {
+                        if ($id > 0 && $oldPhotoSlug !== '' && $oldPhotoSlug !== $newSlug && is_dir($roomDir)) {
+                            foreach (glob($roomDir . '/' . $oldPhotoSlug . '-*') ?: [] as $oldPath) {
+                                if (preg_match('/^' . preg_quote($oldPhotoSlug, '/') . '-(\d+\.(?:jpe?g|png|webp))$/i', basename($oldPath), $m)) {
+                                    @rename($oldPath, $roomDir . '/' . $newSlug . '-' . $m[1]);
+                                }
+                            }
+                        }
+                        if (!empty($_POST['delete_room_photos']) && is_array($_POST['delete_room_photos']) && is_dir($roomDir)) {
+                            foreach ($_POST['delete_room_photos'] as $delFile) {
+                                $delBase = basename((string)$delFile);
+                                if (preg_match('/^' . preg_quote($newSlug, '/') . '-\d+\.(jpe?g|png|webp)$/i', $delBase) && is_file($roomDir . '/' . $delBase)) {
+                                    @unlink($roomDir . '/' . $delBase);
+                                } elseif ($oldPhotoSlug !== '' && preg_match('/^' . preg_quote($oldPhotoSlug, '/') . '-\d+\.(jpe?g|png|webp)$/i', $delBase) && is_file($roomDir . '/' . $delBase)) {
+                                    @unlink($roomDir . '/' . $delBase);
+                                }
+                            }
+                        }
+                        $up = $_FILES[$roomPhotoField['name']] ?? null;
+                        if ($up && is_array($up['name'] ?? null)) {
+                            $existing = is_dir($roomDir) ? (glob($roomDir . '/' . $newSlug . '-*') ?: []) : [];
+                            $curCount = 0;
+                            $nextNum  = 1;
+                            foreach ($existing as $ep) {
+                                if (preg_match('/^' . preg_quote($newSlug, '/') . '-(\d+)\.(jpe?g|png|webp)$/i', basename($ep), $em)) {
+                                    $curCount++;
+                                    $nextNum = max($nextNum, (int)$em[1] + 1);
+                                }
+                            }
+                            foreach ($up['name'] as $idx => $origName) {
+                                $err = $up['error'][$idx] ?? UPLOAD_ERR_NO_FILE;
+                                if ($err === UPLOAD_ERR_NO_FILE) { continue; }
+                                if (in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($up['size'][$idx] ?? 0) > 8 * 1024 * 1024) {
+                                    throw new RuntimeException('Each photo must be under 8 MB.');
+                                }
+                                if ($err !== UPLOAD_ERR_OK) {
+                                    throw new RuntimeException('One of the photos could not be uploaded.');
+                                }
+                                if ($curCount >= 12) {
+                                    throw new RuntimeException('Each item can have up to 12 photos. Remove one first.');
+                                }
+                                $inf = @getimagesize($up['tmp_name'][$idx]);
+                                $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$inf[2] ?? 0] ?? null;
+                                if (!$ext) {
+                                    throw new RuntimeException('Use JPG, PNG, or WebP photos only.');
+                                }
+                                if (!is_dir($roomDir) && !mkdir($roomDir, 0755, true)) {
+                                    throw new RuntimeException('Could not create the room photos folder.');
+                                }
+                                if (!move_uploaded_file($up['tmp_name'][$idx], $roomDir . '/' . $newSlug . '-' . $nextNum . '.' . $ext)) {
+                                    throw new RuntimeException('Could not save the uploaded photo.');
+                                }
+                                $curCount++;
+                                $nextNum++;
+                            }
+                        }
+                    }
                 }
             } elseif ($action === 'delete') {
                 if (!empty($c['protect_self']) && (int)($_POST[$pk] ?? 0) === (int)($_SESSION['staff_id'] ?? 0)) {
@@ -203,7 +288,7 @@ function crud_page(PDO $pdo, array $c): void
         if ($failed && ($_POST['action'] ?? '') === 'save') {
             $old = ['id' => (int)($_POST[$pk] ?? 0), 'values' => []];
             foreach ($c['fields'] as $f) {
-                if ($f['type'] !== 'password' && empty($f['secret'])) {
+                if (!in_array($f['type'], ['password', 'image', 'room_photos'], true) && empty($f['secret'])) {
                     $old['values'][$f['name']] = (string)($_POST[$f['name']] ?? '');
                 }
             }
@@ -258,6 +343,24 @@ function crud_page(PDO $pdo, array $c): void
         $rec = [];
         foreach ($c['fields'] as $f) {
             if ($f['type'] === 'password') { continue; }
+            if ($f['type'] === 'room_photos') {
+                $nf = $f['name_field'] ?? '';
+                $phs = $nf !== '' ? room_photos((string)($raw[$nf] ?? '')) : [];
+                $rec['_room_photos'] = array_map(fn($p) => [
+                    'file' => basename((string)parse_url($p['url'], PHP_URL_PATH)),
+                    'url'  => '../' . $p['url'],
+                ], $phs);
+                continue;
+            }
+            if ($f['type'] === 'image') {
+                $relP = trim((string)($raw[$f['name']] ?? ''));
+                $absP = $relP !== '' ? __DIR__ . '/../assets/' . $relP : '';
+                $rec[$f['name']] = $relP;
+                $rec['_img_url_' . $f['name']] = ($relP !== '' && is_file($absP))
+                    ? ('../assets/' . $relP . '?v=' . (int)filemtime($absP))
+                    : '';
+                continue;
+            }
             // Secret fields (ID numbers) are decrypted for resort admins only; everyone else gets an empty box.
             $rec[$f['name']] = !empty($f['secret'])
                 ? (staff_can($staffMember, 'admin') ? id_decrypt($raw[$f['name']] ?? null) : '')
@@ -291,10 +394,49 @@ function crud_page(PDO $pdo, array $c): void
     }
     ?>
 
-    <?php if ($showSearch): ?>
-      <form method="get" class="filters" role="search">
-        <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search <?= h(strtolower($c['title'])) ?>" aria-label="Search <?= h(strtolower($c['title'])) ?>" maxlength="80" autocomplete="off">
+    <?php if ($showSearch):
+        // Build discrete column filters for categorical/badge/switch/yesno columns so every CRUD table can be filtered.
+        $colFilters = [];
+        $filterableKeys = ['category', 'status', 'level', 'resort_name', 'building_name', 'type_name', 'access', 'role'];
+        foreach ($c['columns'] as $ci => $col) {
+            $fmt = $col['format'] ?? '';
+            $key = $col['key'] ?? '';
+            if (!in_array($fmt, ['badge', 'switch', 'yesno'], true) && !in_array($key, $filterableKeys, true)) {
+                continue;
+            }
+            $vals = [];
+            foreach ($rows as $r) {
+                $rawV = $r[$key] ?? '';
+                if ($fmt === 'switch') {
+                    $lbl = $rawV ? 'On' : 'Off';
+                } elseif ($fmt === 'yesno') {
+                    $lbl = $rawV ? 'Yes' : 'No';
+                } else {
+                    $lbl = trim((string)$rawV);
+                }
+                if ($lbl !== '') {
+                    $vals[$lbl] = true;
+                }
+            }
+            if (count($vals) >= 2 && count($vals) <= 25) {
+                $opts = array_keys($vals);
+                natcasesort($opts);
+                $colFilters[] = ['index' => $ci, 'label' => $col['label'], 'options' => array_values($opts)];
+            }
+        }
+    ?>
+      <form method="get" class="filters" role="search" data-live-table-filters>
+        <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter <?= h(strtolower($c['title'])) ?>…" aria-label="Filter <?= h(strtolower($c['title'])) ?>" maxlength="80" autocomplete="off" data-dt-q>
+        <?php foreach ($colFilters as $cf): ?>
+          <select data-dt-col="<?= (int)$cf['index'] ?>" aria-label="Filter by <?= h($cf['label']) ?>">
+            <option value="">All <?= h(strtolower($cf['label'])) ?><?= str_ends_with(strtolower($cf['label']), 's') ? '' : 's' ?></option>
+            <?php foreach ($cf['options'] as $opt): ?>
+              <option value="<?= h($opt) ?>"><?= h($opt) ?></option>
+            <?php endforeach; ?>
+          </select>
+        <?php endforeach; ?>
         <button class="btn" type="submit">Search</button>
+        <button class="btn" type="button" data-dt-reset hidden>Reset</button>
         <?php if ($q !== ''): ?><a class="btn" href="<?= h($self) ?>">Clear</a><?php endif; ?>
       </form>
     <?php endif; ?>
@@ -325,7 +467,7 @@ function crud_page(PDO $pdo, array $c): void
                       ? 'num'
                       : (!empty($col['muted'])
                           ? 'sub'
-                          : (in_array($fmt, ['badge', 'yesno', 'date', 'switch', 'image'], true) ? 'nowrap' : ''));
+                          : (in_array($fmt, ['badge', 'yesno', 'date', 'switch', 'image', 'room_photo'], true) ? 'nowrap' : ''));
                   ?>
                 <td<?= $tdClass !== '' ? ' class="' . $tdClass . '"' : '' ?>>
                   <?php if ($fmt === 'switch'):
@@ -348,6 +490,17 @@ function crud_page(PDO $pdo, array $c): void
                       'secret' => h(id_display((string)$v, $staffMember)),
                       'yesno' => '<span class="badge ' . ($v ? 'yes' : 'no') . '">' . ($v ? 'Yes' : 'No') . '</span>',
                       'image' => admin_thumb_html((string)$v, (string)($r['name'] ?? $r['type_name'] ?? $one)),
+                      'room_photo' => (function () use ($v, $r, $one): string {
+                          if (isset($r['category']) && $r['category'] !== 'Cottage (day use)') {
+                              return '<span class="muted">–</span>';
+                          }
+                          $phs = room_photos((string)$v);
+                          if ($phs) {
+                              $cntBadge = count($phs) > 1 ? '<span class="crud-rp-cnt">+' . (count($phs) - 1) . '</span>' : '';
+                              return '<span class="crud-rp-cell"><img class="res-thumb" src="../' . h($phs[0]['url']) . '" alt="' . h((string)$v) . '" width="52" height="38">' . $cntBadge . '</span>';
+                          }
+                          return admin_thumb_html(null, (string)($v ?: $one));
+                      })(),
                       default => ($ci === 0 && $fmt === '' ? '<strong>' . h($v) . '</strong>' : h($v)),
                   } ?>
                   <?php endif; ?>
@@ -391,7 +544,7 @@ function crud_page(PDO $pdo, array $c): void
           <h2 id="crud-title"><?= h('Add ' . $one) ?></h2>
           <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
         </div>
-        <?php $hasUpload = (bool)array_filter($c['fields'], fn($f) => ($f['type'] ?? '') === 'image'); ?>
+        <?php $hasUpload = (bool)array_filter($c['fields'], fn($f) => in_array($f['type'] ?? '', ['image', 'room_photos'], true)); ?>
         <form method="post"<?= $hasUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="save">
@@ -399,16 +552,37 @@ function crud_page(PDO $pdo, array $c): void
 
           <?php foreach ($c['fields'] as $f):
               if ($limited && !in_array($f['name'], $c['staff_edit'], true)) { continue; }
-              $val = in_array($f['type'], ['password', 'image'], true) ? '' : (string)($f['default'] ?? '');
+              $val = in_array($f['type'], ['password', 'image', 'room_photos'], true) ? '' : (string)($f['default'] ?? '');
               $req = !empty($f['required']) ? ' required' : '';
-              $wide = in_array($f['type'], ['textarea', 'image'], true) ? ' class="wide"' : '';
+              $wide = in_array($f['type'], ['textarea', 'image', 'room_photos'], true) ? ' class="wide"' : '';
               ?>
+            <?php if ($f['type'] === 'image'): ?>
+            <div class="wide crud-photo-field" data-crud-img-wrap="<?= h($f['name']) ?>">
+              <span class="crud-field-lbl"><?= h($f['label']) ?></span>
+              <div class="crud-img-current" data-crud-img-current hidden>
+                <img src="" alt="" data-crud-img-thumb>
+                <div class="crud-img-meta">
+                  <span class="muted" data-crud-img-status>Current photo</span>
+                  <button type="button" class="btn sm danger" data-crud-img-remove-btn>Remove photo</button>
+                </div>
+              </div>
+              <input type="hidden" name="remove_photo_<?= h($f['name']) ?>" value="0" data-crud-img-remove-val>
+              <input type="file" name="<?= h($f['name']) ?>" accept="image/jpeg,image/png,image/webp" data-crud-img-file>
+              <small class="muted">JPG, PNG or WebP, under 8 MB. Choose a photo to upload or replace the current one.</small>
+            </div>
+            <?php elseif ($f['type'] === 'room_photos'): ?>
+            <div class="wide crud-photo-field" data-crud-gallery-wrap="<?= h($f['name']) ?>">
+              <span class="crud-field-lbl"><?= h($f['label']) ?></span>
+              <div class="crud-gal-grid" data-crud-gal-list hidden></div>
+              <div data-crud-gal-deletes></div>
+              <div class="crud-gal-grid is-new" data-crud-gal-new hidden></div>
+              <input type="file" name="<?= h($f['name']) ?>[]" accept="image/jpeg,image/png,image/webp" multiple data-crud-gal-file>
+              <small class="muted">Upload one or multiple JPG, PNG, or WebP photos (up to 12 photos, under 8 MB each).</small>
+            </div>
+            <?php else: ?>
             <label<?= $wide ?>>
               <span><?= h($f['label']) ?></span>
-              <?php if ($f['type'] === 'image'): ?>
-                <input type="file" name="<?= h($f['name']) ?>" accept="image/jpeg,image/png,image/webp">
-                <small class="muted">JPG, PNG or WebP, under 8 MB. Leave blank when editing to keep current photo.</small>
-              <?php elseif ($f['type'] === 'textarea'): ?>
+              <?php if ($f['type'] === 'textarea'): ?>
                 <textarea name="<?= h($f['name']) ?>" rows="2"<?= isset($f['placeholder']) ? ' placeholder="' . h($f['placeholder']) . '"' : '' ?><?= $req ?>><?= h($val) ?></textarea>
               <?php elseif ($f['type'] === 'select'):
                   if (isset($f['options'])) {
@@ -433,6 +607,7 @@ function crud_page(PDO $pdo, array $c): void
                            : (isset($f['placeholder']) ? 'placeholder="' . h($f['placeholder']) . '"' : '')) ?><?= $req ?>>
               <?php endif; ?>
             </label>
+            <?php endif; ?>
           <?php endforeach; ?>
 
           <div class="modal-actions wide">

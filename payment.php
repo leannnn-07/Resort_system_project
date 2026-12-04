@@ -256,7 +256,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h($topBackHref) ?>">&larr; <?= h($topBackLabel) ?></a>
+    <a class="btn sm page-back" href="<?= h($canEditStep1 ? $step1Url : back_url($topBackHref)) ?>"<?= $canEditStep1 ? ' data-no-history-back' : '' ?>>&larr; Back</a>
     <h1><?= $isTripPay ? 'Payment for ' . h($config['resort']) : 'Payment for <span class="ref">' . h($ref) . '</span>' ?></h1>
   </div>
 </div>
@@ -284,10 +284,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
     <div class="pay-section">
       <div class="pay-sec-head">
         <span class="pay-sec-num"><?= $secNum++ ?></span>
-        <div>
-          <h2 class="pay-sec-title">Amount to pay</h2>
-          <p class="pay-sec-sub">Reserve with a downpayment or settle the full balance now.</p>
-        </div>
+        <h2 class="pay-sec-title">Amount to pay</h2>
       </div>
       <div class="pay-plan" role="radiogroup" aria-label="Amount to pay">
         <label class="pay-opt">
@@ -297,8 +294,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
               <span class="pay-opt-amt"><?= h(money($dpAmt)) ?></span>
               <span class="pay-opt-ring" aria-hidden="true"></span>
             </span>
-            <strong><?= $dpPct > 0 && $dpPct < 100 ? $dpPct . '% Downpayment' : 'Downpayment' ?></strong>
-            <small><?= h(money(max(0, $unclaimedBal - $dpAmt))) ?> balance at resort</small>
+            <strong><?= $dpPct > 0 && $dpPct < 100 ? $dpPct . '% Downpayment' : 'Downpayment' ?> · <small style="display:inline;font-weight:400"><?= h(money(max(0, $unclaimedBal - $dpAmt))) ?> at resort</small></strong>
           </span>
         </label>
         <label class="pay-opt">
@@ -308,8 +304,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
               <span class="pay-opt-amt"><?= h(money($unclaimedBal)) ?></span>
               <span class="pay-opt-ring" aria-hidden="true"></span>
             </span>
-            <strong>Full payment</strong>
-            <small>₱0.00 balance · ready for full approval</small>
+            <strong>Full payment · <small style="display:inline;font-weight:400">₱0.00 balance</small></strong>
           </span>
         </label>
       </div>
@@ -321,10 +316,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
     <div class="pay-section">
       <div class="pay-sec-head">
         <span class="pay-sec-num"><?= $secNum++ ?></span>
-        <div>
-          <h2 class="pay-sec-title">Payment method</h2>
-          <p class="pay-sec-sub">Transfer directly to the resort’s verified GCash or Maya account.</p>
-        </div>
+        <h2 class="pay-sec-title">Payment method</h2>
       </div>
       <div class="pay-transfer-box">
         <?= payment_method_picker($payMethod, 'pay_method') ?>
@@ -335,16 +327,13 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
     <div class="pay-section">
       <div class="pay-sec-head">
         <span class="pay-sec-num"><?= $secNum++ ?></span>
-        <div>
-          <h2 class="pay-sec-title">Proof of payment</h2>
-          <p class="pay-sec-sub">Enter the reference number and upload a clear receipt screenshot.</p>
-        </div>
+        <h2 class="pay-sec-title">Proof of payment</h2>
       </div>
       <div class="grid-form two-col">
         <label><span>Reference number</span>
           <input name="reference_no" value="<?= h($refNo) ?>" maxlength="60" placeholder="e.g. 1029 3847 56123" required>
         </label>
-        <label><span>Sender <small class="muted">(Lastname, Firstname or mobile)</small></span>
+        <label><span>Sender <small class="muted">(optional)</small></span>
           <input name="sender_name" value="<?= h($sender) ?>" maxlength="100" placeholder="e.g. Santos, Maria or 0917…">
         </label>
       </div>
@@ -352,7 +341,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
       <label class="proof-dropzone" for="proof-input">
         <input type="file" name="proof_image" id="proof-input" accept="image/jpeg,image/png,image/webp" required>
         <span class="proof-dz-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         </span>
         <span class="proof-dz-copy">
           <strong id="proof-dz-title">Upload payment screenshot</strong>
@@ -405,9 +394,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
           <dt>Visit date</dt><dd><?= h(fdate($only['check_in_date'])) ?> <span class="muted">(Day use)</span></dd>
           <dt>Guests</dt><dd><?= h(plural((int)$only['num_guests'], 'guest')) ?></dd>
         <?php else: ?>
-          <dt>Check-in</dt><dd><?= h(fdate($only['check_in_date'])) ?><br><span class="muted">from <?= h($config['checkin_time']) ?></span></dd>
-          <dt>Check-out</dt><dd><?= h(fdate($only['check_out_date'])) ?><br><span class="muted">by <?= h($config['checkout_time']) ?></span></dd>
-          <dt>Nights</dt><dd><?= $n ?></dd>
+          <dt>Dates</dt><dd><?= h(fdate($only['check_in_date'])) ?> – <?= h(fdate($only['check_out_date'])) ?> <span class="muted">(<?= h(plural($n, 'night')) ?>)</span></dd>
         <?php endif; ?>
       </dl>
     <?php endif; ?>

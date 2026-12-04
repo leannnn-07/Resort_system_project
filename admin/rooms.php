@@ -4,16 +4,10 @@ require __DIR__ . '/../includes/crud.php';
 $filterBldg = (int)($_GET['building'] ?? 0);
 $filterType = (int)($_GET['type'] ?? 0);
 
-$seg = '<nav class="seg" aria-label="Buildings and rooms">'
-     . '<a href="buildings.php">Buildings</a>'
-     . '<a href="rooms.php" aria-current="page">All rooms</a>'
-     . '<a href="room_types.php">Room types</a>'
-     . '</nav>';
-
 crud_page($pdo, [
     'title' => 'Rooms', 'singular' => 'Room', 'active' => 'rooms', 'scoped' => true, 'level' => 'staff', 'staff_edit' => ['status'], 'archive' => true, 'archive_col' => 'r.archived_at',
     'table' => 'room', 'pk' => 'room_id', 'order' => 'room_number',
-    'before_panel' => fn(array $s): string => (staff_can($s, 'admin') ? $seg : '') . admin_quick_book_bar(),
+    'before_panel' => fn(array $s): string => staff_can($s, 'admin') ? facilities_subnav('rooms') : '',
     'head_actions' => ($filterBldg > 0 || $filterType > 0) ? '<a class="btn" href="rooms.php">Show all rooms</a>' : '',
     'fields' => [
         ['name' => 'room_number',  'label' => 'Room number', 'type' => 'text',   'required' => true],

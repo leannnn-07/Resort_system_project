@@ -80,8 +80,8 @@ $paidList = $pdo->query(
       LIMIT 100"
 )->fetchAll();
 
-admin_start('Dashboard', 'platform');
-admin_head('Dashboard', '', '<a class="btn primary" href="resort_new.php">Add a resort</a>');
+admin_start('Platform overview', 'platform');
+admin_head('Platform overview', 'All resorts, bookings, and verified collections across the platform.', '<a class="btn primary" href="resort_new.php">Add a resort</a>');
 ?>
 <section class="metric-strip is-grid" aria-label="Totals">
   <a class="metric" href="resorts.php"><b><?= (int)$tot['resorts'] ?></b><span>Resorts</span></a>
@@ -92,10 +92,20 @@ admin_head('Dashboard', '', '<a class="btn primary" href="resort_new.php">Add a 
   <a class="metric" href="accounts.php"><b><?= $accounts ?></b><span>Staff accounts</span></a>
 </section>
 
-<section class="panel flush">
+<section class="panel flush" data-dt-scope>
   <?php if (!$rows): ?>
     <p class="empty">No resorts yet. <a href="resort_new.php">Add the first resort</a>.</p>
   <?php else: ?>
+  <div class="dt-toolbar" data-dt-toolbar>
+    <input type="search" data-dt-q placeholder="Filter resorts, admins, or locations…" aria-label="Filter resorts table" maxlength="80" autocomplete="off">
+    <select data-dt-col="7" aria-label="Filter by resort status">
+      <option value="">All statuses</option>
+      <option value="Open">Open</option>
+      <option value="Hidden">Hidden</option>
+    </select>
+    <span class="dt-count muted" data-dt-count></span>
+    <button type="button" class="btn sm" data-dt-reset hidden>Reset</button>
+  </div>
   <div class="table-scroll">
     <table>
       <thead>

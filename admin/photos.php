@@ -1,7 +1,9 @@
 <?php
+// Room photos are now managed directly inside each Room type / Cottage Edit modal under Facilities & Services.
 require __DIR__ . '/../includes/layout.php';
-$staffMember = require_login($pdo, false, 'admin');
-$self = 'photos.php';
+require_login($pdo, false, 'admin');
+redirect('room_types.php');
+
 $slug = $resort['slug'];
 $dir  = __DIR__ . '/../assets/rooms/' . $slug;
 

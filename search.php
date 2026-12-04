@@ -82,9 +82,9 @@ $pageTitle = $mode === 'cottage'
     : ($singleResort ? 'Available rooms' : 'Available rooms across all resorts');
 site_start($pageTitle, $singleResort ? 'rooms' : 'all');
 ?>
-<div class="page-head<?= !$singleResort ? ' has-back' : '' ?>">
+<div class="page-head has-back">
   <div class="ph-left">
-    <?php if (!$singleResort): ?><a class="btn sm page-back" href="resorts.php">&larr; All resorts</a><?php endif; ?>
+    <a class="btn sm page-back" href="<?= h(back_url($singleResort ? ru('rooms.php') : 'resorts.php')) ?>">&larr; Back</a>
     <h1><?= h($pageTitle) ?></h1>
   </div>
 </div>
