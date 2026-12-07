@@ -521,10 +521,10 @@ function companion_values(array $companions): array
 }
 
 /** "I am an: Adult / Senior citizen" choice for the person making the booking. */
-function booker_type_field(string $value = 'Adult'): string
+function booker_type_field(string $value = 'Adult', string $label = 'You are'): string
 {
     $value = clean_booker_type($value);
-    return '<label><span>You are</span><select name="booker_type">'
+    return '<label><span>' . h($label) . '</span><select name="booker_type">'
          . '<option value="Adult"' . ($value === 'Adult' ? ' selected' : '') . '>Adult (18 to 59)</option>'
          . '<option value="Senior"' . ($value === 'Senior' ? ' selected' : '') . '>Senior citizen (60+)</option>'
          . '</select></label>';

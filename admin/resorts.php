@@ -27,8 +27,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('resorts.php');
 }
 
-// Search (name, address, location, tagline) and sort (default order, A to Z, Z to A, best or lowest rated).
+// Search (name, address, location, province, tagline) and sort (default order, A to Z, Z to A, best or lowest rated).
 $q = trim((string)($_GET['q'] ?? ''));
+$provFilter = trim((string)($_GET['prov'] ?? ''));
 $sorts = ['default' => 'Default order', 'name' => 'Name, A to Z', 'name_desc' => 'Name, Z to A', 'rating' => 'Rating, high to low', 'rating_asc' => 'Rating, low to high'];
 $sort = array_key_exists((string)($_GET['sort'] ?? ''), $sorts) ? (string)$_GET['sort'] : 'default';
 $order = [
@@ -39,7 +40,20 @@ $order = [
     'rating'     => 'rating IS NULL, rating DESC, reviews DESC, r.name',
     'rating_asc' => 'rating IS NULL, rating ASC, r.name',
 ][$sort];
-$where = 'WHERE r.archived_at IS NULL' . ($q !== '' ? ' AND (r.name LIKE :q1 OR r.slug LIKE :q2 OR r.location LIKE :q3 OR r.tagline LIKE :q4)' : '');
+$totalActiveResorts = (int)$pdo->query('SELECT COUNT(*) FROM resort WHERE archived_at IS NULL')->fetchColumn();
+$provList = $pdo->query("SELECT DISTINCT province FROM resort WHERE archived_at IS NULL AND COALESCE(province, '') <> '' ORDER BY province")->fetchAll(PDO::FETCH_COLUMN);
+$conds = ['r.archived_at IS NULL'];
+$params = [];
+if ($q !== '') {
+    $conds[] = '(r.name LIKE :q1 OR r.slug LIKE :q2 OR r.location LIKE :q3 OR r.province LIKE :q4 OR r.tagline LIKE :q5)';
+    $like = '%' . addcslashes($q, '%_\\') . '%';
+    $params += ['q1' => $like, 'q2' => $like, 'q3' => $like, 'q4' => $like, 'q5' => $like];
+}
+if ($provFilter !== '') {
+    $conds[] = 'r.province = :prov';
+    $params['prov'] = $provFilter;
+}
+$where = 'WHERE ' . implode(' AND ', $conds);
 $stmt = $pdo->prepare(
     "SELECT r.*,
             (SELECT ROUND(AVG(w.rating), 1) FROM review w WHERE w.resort_id = r.resort_id AND w.status = 'Published') AS rating,
@@ -51,16 +65,27 @@ $stmt = $pdo->prepare(
             (SELECT COUNT(*) FROM reservation v WHERE v.resort_id = r.resort_id AND v.status NOT IN ('Cancelled','Checked-out')) AS open_bookings
        FROM resort r $where ORDER BY $order"
 );
-$like = '%' . addcslashes($q, '%_\\') . '%';
-$stmt->execute($q !== '' ? ['q1' => $like, 'q2' => $like, 'q3' => $like, 'q4' => $like] : []);
+$stmt->execute($params);
 $rows = $stmt->fetchAll();
+
+$atCap = $totalActiveResorts >= MAX_PLATFORM_RESORTS;
+$addBtn = $atCap
+    ? '<span class="badge pending" title="Maximum of ' . MAX_PLATFORM_RESORTS . ' resorts reached">' . $totalActiveResorts . ' / ' . MAX_PLATFORM_RESORTS . ' resorts (Max)</span>'
+    : '<a class="btn primary" href="resort_new.php">Add a resort</a>';
+$subTxt = $totalActiveResorts . ' of ' . MAX_PLATFORM_RESORTS . ' Philippine resorts' . ($q !== '' ? ' · ' . plural(count($rows), 'match') : '');
 
 admin_start('All resorts', 'resorts');
 ?>
-<?php admin_head('All resorts', $q !== '' ? plural(count($rows), 'resort') . ' match' . (count($rows) === 1 ? 'es' : '') : '', '<a class="btn primary" href="resort_new.php">Add a resort</a>'); ?>
+<?php admin_head('All resorts', $subTxt, $addBtn); ?>
 
 <form method="get" class="filters" role="search" data-live-table-filters>
   <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search resorts by name or location" aria-label="Search resorts" maxlength="80" autocomplete="off" data-dt-q>
+  <?php if ($provList): ?>
+  <select name="prov" aria-label="Filter by province" onchange="this.form.submit()">
+    <option value="">All provinces</option>
+    <?php foreach ($provList as $pv): ?><option value="<?= h($pv) ?>"<?= $pv === $provFilter ? ' selected' : '' ?>><?= h($pv) ?></option><?php endforeach; ?>
+  </select>
+  <?php endif; ?>
   <select data-dt-col="4" aria-label="Filter by status">
     <option value="">All statuses</option>
     <option value="Open">Open</option>
@@ -71,7 +96,7 @@ admin_start('All resorts', 'resorts');
   </select>
   <button class="btn" type="submit">Search</button>
   <button class="btn" type="button" data-dt-reset hidden>Reset</button>
-  <?php if ($q !== '' || $sort !== 'default'): ?><a class="btn" href="resorts.php">Clear</a><?php endif; ?>
+  <?php if ($q !== '' || $provFilter !== '' || $sort !== 'default'): ?><a class="btn" href="resorts.php">Clear</a><?php endif; ?>
 </form>
 
 <section class="panel flush">
@@ -98,7 +123,7 @@ admin_start('All resorts', 'resorts');
               <?= admin_thumb_html($r['hero_image'] ?? null, (string)$r['name']) ?>
               <div class="res-cell-body">
                 <strong><a href="index.php?resort=<?= (int)$r['resort_id'] ?>"><?= h($r['name']) ?></a></strong>
-                <small class="muted-line" title="<?= h((string)$r['location']) ?>"><?= h(address_short((string)$r['location']) ?: (string)$r['location']) ?> · <span class="res-slug"><?= h($r['slug']) ?></span></small>
+                <small class="muted-line" title="<?= h((string)$r['location']) ?>"><?= h(address_short((string)$r['location'], (string)($r['province'] ?? '')) ?: (string)$r['location']) ?> · <span class="res-slug"><?= h($r['slug']) ?></span></small>
               </div>
             </div>
           </td>

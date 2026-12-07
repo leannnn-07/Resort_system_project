@@ -30,6 +30,7 @@ $cotPick   = (int)($_POST['cottage_id'] ?? 0);
 $problems  = $searched ? validate_stay($in, $out, $adults, $children, ($isCottage || $wholePick !== '') ? 5000 : null) : [];
 $datesOk   = $searched && !$problems;
 $selected  = array_map('intval', (array)($_POST['rooms'] ?? []));
+$guestMode = (($_POST['guest_mode'] ?? '') === 'new' || ($_POST['guest_id'] ?? '') === '__new__' || !$guests) ? 'new' : 'existing';
 $error     = '';
 
 // ---------- Create the reservation ----------
@@ -43,11 +44,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($problems) {
             throw new RuntimeException($problems[0]);
         }
-        if ($guestId <= 0 || !isset($guests[$guestId])) {
-            throw new RuntimeException('Select a guest. You can add new guests on the Guests page.');
-        }
         if (mb_strlen($requests) > 500) {
             throw new RuntimeException('Special requests can be up to 500 characters.');
+        }
+
+        if ($guestMode === 'new') {
+            $ngLast   = trim((string)($_POST['ng_last_name'] ?? ''));
+            $ngFirst  = trim((string)($_POST['ng_first_name'] ?? ''));
+            $ngMiddle = trim((string)($_POST['ng_middle_name'] ?? ''));
+            $ngEmail  = strtolower(trim((string)($_POST['ng_email'] ?? '')));
+            $ngPhone  = trim((string)($_POST['ng_phone'] ?? ''));
+            $ngAddr   = trim((string)($_POST['ng_address'] ?? ''));
+
+            if ($ngLast === '' || $ngFirst === '') {
+                throw new RuntimeException('Enter the new guest’s last name and first name.');
+            }
+            if (mb_strlen($ngLast) > 60 || mb_strlen($ngFirst) > 60 || mb_strlen($ngMiddle) > 60) {
+                throw new RuntimeException('Guest name fields must be 60 characters or fewer.');
+            }
+            if ($ngEmail === '' || !filter_var($ngEmail, FILTER_VALIDATE_EMAIL) || mb_strlen($ngEmail) > 120) {
+                throw new RuntimeException('Enter a valid email address for the new guest.');
+            }
+            if (mb_strlen($ngPhone) > 30 || mb_strlen($ngAddr) > 200) {
+                throw new RuntimeException('Keep phone under 30 characters and address under 200 characters.');
+            }
+
+            $chkG = $pdo->prepare('SELECT guest_id, phone, address, archived_at FROM guest WHERE LOWER(email) = ? LIMIT 1');
+            $chkG->execute([$ngEmail]);
+            $existG = $chkG->fetch();
+            if ($existG) {
+                $guestId = (int)$existG['guest_id'];
+                $pdo->prepare(
+                    'UPDATE guest SET archived_at = NULL,
+                            phone = COALESCE(NULLIF(phone, \'\'), ?),
+                            address = COALESCE(NULLIF(address, \'\'), ?)
+                      WHERE guest_id = ?'
+                )->execute([$ngPhone !== '' ? $ngPhone : null, $ngAddr !== '' ? $ngAddr : null, $guestId]);
+            } else {
+                $pdo->prepare(
+                    'INSERT INTO guest (first_name, middle_name, last_name, email, phone, address, created_resort_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
+                )->execute([
+                    $ngFirst,
+                    $ngMiddle !== '' ? $ngMiddle : null,
+                    $ngLast,
+                    $ngEmail,
+                    $ngPhone !== '' ? $ngPhone : null,
+                    $ngAddr !== '' ? $ngAddr : null,
+                    $RID,
+                ]);
+                $guestId = (int)$pdo->lastInsertId();
+            }
+        } elseif ($guestId <= 0 || !isset($guests[$guestId])) {
+            throw new RuntimeException('Select an existing guest or choose "+ New guest" to add one.');
         }
 
         // Day-use cottage booking
@@ -332,17 +381,56 @@ admin_start('New reservation', 'reservations');
   <?php endif; ?>
 
   <?php if (($isCottage && $cottages) || (!$isCottage && ($available || $wholeOpts))): ?>
-    <h2>3. Guest details</h2>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0 10px">
+      <h2 style="margin:0">3. Guest details</h2>
+      <?php if ($guests): ?>
+      <div class="seg" style="margin:0" role="group" aria-label="Guest source">
+        <a href="#existing-guest" data-guest-mode-btn="existing"<?= $guestMode === 'existing' ? ' aria-current="page"' : '' ?>>Existing guest</a>
+        <a href="#new-guest" data-guest-mode-btn="new"<?= $guestMode === 'new' ? ' aria-current="page"' : '' ?>>+ New guest</a>
+      </div>
+      <?php endif; ?>
+    </div>
+    <input type="hidden" name="guest_mode" id="nr-guest-mode" value="<?= h($guestMode) ?>">
+
     <div class="grid-form two-col">
-      <label><span>Guest <small class="muted">(Lastname, Firstname)</small></span>
-        <select name="guest_id" required>
-          <option value="">Select a guest</option>
-          <?php foreach ($guests as $gid => $glabel): ?>
-            <option value="<?= (int)$gid ?>"<?= (int)($_POST['guest_id'] ?? 0) === (int)$gid ? ' selected' : '' ?>><?= h($glabel) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <?= booker_type_field((string)($_POST['booker_type'] ?? 'Adult')) ?>
+      <div id="nr-existing-guest-wrap"<?= $guestMode === 'new' ? ' hidden' : '' ?>>
+        <label><span>Guest <small class="muted">(Lastname, Firstname)</small></span>
+          <select name="guest_id" id="nr-guest-select"<?= $guestMode === 'existing' ? ' required' : '' ?>>
+            <option value="">Select a guest</option>
+            <option value="__new__">+ Add a new guest…</option>
+            <?php foreach ($guests as $gid => $glabel): ?>
+              <option value="<?= (int)$gid ?>"<?= (int)($_POST['guest_id'] ?? 0) === (int)$gid ? ' selected' : '' ?>><?= h($glabel) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+      </div>
+
+      <?= booker_type_field((string)($_POST['booker_type'] ?? 'Adult'), 'Primary guest type') ?>
+
+      <fieldset class="companion wide" id="nr-new-guest-wrap" style="margin:0;padding:14px 16px"<?= $guestMode === 'new' ? '' : ' hidden' ?>>
+        <legend>New guest information</legend>
+        <div class="grid-form two-col">
+          <label><span>Last name</span>
+            <input type="text" name="ng_last_name" value="<?= h((string)($_POST['ng_last_name'] ?? '')) ?>" maxlength="60" placeholder="e.g. Santos" data-ng-req<?= $guestMode === 'new' ? ' required' : '' ?>>
+          </label>
+          <label><span>First name</span>
+            <input type="text" name="ng_first_name" value="<?= h((string)($_POST['ng_first_name'] ?? '')) ?>" maxlength="60" placeholder="e.g. Maria" data-ng-req<?= $guestMode === 'new' ? ' required' : '' ?>>
+          </label>
+          <label><span>Middle name <small class="muted">(optional)</small></span>
+            <input type="text" name="ng_middle_name" value="<?= h((string)($_POST['ng_middle_name'] ?? '')) ?>" maxlength="60" placeholder="Optional">
+          </label>
+          <label><span>Phone <small class="muted">(optional)</small></span>
+            <input type="tel" name="ng_phone" value="<?= h((string)($_POST['ng_phone'] ?? '')) ?>" maxlength="30" placeholder="e.g. 0917 123 4567">
+          </label>
+          <label><span>Email</span>
+            <input type="email" name="ng_email" value="<?= h((string)($_POST['ng_email'] ?? '')) ?>" maxlength="120" placeholder="e.g. maria@example.com" data-ng-req<?= $guestMode === 'new' ? ' required' : '' ?>>
+          </label>
+          <label><span>Address <small class="muted">(optional)</small></span>
+            <input type="text" name="ng_address" value="<?= h((string)($_POST['ng_address'] ?? '')) ?>" maxlength="200" placeholder="e.g. Cebu City / Zamboanga City, Philippines">
+          </label>
+        </div>
+      </fieldset>
+
       <label class="wide"><span>Special requests</span>
         <textarea name="special_requests" rows="2" maxlength="500" placeholder="Optional, e.g. Late arrival, celebration, dietary needs"><?= h($_POST['special_requests'] ?? '') ?></textarea>
       </label>
@@ -368,7 +456,6 @@ admin_start('New reservation', 'reservations');
       <div class="wide"><?= companion_fields($adults, $children, $pv, false, '', $maxNewCap) ?></div>
       <div class="actions wide">
         <button class="btn primary" type="submit" data-confirm="Create this reservation now?" data-confirm-title="Create reservation" data-confirm-ok="Yes, create it">Create reservation</button>
-        <a class="btn" href="guests.php">Add a new guest</a>
       </div>
     </div>
   <?php endif; ?>
@@ -432,6 +519,47 @@ admin_start('New reservation', 'reservations');
     }
     boxes.forEach(function (b) { b.addEventListener('change', update); });
     update();
+  }
+
+  // Existing guest vs. + New guest inline toggle
+  var modeIn = document.getElementById('nr-guest-mode');
+  var exWrap = document.getElementById('nr-existing-guest-wrap');
+  var nwWrap = document.getElementById('nr-new-guest-wrap');
+  var gSel = document.getElementById('nr-guest-select');
+  var modeBtns = Array.prototype.slice.call(document.querySelectorAll('[data-guest-mode-btn]'));
+  var ngReqs = Array.prototype.slice.call(document.querySelectorAll('[data-ng-req]'));
+
+  function setGuestMode(m) {
+    if (!modeIn) return;
+    var isNew = (m === 'new');
+    modeIn.value = isNew ? 'new' : 'existing';
+    if (exWrap) exWrap.hidden = isNew;
+    if (nwWrap) nwWrap.hidden = !isNew;
+    if (gSel) {
+      gSel.required = !isNew;
+      if (isNew && gSel.value === '__new__') gSel.value = '';
+    }
+    ngReqs.forEach(function (el) { el.required = isNew; });
+    modeBtns.forEach(function (btn) {
+      if (btn.getAttribute('data-guest-mode-btn') === modeIn.value) {
+        btn.setAttribute('aria-current', 'page');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
+    });
+    if (isNew && ngReqs[0]) ngReqs[0].focus();
+  }
+
+  modeBtns.forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      setGuestMode(btn.getAttribute('data-guest-mode-btn'));
+    });
+  });
+  if (gSel) {
+    gSel.addEventListener('change', function () {
+      if (gSel.value === '__new__') setGuestMode('new');
+    });
   }
 })();
 </script>

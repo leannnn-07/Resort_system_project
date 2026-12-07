@@ -196,13 +196,10 @@ if ($isEx) {
 
     site_start($title . ' · ' . $kindLbl, 'rooms', 'room-detail');
     ?>
-<div class="page-head has-back">
-  <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url(ru('rooms.php'))) ?>">&larr; Back</a>
-    <div>
-      <p class="rd-kicker"><?= h($kindLbl) ?></p>
-      <h1><?= h($title) ?></h1>
-    </div>
+<div class="page-head">
+  <div>
+    <p class="rd-kicker"><?= h($kindLbl) ?></p>
+    <h1><?= h($title) ?></h1>
   </div>
 </div>
 
@@ -567,11 +564,8 @@ if ($isCottage) {
 
     site_start($title, 'rooms', 'room-detail');
     ?>
-<div class="page-head has-back">
-  <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url(ru('rooms.php'))) ?>">&larr; Back</a>
-    <h1><?= h($title) ?></h1>
-  </div>
+<div class="page-head">
+  <h1><?= h($title) ?></h1>
 </div>
 
 <div class="rd">
@@ -729,11 +723,8 @@ $others = $others->fetchAll();
 
 site_start($type['type_name'], 'rooms', 'room-detail');
 ?>
-<div class="page-head has-back">
-  <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url(ru('rooms.php'))) ?>">&larr; Back</a>
-    <h1><?= h($type['type_name']) ?></h1>
-  </div>
+<div class="page-head">
+  <h1><?= h($type['type_name']) ?></h1>
 </div>
 
 <div class="rd">

@@ -21,6 +21,26 @@ $fromRate = $types ? (float)$types[0]['base_rate'] : 0;
 $strip    = array_slice(gallery_photos($pdo, $RID), 0, 4);
 $rStats   = review_stats($pdo, $RID);
 $rLatest  = $pdo->query("SELECT * FROM review WHERE resort_id = $RID AND status = 'Published' ORDER BY (comment IS NULL OR comment = ''), created_at DESC, review_id DESC LIMIT 3")->fetchAll();
+$allStats = review_stats_all($pdo);
+$curProv  = trim((string)($resort['province'] ?? ''));
+$curCity  = resort_city($resort);
+$otherStmt = $pdo->prepare(
+    "SELECT r.*,
+            (SELECT MIN(p.price) FROM price_item p WHERE p.resort_id = r.resort_id AND p.category = 'Cottage (day use)' AND p.archived_at IS NULL) AS cottage_from,
+            (SELECT COUNT(*) FROM price_item p WHERE p.resort_id = r.resort_id AND p.category = 'Cottage (day use)' AND p.archived_at IS NULL) AS cottages,
+            (SELECT MIN(t.base_rate) FROM room_type t WHERE t.resort_id = r.resort_id AND t.archived_at IS NULL) AS from_rate,
+            (SELECT COUNT(*) FROM room x WHERE x.resort_id = r.resort_id AND x.status <> 'Maintenance' AND x.archived_at IS NULL) AS rooms,
+            (SELECT COUNT(*) FROM pool p WHERE p.resort_id = r.resort_id AND p.archived_at IS NULL) AS pools
+       FROM resort r
+      WHERE r.is_active = 1 AND r.archived_at IS NULL AND r.resort_id <> ?
+      ORDER BY (? <> '' AND COALESCE(r.province, '') = ?) DESC,
+               (? <> '' AND r.location LIKE ?) DESC,
+               r.sort_order, r.name
+      LIMIT 6"
+);
+$cityLike = '%' . addcslashes($curCity, '%_\\') . '%';
+$otherStmt->execute([$RID, $curProv, $curProv, $curCity, $cityLike]);
+$otherResorts = $otherStmt->fetchAll();
 
 site_start('Welcome', '', 'landing bleed');
 ?>
@@ -91,6 +111,36 @@ site_start('Welcome', '', 'landing bleed');
 <section class="block" id="reviews">
   <div class="block-head"><h2>What guests say</h2><a href="<?= h(ru('reviews.php')) ?>">See all <?= h(plural($rStats['count'], 'review')) ?></a></div>
   <div class="review-list review-grid"><?php $rMedia = review_media_map($pdo, $rLatest); foreach ($rLatest as $r) { echo review_card($r, $rMedia[(int)$r['review_id']] ?? []); } ?></div>
+</section>
+<?php endif; ?>
+
+<?php if ($otherResorts): ?>
+<section class="block" id="more-resorts">
+  <div class="block-head"><h2>You may also like</h2><a href="resorts.php">All resorts</a></div>
+  <div class="room-cards">
+    <?php foreach ($otherResorts as $r):
+        $theme = RESORT_THEMES[$r['theme']] ?? RESORT_THEMES['ocean'];
+        $hero  = (preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', (string)$r['hero_image']) && is_file(__DIR__ . '/assets/' . $r['hero_image'])) ? 'assets/' . $r['hero_image'] . '?v=' . filemtime(__DIR__ . '/assets/' . $r['hero_image']) : '';
+        $url   = 'landing.php?r=' . rawurlencode($r['slug']);
+        $shortLoc = address_short((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
+    ?>
+    <article class="room-card">
+      <a class="rc-photo<?= $hero === '' ? ' no-photo' : '' ?>" href="<?= h($url) ?>" style="<?= $hero !== '' ? 'background-image:url(\'' . h($hero) . '\')' : 'background-image:' . h($theme[1]) . '!important' ?>" aria-label="Open <?= h($r['name']) ?>">
+        <?php if ($shortLoc !== ''): ?><span class="rc-tag"><?= h($shortLoc) ?></span><?php endif; ?>
+      </a>
+      <div class="rc-body">
+        <h3><a href="<?= h($url) ?>"><?= h($r['name']) ?></a></h3>
+        <p class="rc-desc"><?= h($r['tagline']) ?></p>
+        <p class="rc-rating"><?= rating_line($allStats[(int)$r['resort_id']] ?? [], ru('reviews.php', $r['slug'])) ?></p>
+        <p class="muted"><?= (int)$r['cottages'] > 0 ? h(plural((int)$r['cottages'], 'cottage type')) . ' · ' : '' ?><?= h(plural((int)$r['rooms'], 'room')) ?> · <?= h(plural((int)$r['pools'], 'pool')) ?></p>
+        <div class="rc-foot">
+          <p class="price"><?php if ($r['cottage_from'] !== null): ?>Cottages from <?= h(money($r['cottage_from'])) ?><?php elseif ($r['from_rate'] !== null): ?>From <?= h(money($r['from_rate'])) ?> <small>per night</small><?php endif; ?></p>
+          <a class="btn primary" href="<?= h($url) ?>">View resort</a>
+        </div>
+      </div>
+    </article>
+    <?php endforeach; ?>
+  </div>
 </section>
 <?php endif; ?>
 

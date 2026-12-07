@@ -51,9 +51,9 @@ $subLabel = $filter === 'arrivals'
     : ($filter === 'departures'
         ? 'Today’s departures · ' . plural(count($rows), 'reservation')
         : (($q !== '' || $status !== '') ? plural(count($rows), 'reservation') . ' match' . (count($rows) === 1 ? 'es' : '') : ''));
-admin_head('Reservations', $subLabel, '<a class="btn primary" href="reservation_new.php">New reservation</a>'); ?>
+admin_head('Reservations', $subLabel, '<a class="btn primary" href="reservation_new.php" data-qb-toggle aria-expanded="false" aria-controls="qb-panel">New reservation</a>'); ?>
 
-<?= admin_quick_book_bar() ?>
+<?= admin_quick_book_bar(true) ?>
 
 <form method="get" class="filters" data-live-table-filters>
   <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter by guest name, email, stay, or booking ref…" aria-label="Search" data-dt-q>

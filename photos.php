@@ -7,11 +7,8 @@ $photos = gallery_photos($pdo, resort_id());
 
 site_start('Photos', 'photos');
 ?>
-<div class="page-head has-back">
-  <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url(ru('landing.php'))) ?>">&larr; Back</a>
-    <h1>Photos</h1>
-  </div>
+<div class="page-head">
+  <h1>Photos</h1>
 </div>
 <p class="muted lede">A look around <?= h($config['resort']) ?>.</p>
 
@@ -28,5 +25,5 @@ site_start('Photos', 'photos');
   </div>
 <?php endif; ?>
 
-<p class="gal-back"><a class="btn page-back" href="<?= h(back_url(ru('landing.php'))) ?>">&larr; Back</a> <a class="btn primary" href="<?= h(ru('book.php#book')) ?>">Book a stay</a></p>
+<p class="gal-back"><a class="btn primary" href="<?= h(ru('book.php#book')) ?>">Book a stay</a></p>
 <?php site_end();

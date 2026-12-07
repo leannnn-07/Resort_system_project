@@ -26,7 +26,7 @@ function font_links(bool $public = false, bool $magazine = true): string
 function head_meta(string $title, string $description = ''): string
 {
     global $config, $resort;
-    $desc = $description !== '' ? $description : ($resort ? $config['resort'] . '. ' . $config['tagline'] : $config['platform'] . '. Book a resort in Zamboanga now.');
+    $desc = $description !== '' ? $description : ($resort ? $config['resort'] . '. ' . $config['tagline'] : $config['platform'] . '. Book beach resorts and day-use cottages across the Philippines.');
     return '<meta name="description" content="' . h($desc) . '">'
          . '<meta name="theme-color" content="#061220">'
          . '<meta property="og:title" content="' . h($title . ' · ' . ($resort ? $config['resort'] : $config['platform'])) . '">'
@@ -402,7 +402,7 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
     }
     $hideNav  = str_contains(' ' . $bodyClass . ' ', ' no-nav ');
     if ($resort) {
-        $nav = ['rooms' => [ru('rooms.php'), 'Book'], 'pricelist' => [ru('pricelist.php'), 'Price list'],
+        $nav = ['rooms' => [ru('rooms.php'), 'Stays'], 'pricelist' => [ru('pricelist.php'), 'Price list'],
                 'reviews' => [ru('reviews.php'), 'Reviews']];
     } elseif ($isHome) {
         $nav = ['all' => ['resorts.php', 'Resorts'], 'how' => ['#how', 'How it works'], 'reviews' => ['#reviews', 'Reviews'], 'booking' => ['booking.php', 'Manage booking']];
@@ -419,7 +419,7 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
     // The longer the name, the smaller it is written (20 letters or fewer keep the normal size).
     $nameLen   = mb_strlen($brandName);
     $brandSize = $nameLen > 20 ? ' style="--bn:' . number_format(max(12.5, 19 * 20 / $nameLen), 1, '.', '') . 'px"' : '';
-    $showSearch = !$resort && !$isHome;   // all-resorts hub & subpages have the top search bar; showcase homepage stays editorial
+    $showSearch = !$isHome;   // all-resorts & resort pages have the top search bar; showcase homepage stays editorial
     ?><!doctype html>
 <html lang="en">
 <head>
@@ -429,7 +429,7 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
 <script>document.documentElement.className+=' js';try{var b=sessionStorage.getItem('baje-blend');if(b){document.documentElement.classList.add('blend-'+b);sessionStorage.removeItem('baje-blend')}}catch(e){}</script>
 <title><?= h($title) ?> · <?= h($brandName) ?></title>
 <?= head_meta($title) ?>
-<?php if ($resort && resort_hero() !== '' && str_contains($bodyClass, 'landing')): ?><link rel="preload" as="image" href="<?= h(resort_hero()) ?>"><?php elseif ($isHome && is_file(__DIR__ . '/../assets/landing.jpg')): ?><link rel="preload" as="image" href="<?= h(asset_url('landing.jpg')) ?>"><?php endif; ?>
+<?php $lpHero = $isHome ? platform_hero_url() : ''; if ($resort && resort_hero() !== '' && str_contains($bodyClass, 'landing')): ?><link rel="preload" as="image" href="<?= h(resort_hero()) ?>"><?php elseif ($lpHero !== ''): ?><link rel="preload" as="image" href="<?= h($lpHero) ?>"><?php endif; ?>
 <?= font_links(true, $isHome || $isRoomsPage || $isExclPage || $isPricePage || $isPhotosPage || $isRevPage || $isSearchPage || $isBookPage || $isBookingPage || $isCheckoutPage || $isPaymentPage || $isTripPage || $isTripBookedPage || $isTripCheckoutPage || $isLoginPage || $isRegisterPage || $isForgotPage || $isAccountPage || str_contains(' ' . $bodyClass . ' ', ' landing ') || str_contains(' ' . $bodyClass . ' ', ' platform ') || str_contains(' ' . $bodyClass . ' ', ' room-detail ')) ?>
 <link rel="stylesheet" href="<?= h(asset_url('style.css')) ?>">
 <style><?= theme_css() ?></style>
@@ -439,10 +439,26 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
 <a class="skip-link" href="#content">Skip to content</a>
 <div class="bg-layer" aria-hidden="true"></div>
 <div class="frame">
-<?php if (!$hideNav): ?>
+<?php if (!$hideNav):
+  $showTopBack = !$isHome && !in_array($scriptName, ['resorts.php', 'account.php', 'trip.php', 'booking.php'], true);
+  $topBackHref = 'resorts.php';
+  if ($showTopBack) {
+      if ($scriptName === 'landing.php') {
+          $topBackHref = 'resorts.php';
+      } elseif (in_array($scriptName, ['rooms.php', 'book.php', 'pricelist.php', 'reviews.php', 'photos.php', 'exclusive.php'], true)) {
+          $topBackHref = $resort ? ru('landing.php') : 'resorts.php';
+      } elseif ($scriptName === 'room.php') {
+          $topBackHref = back_url($resort ? ru('rooms.php') : 'resorts.php', ['room.php', 'checkout.php', 'payment.php', 'trip.php', 'trip_checkout.php', 'booking.php']);
+      } elseif ($scriptName === 'search.php') {
+          $topBackHref = back_url($resort ? ru('landing.php') : 'resorts.php', ['search.php', 'room.php', 'checkout.php', 'payment.php', 'trip.php', 'trip_checkout.php', 'booking.php']);
+      } else {
+          $topBackHref = $resort ? ru('landing.php') : 'resorts.php';
+      }
+  }
+?>
 <header class="top" id="top">
   <div class="bar">
-    <?php if ($resort): ?><a class="back-btn" href="<?= h(back_url('resorts.php')) ?>" title="Back" aria-label="Go back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><?php endif; ?>
+    <?php if ($showTopBack): ?><a class="back-btn" href="<?= h($topBackHref) ?>" title="Back" aria-label="Go back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a><?php endif; ?>
     <a class="brand" href="<?= h($brandHref) ?>" title="<?= h($brandName) ?>"><span class="brand-name"<?= $brandSize ?>><?= h($brandName) ?></span></a>
     <?php if ($showSearch): ?>
     <form class="top-search" method="get" action="resorts.php" role="search">
@@ -489,14 +505,23 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
 function site_end(): void
 {
     global $config, $resort;
-    $tel = preg_replace('/[^0-9+]/', '', (string)($resort ? $config['contact_phone'] : ''));
+    $tel  = preg_replace('/[^0-9+]/', '', (string)($resort ? $config['contact_phone'] : ($config['platform_phone'] ?? '')));
+    $pTag = trim((string)($config['platform_tagline'] ?? ''));
+    $pDesc = trim((string)($config['platform_description'] ?? ''));
+    $pEmail = trim((string)($config['platform_email'] ?? ''));
+    $pPhone = trim((string)($config['platform_phone'] ?? ''));
+    $pAddr  = trim((string)($config['platform_address'] ?? ''));
     ?>
 </main>
 <footer class="foot">
   <div class="foot-grid">
     <div class="foot-about">
       <strong class="foot-brand"><?= h($resort ? $config['resort'] : $config['platform']) ?></strong>
-      <?php if ($resort): ?><p><?= h($config['tagline']) ?></p><?php endif; ?>
+      <?php if ($resort): ?>
+        <p><?= h($config['tagline']) ?></p>
+      <?php elseif ($pTag !== '' || $pDesc !== ''): ?>
+        <p><?= h($pTag !== '' ? $pTag : $pDesc) ?></p>
+      <?php endif; ?>
     </div>
     <div>
       <h3>Explore</h3>
@@ -520,6 +545,13 @@ function site_end(): void
       <h3>Your stay</h3>
       <p>Check-in from <?= h($config['checkin_time']) ?></p>
       <p>Check-out by <?= h($config['checkout_time']) ?></p>
+    </div>
+    <?php elseif ($pEmail !== '' || $pPhone !== '' || $pAddr !== ''): ?>
+    <div>
+      <h3>Contact</h3>
+      <?php if ($pAddr !== ''): ?><p><?= h($pAddr) ?></p><?php endif; ?>
+      <?php if ($pEmail !== ''): ?><a href="mailto:<?= h($pEmail) ?>"><?= h($pEmail) ?></a><?php endif; ?>
+      <?php if ($pPhone !== ''): ?><a href="tel:<?= h($tel) ?>"><?= h($pPhone) ?></a><?php endif; ?>
     </div>
     <?php endif; ?>
   </div>
@@ -587,7 +619,7 @@ function require_login(PDO $pdo, bool $platformOnly = false, string $need = 'sta
                 flash($need === 'super' ? 'Only the super admin can open that page.' : 'Only resort admins can open that page.', 'error');
                 redirect('index.php');
             }
-            if (!$resort && !in_array(basename($_SERVER['SCRIPT_NAME']), ['resorts.php', 'resort_new.php', 'platform.php', 'analytics.php', 'platform_vouchers.php', 'accounts.php', 'users.php', 'search.php', 'archive.php', 'links.php'], true)) {
+            if (!$resort && !in_array(basename($_SERVER['SCRIPT_NAME']), ['resorts.php', 'resort_new.php', 'platform.php', 'platform_settings.php', 'analytics.php', 'platform_vouchers.php', 'accounts.php', 'users.php', 'search.php', 'archive.php', 'links.php'], true)) {
                 flash('Add your first resort to get started.');
                 redirect('resort_new.php');
             }
@@ -669,22 +701,23 @@ function admin_start(string $title, string $active = ''): void
         'photos'          => 'buildings',
         'gallery'         => 'settings',
     ];
-    // On Super Admin side, separate Platform overview from Selected Resort overview and consolidate all spaces & services into Facilities & Services.
+    // On Super Admin side, collapse all single-resort pages into one "Resort Workspace" hub.
     if ($isSuper && isset($hubs['management'], $hubs['services'])) {
-        unset($hubs['dashboard']);
-        $hubs['management'] = [
-            'title' => 'Manage resort',
+        unset($hubs['dashboard'], $hubs['management'], $hubs['services'], $hubs['accounts']);
+        $hubs['workspace'] = [
+            'title' => 'Resort Workspace',
             'icon'  => 'buildings',
             'pages' => [
                 'reservations' => ['reservations.php', 'Reservations',          'staff'],
                 'calendar'     => ['calendar.php',     'Calendar',              'staff'],
-                'guests'       => ['guests.php',       'Guests',                'staff'],
                 'buildings'    => ['buildings.php',    'Facilities & Services', 'admin'],
+                'records'      => ['records.php',      'Payments',              'staff'],
+                'reviews'      => ['reviews.php',      'Reviews',               'admin'],
+                'guests'       => ['guests.php',       'Guests',                'staff'],
                 'staff'        => ['staff.php',        'Staff',                 'admin'],
+                'settings'     => ['settings.php',     'Resort settings',       'admin'],
             ],
         ];
-        unset($hubs['services']);
-        unset($hubs['accounts']);
         $hubs['all_records'] = [
             'title' => 'Resorts & Accounts',
             'icon'  => 'shield',
@@ -724,13 +757,10 @@ function admin_start(string $title, string $active = ''): void
                 'analytics'         => ['analytics.php',         'Analytics',         'chart',     'super'],
                 'platform_vouchers' => ['platform_vouchers.php', 'Platform vouchers', 'tag',       'super'],
                 'all_records'       => $hubFirst['all_records'] ?? null,
+                'platform_settings' => ['platform_settings.php', 'Settings',          'settings',  'super'],
             ]),
             $resortGroupKey => array_filter([
-                'index'      => ['index.php',    'Resort overview', 'dashboard', 'staff'],
-                'management' => $hubFirst['management'] ?? null,
-                'records'    => ['records.php',  'Payments',        'receipt',   'staff'],
-                'reviews'    => ['reviews.php',  'Reviews',         'star',      'admin'],
-                'settings'   => ['settings.php', 'Resort settings', 'settings',  'admin'],
+                'workspace' => ['index.php', 'Resort Workspace', 'buildings', 'staff'],
             ]),
         ];
     } else {
@@ -747,7 +777,7 @@ function admin_start(string $title, string $active = ''): void
             ]),
         ];
     }
-    $current = $hubOf ?? $active;
+    $current = $hubOf ?? ($isSuper && $active === 'index' ? 'workspace' : $tabActive);
     $groups = [];
     foreach ($nav as $gName => $items) {
         $items = array_filter($items, fn($it) => staff_can($staffMember, $it[3]));
@@ -755,7 +785,7 @@ function admin_start(string $title, string $active = ''): void
             $groups[$gName] = $items;
         }
     }
-    $platformPage = in_array($active, ['platform', 'analytics', 'platform_vouchers', 'resorts', 'admins', 'users', 'search'], true)
+    $platformPage = in_array($active, ['platform', 'platform_settings', 'analytics', 'platform_vouchers', 'resorts', 'admins', 'users', 'search'], true)
                  || ($isSuper && $active === 'archive')
                  || (in_array($active, ['archive', 'links'], true) && !$resort);
     $resortName = $resort ? $config['resort'] : $config['platform'];
@@ -785,7 +815,7 @@ function admin_start(string $title, string $active = ''): void
     $isAdminGuests = ($adminScript === 'guests.php' || $active === 'guests');
     $isAdminUsers = ($adminScript === 'users.php' || $active === 'users');
     $isAdminPlatform = ($adminScript === 'platform.php' || $adminScript === 'platform_vouchers.php' || $active === 'platform' || $active === 'platform_vouchers');
-    $isAdminSettings = ($adminScript === 'settings.php' || $active === 'settings');
+    $isAdminSettings = ($adminScript === 'settings.php' || $adminScript === 'platform_settings.php' || $active === 'settings' || $active === 'platform_settings');
     $isAdminSearch = ($adminScript === 'search.php' || $active === 'search');
     $isAdminReservations = ($adminScript === 'reservations.php' || ($active === 'reservations' && !$isAdminResNew && !$isAdminResView));
     $adminClasses = [];
@@ -997,7 +1027,7 @@ if (!$platformPage && $resort): ?>
   $GLOBALS['pending_notif_bell'] = $notifHtml;
 endif;
 
-if (count($hubItems) > 1) {
+if (count($hubItems) > 1 && !($isSuper && $hubOf === 'workspace' && $tabActive === 'index')) {
     ob_start();
     ?>
 <nav class="subnav" aria-label="<?= h($hubs[$hubOf]['title']) ?>">
@@ -1266,16 +1296,16 @@ function exclusive_cards(array $opts, ?array $stay, int $limit = 2): string
 
 
 /** Compact quick-booking search bar for Resort Management (staff & admin side): search cottages or rooms to book. */
-function admin_quick_book_bar(): string
+function admin_quick_book_bar(bool $collapsible = false): string
 {
     $in  = add_days(today(), 0);
     $out = add_days(today(), 1);
     ob_start();
     ?>
-<section class="panel qb-panel" aria-label="Quick search room or cottage to book">
+<section class="panel qb-panel" id="qb-panel" aria-label="Quick search room or cottage to book"<?= $collapsible ? ' hidden' : '' ?> data-qb-panel>
   <form method="get" action="reservation_new.php" class="qb-form" data-qb-form>
     <label class="qb-q"><span>Search room or cottage</span>
-      <input type="search" name="q" placeholder="e.g. Beach Cottage, Deluxe, 101…" maxlength="80" autocomplete="off">
+      <input type="search" name="q" placeholder="e.g. Beach Cottage, Deluxe, 101…" maxlength="80" autocomplete="off" data-qb-focus>
     </label>
     <label class="qb-mode"><span>Booking type</span>
       <select name="mode" data-qb-mode>
@@ -1298,7 +1328,8 @@ function admin_quick_book_bar(): string
 </section>
 <script>
 (function () {
-  var f = document.querySelector('[data-qb-form]');
+  var panel = document.querySelector('[data-qb-panel]');
+  var f = panel ? panel.querySelector('[data-qb-form]') : null;
   if (!f || f.dataset.qbBound) return;
   f.dataset.qbBound = '1';
   var mode = f.querySelector('[data-qb-mode]');
@@ -1321,6 +1352,23 @@ function admin_quick_book_bar(): string
   mode.addEventListener('change', sync);
   if (inEl) inEl.addEventListener('change', sync);
   sync();
+
+  var toggle = document.querySelector('[data-qb-toggle]');
+  if (toggle && panel) {
+    toggle.addEventListener('click', function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      var willOpen = panel.hidden;
+      panel.hidden = !willOpen;
+      toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      toggle.textContent = willOpen ? 'Close new reservation' : 'New reservation';
+      toggle.classList.toggle('primary', !willOpen);
+      if (willOpen) {
+        var first = panel.querySelector('[data-qb-focus]');
+        if (first) first.focus();
+      }
+    });
+  }
 })();
 </script>
 <?php

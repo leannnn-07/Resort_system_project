@@ -1017,120 +1017,12 @@ document.addEventListener('click', function (e) {
   btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
 });
 
-// Universal smart Back button handler across all guest and admin pages:
-// Maintains a session navigation stack so clicking any .page-back / .back-btn / [data-auth-back]
-// reliably reverts to the actual previous page without getting stuck on reloads, POSTs, or auth tab switches.
+// Back buttons follow their explicit hierarchical href (loop-free); clear legacy stack storage if present.
 (function () {
-  var KEY = 'agy_nav_stack_v1';
-
-  function pageKey(u) {
-    try {
-      var parsed = new URL(u, location.origin);
-      var path = parsed.pathname.replace(/\/+$/, '');
-      if (/\/(login|register)\.php$/i.test(path)) {
-        return path.replace(/\/(login|register)\.php$/i, '/__auth__');
-      }
-      if (/\/room\.php$/i.test(path)) {
-        var sp = parsed.searchParams;
-        return path + '|' + (sp.get('exclusive') || '') + '|' + (sp.get('target') || '') + '|' + (sp.get('id') || '') + '|' + (sp.get('cottage') || '');
-      }
-      if (/\/resort_new\.php$/i.test(path)) {
-        return path + '|id=' + (parsed.searchParams.get('id') || '');
-      }
-      return path;
-    } catch (e) {
-      return String(u);
-    }
-  }
-
-  function loadStack() {
-    try {
-      var raw = sessionStorage.getItem(KEY);
-      var arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function saveStack(arr) {
-    try {
-      sessionStorage.setItem(KEY, JSON.stringify(arr.slice(-30)));
-    } catch (e) {}
-  }
-
-  var curUrl = location.href;
-  var curKey = pageKey(curUrl);
-  var stack = loadStack();
-
-  // Seed stack with same-origin referrer if this is the first tracked page in the tab
-  if (!stack.length && document.referrer) {
-    try {
-      var r0 = new URL(document.referrer, location.href);
-      if (r0.origin === location.origin && !/\/logout\.php$/i.test(r0.pathname)) {
-        var rk = pageKey(r0.href);
-        if (rk !== curKey) stack.push({ url: r0.href, key: rk });
-      }
-    } catch (e) {}
-  }
-
-  if (stack.length && stack[stack.length - 1].key === curKey) {
-    stack[stack.length - 1].url = curUrl;
-  } else if (stack.length >= 2 && stack[stack.length - 2].key === curKey) {
-    stack.pop();
-    stack[stack.length - 1].url = curUrl;
-  } else {
-    stack.push({ url: curUrl, key: curKey });
-  }
-  saveStack(stack);
-
-  document.addEventListener('click', function (e) {
-    var back = e.target.closest ? e.target.closest('a.page-back, a.back-btn, [data-back], [data-auth-back]') : null;
-    if (!back || back.hasAttribute('data-no-history-back') || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-
-    var isConfirmedReceipt = /\/(booking|trip_booked)\.php$/i.test(location.pathname);
-    var st = loadStack();
-    var targetIdx = -1;
-    for (var i = st.length - 2; i >= 0; i--) {
-      if (st[i].key === curKey) continue;
-      if (isConfirmedReceipt && /\/(checkout|trip_checkout|payment|__auth__)/i.test(st[i].key + '|' + st[i].url)) continue;
-      targetIdx = i;
-      break;
-    }
-
-    if (targetIdx >= 0) {
-      e.preventDefault();
-      var prev = st[targetIdx];
-      saveStack(st.slice(0, targetIdx + 1));
-      var directPrev = (targetIdx === st.length - 2);
-      var refMatches = false;
-      try {
-        if (document.referrer) {
-          var rf = new URL(document.referrer, location.href);
-          refMatches = (rf.href === prev.url);
-        }
-      } catch (err) {}
-      if (directPrev && refMatches && window.history.length > 1) {
-        window.history.back();
-      } else {
-        window.location.href = prev.url;
-      }
-      return;
-    }
-
-    // Fallback if sessionStorage had no prior entry but same-origin referrer is a different page
-    try {
-      if (document.referrer && window.history.length > 1) {
-        var ref = new URL(document.referrer, location.href);
-        if (ref.origin === location.origin && pageKey(ref.href) !== curKey && !/\/logout\.php$/i.test(ref.pathname)) {
-          if (!isConfirmedReceipt || !/\/(checkout|trip_checkout|payment|login|register)\.php$/i.test(ref.pathname)) {
-            e.preventDefault();
-            window.history.back();
-          }
-        }
-      }
-    } catch (err) {}
-  });
+  try {
+    sessionStorage.removeItem('agy_nav_stack_v1');
+    sessionStorage.removeItem('agy_nav_back_from_v1');
+  } catch (e) {}
 })();
 
 
@@ -1768,5 +1660,101 @@ document.addEventListener('click', function (e) {
         });
       });
     }
+  });
+})();
+
+// Flash banners: allow click-to-dismiss and auto-dismiss non-error notices after 4.5s.
+(function () {
+  document.querySelectorAll('.notice[data-flash]').forEach(function (el) {
+    var btn = el.querySelector('.notice-close');
+    function hide() {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }
+    if (btn) btn.addEventListener('click', hide);
+    if (!el.classList.contains('error')) {
+      setTimeout(hide, 4500);
+    }
+  });
+})();
+
+// Searchable Destination combobox (supports typing a city/province OR picking from the dropdown).
+(function () {
+  document.querySelectorAll('[data-dest-combo]').forEach(function (box) {
+    var inp = box.querySelector('[data-dest-input]');
+    var btn = box.querySelector('[data-dest-toggle]');
+    var menu = box.querySelector('.dest-combo-menu');
+    if (!inp || !btn || !menu) return;
+    var opts = [].slice.call(menu.querySelectorAll('.dest-combo-opt'));
+    var autoSubmit = box.getAttribute('data-auto-submit') === '1';
+
+    function filterOpts(showAll) {
+      var q = showAll ? '' : inp.value.trim().toLowerCase();
+      var any = false;
+      opts.forEach(function (o) {
+        var val = (o.getAttribute('data-val') || '').toLowerCase();
+        var txt = (o.textContent || '').toLowerCase();
+        var match = q === '' || val === '' || txt.indexOf(q) !== -1 || val.indexOf(q) !== -1;
+        o.hidden = !match;
+        if (match) any = true;
+      });
+      return any;
+    }
+
+    function openMenu(showAll) {
+      filterOpts(showAll);
+      menu.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      box.classList.add('is-open');
+    }
+
+    function closeMenu() {
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      box.classList.remove('is-open');
+    }
+
+    inp.addEventListener('focus', function () { openMenu(true); });
+    inp.addEventListener('input', function () { openMenu(false); });
+    inp.addEventListener('search', function () {
+      if (autoSubmit && inp.value.trim() === '' && inp.form) {
+        inp.form.submit();
+      }
+    });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closeMenu();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        openMenu(false);
+        var first = opts.find(function (o) { return !o.hidden; });
+        if (first) first.focus();
+      }
+    });
+
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu.hidden) {
+        openMenu(true);
+        inp.focus();
+      } else {
+        closeMenu();
+      }
+    });
+
+    opts.forEach(function (o) {
+      o.addEventListener('click', function () {
+        inp.value = o.getAttribute('data-val') || '';
+        opts.forEach(function (x) { x.classList.toggle('is-selected', x === o); });
+        closeMenu();
+        if (autoSubmit && inp.form) {
+          inp.form.submit();
+        }
+      });
+    });
+
+    document.addEventListener('click', function (e) {
+      if (!menu.hidden && !box.contains(e.target)) closeMenu();
+    });
   });
 })();

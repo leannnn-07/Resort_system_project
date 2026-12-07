@@ -14,14 +14,9 @@ $exclusive = exclusive_options($pdo, $in, $out);
 $types     = $pdo->query("SELECT * FROM room_type WHERE resort_id = $RID AND archived_at IS NULL ORDER BY base_rate")->fetchAll();
 $cottages  = cottage_availability($pdo, $in);
 
-site_start('Book', 'rooms');
+site_start('Stays', 'rooms');
 ?>
-<div class="page-head"><h1>Book</h1></div>
-<div class="rooms-name-search" data-stay-filter-wrap>
-  <span class="rns-ico" aria-hidden="true"><?= icon('search', 18) ?></span>
-  <input type="search" id="rooms-name-filter" value="<?= h($q) ?>" placeholder="Search by resort, building, pool, room, or cottage name…" aria-label="Search bookings by name" maxlength="80" autocomplete="off" data-stay-filter>
-  <button type="button" class="btn sm" data-stay-filter-clear<?= $q === '' ? ' hidden' : '' ?>>Clear</button>
-</div>
+<div class="page-head"><h1>Stays</h1></div>
 <?php require __DIR__ . '/includes/search_form.php'; ?>
 
 <div data-stay-filter-scope>

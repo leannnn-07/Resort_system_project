@@ -234,8 +234,49 @@ select option { color: #eef7fb; background: #0b1d2e; }
   padding: 9px 16px; border-radius: var(--r-md); margin-bottom: 12px; font-size: 14px;
   border: 1px solid var(--stroke); background: var(--glass);
 }
+.notice[data-flash] {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.notice .notice-close {
+  appearance: none; border: 0; background: transparent; color: inherit;
+  font-size: 18px; line-height: 1; padding: 2px 6px; margin: -2px -6px -2px 0;
+  cursor: pointer; opacity: 0.65; flex: none;
+}
+.notice .notice-close:hover { opacity: 1; }
 .notice.ok { background: var(--ok-soft); border-color: rgba(143, 240, 196, 0.4); color: var(--lime); }
 .notice.error { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+
+/* Keep flash banners on full-bleed hero pages cleanly below the fixed top bar */
+body.site.bleed #content > .notice[data-flash] {
+  position: fixed;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 32px));
+  z-index: 45;
+  margin: 0;
+  padding: 12px 16px;
+  background: #ffffff;
+  color: #091b28;
+  border: 1px solid rgba(9, 27, 40, 0.16);
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(4, 14, 22, 0.24);
+}
+body.site.bleed #content > .notice[data-flash].ok {
+  background: #ffffff;
+  border-color: rgba(22, 163, 74, 0.45);
+  color: #166534;
+}
+body.site.bleed #content > .notice[data-flash].error {
+  background: #fef2f2;
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #991b1b;
+}
+body.site.bleed #content > .notice[data-flash].warn {
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #92400e;
+}
 
 /* ---------- Tables ---------- */
 .table-scroll { overflow-x: auto; }
@@ -1922,7 +1963,7 @@ body .switch-form .muted-line { flex: 0 1 auto; }
 .head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .head-actions form { margin: 0; }
 
-/* ---------- Online payments (GCash & Maya â€” clean fintech layout) ---------- */
+/* ---------- Online payments (GCash & Maya ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â clean fintech layout) ---------- */
 .pay-form {
   display: grid;
   gap: 0;
@@ -3081,7 +3122,7 @@ body.admin .badge.super-admin {
 }
 
 /* =====================================================================
-   UNIFIED GUEST / USER DESIGN SYSTEM (body.site â€” matches body.admin)
+   UNIFIED GUEST / USER DESIGN SYSTEM (body.site ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â matches body.admin)
    Same calm slate canvas, crisp white cards, Sora + Inter typography,
    deep navy #0f2e48 primary, coastal teal #0b7f97 accent, sharp 8-10px radii.
    ===================================================================== */
@@ -3251,18 +3292,22 @@ body.site .top .btn.primary:hover {
   border-color: #17446a;
 }
 body.site .top-search input {
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  color: #0f172a;
+  background: var(--mg-surface, #ffffff);
+  border: 1px solid var(--mg-line-strong, rgba(9, 27, 40, 0.24));
+  border-radius: 3px;
+  color: var(--mg-ink, #091b28);
+  caret-color: var(--mg-ochre, #a84217);
   height: 40px;
   font-size: 14px;
+  box-shadow: none;
 }
 body.site .top-search input:focus {
   background: #ffffff;
-  border-color: #0b7f97;
-  box-shadow: 0 0 0 3px rgba(11, 127, 151, 0.14);
+  border-color: var(--mg-ink, #091b28);
+  box-shadow: none;
 }
-body.site .top-search button { top: 4px; right: 4px; width: 32px; height: 32px; background: #0f2e48; }
+body.site .top-search button { top: 4px; right: 4px; width: 32px; height: 32px; background: var(--mg-ink, #091b28); border-radius: 3px; }
+body.site .top-search button:hover { background: var(--mg-ochre, #a84217); }
 body.site .trip-btn {
   height: 38px;
   padding: 0 12px;
@@ -3503,7 +3548,7 @@ body.site.bleed .landing-hero .search-card {
 }
 
 /* =====================================================================
-   HOMEPAGE HERO SLIDESHOW (Disney Cruiseâ€“style full-bleed banner + progress bars)
+   HOMEPAGE HERO SLIDESHOW (Disney CruiseÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“style full-bleed banner + progress bars)
    ===================================================================== */
 .hero-slider {
   position: relative;
@@ -3759,7 +3804,7 @@ body.site .auth-v-body h2,
   line-height: 1.4;
 }
 .auth-perks li::before {
-  content: "âœ“";
+  content: "ÃƒÂ¢Ã…â€œÃ¢â‚¬Å“";
   position: absolute;
   left: 0;
   top: 0;
@@ -4082,7 +4127,7 @@ body.staff-login-page {
 
 
 /* =====================================================================
-   EDITORIAL RESORT MAGAZINE HOMEPAGE (index.php · body.home-lp)
+   EDITORIAL RESORT MAGAZINE HOMEPAGE (index.php Ã‚Â· body.home-lp)
    Zamboanga Coral & Limestone Folio (seed:abe4257de3040a4c)
    - 60% Sun-warmed limestone paper (#f7f3ec) & architectural white (#ffffff)
    - 30% Deep Zamboanga twilight sea (#071926) & editorial ink (#091b28)
@@ -6228,7 +6273,7 @@ body.admin .an-range-form select {
 
 
 /* =====================================================================
-   RESORT LANDING PAGE POLISH (landing.php · body.site.landing)
+   RESORT LANDING PAGE POLISH (landing.php Ã‚Â· body.site.landing)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout or component arrangement.
    ===================================================================== */
@@ -6943,7 +6988,7 @@ body.site.landing .foot a:hover {
 
 
 /* =====================================================================
-   RESORTS DIRECTORY HUB POLISH (resorts.php · body.site.platform)
+   RESORTS DIRECTORY HUB POLISH (resorts.php Ã‚Â· body.site.platform)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout, filters, or PHP logic.
    ===================================================================== */
@@ -7161,7 +7206,14 @@ body.site.platform .hs-search-wrap .search-card {
 body.site.platform .hs-search-wrap .search-card.is-cottage {
   grid-template-columns: 1.3fr 1.15fr 0.82fr auto;
 }
-body.site.platform .hs-search-wrap .search-card label {
+body.site.platform .hs-search-wrap .search-card.has-dest {
+  grid-template-columns: 1.05fr 1.05fr 0.92fr 0.92fr 0.58fr auto;
+}
+body.site.platform .hs-search-wrap .search-card.has-dest.is-cottage {
+  grid-template-columns: 1.15fr 1.15fr 1fr 0.68fr auto;
+}
+body.site.platform .hs-search-wrap .search-card label,
+body.site.platform .hs-search-wrap .search-card .sf-dest-cell {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -7178,11 +7230,13 @@ body.site.platform .hs-search-wrap .search-card label:hover {
 body.site.platform .hs-search-wrap .search-card label[hidden] {
   display: none;
 }
-body.site.platform .hs-search-wrap .search-card label:focus-within {
+body.site.platform .hs-search-wrap .search-card label:focus-within,
+body.site.platform .hs-search-wrap .search-card .sf-dest-cell:focus-within {
   background: #faf6ef;
   box-shadow: inset 0 -2px 0 var(--mg-ochre);
 }
-body.site.platform .hs-search-wrap .search-card label > span {
+body.site.platform .hs-search-wrap .search-card label > span,
+body.site.platform .hs-search-wrap .search-card .sf-dest-cell > span {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -7306,12 +7360,14 @@ body.site.platform .sort-pick select:focus {
 }
 
 /* ---------- Resort Folio Card Grid (Strict DESIGN.md Plates) ---------- */
-body.site.platform .room-cards {
+body.site.platform .room-cards,
+body.site.landing #more-resorts .room-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
-body.site.platform .room-card {
+body.site.platform .room-card,
+body.site.landing #more-resorts .room-card {
   display: flex;
   flex-direction: column;
   background: var(--mg-surface);
@@ -7323,12 +7379,14 @@ body.site.platform .room-card {
   overflow: hidden;
   transition: border-color 0.2s ease, transform 0.25s var(--mg-ease);
 }
-body.site.platform .room-card:hover {
+body.site.platform .room-card:hover,
+body.site.landing #more-resorts .room-card:hover {
   border-color: var(--mg-line-strong);
   transform: translateY(-2px);
   box-shadow: none;
 }
-body.site.platform .room-card .rc-photo {
+body.site.platform .room-card .rc-photo,
+body.site.landing #more-resorts .room-card .rc-photo {
   position: relative;
   display: block;
   aspect-ratio: 16 / 10;
@@ -7338,24 +7396,28 @@ body.site.platform .room-card .rc-photo {
   background-position: center;
   overflow: hidden;
 }
-body.site.platform .room-card .rc-photo::before {
+body.site.platform .room-card .rc-photo::before,
+body.site.landing #more-resorts .room-card .rc-photo::before {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, transparent 50%, rgba(7, 25, 38, 0.56) 100%);
   pointer-events: none;
 }
-body.site.platform .room-card .rc-photo.no-photo::before {
+body.site.platform .room-card .rc-photo.no-photo::before,
+body.site.landing #more-resorts .room-card .rc-photo.no-photo::before {
   background: linear-gradient(180deg, rgba(7, 25, 38, 0.16) 0%, rgba(7, 25, 38, 0.64) 100%);
 }
-body.site.platform .room-card .rc-photo.no-photo::after {
+body.site.platform .room-card .rc-photo.no-photo::after,
+body.site.landing #more-resorts .room-card .rc-photo.no-photo::after {
   content: '';
   position: absolute;
   inset: 12px;
   border: 1px solid rgba(255, 255, 255, 0.24);
   pointer-events: none;
 }
-body.site.platform .room-card .rc-tag {
+body.site.platform .room-card .rc-tag,
+body.site.landing #more-resorts .room-card .rc-tag {
   position: absolute;
   left: 14px;
   bottom: 14px;
@@ -7372,18 +7434,21 @@ body.site.platform .room-card .rc-tag {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-body.site.platform .room-card .rc-photo.no-photo .rc-tag {
+body.site.platform .room-card .rc-photo.no-photo .rc-tag,
+body.site.landing #more-resorts .room-card .rc-photo.no-photo .rc-tag {
   left: 12px;
   bottom: 12px;
 }
-body.site.platform .room-card .rc-body {
+body.site.platform .room-card .rc-body,
+body.site.landing #more-resorts .room-card .rc-body {
   padding: 20px 22px 22px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex: 1;
 }
-body.site.platform .room-card .rc-body h3 {
+body.site.platform .room-card .rc-body h3,
+body.site.landing #more-resorts .room-card .rc-body h3 {
   margin: 0;
   font-family: var(--display);
   font-size: 1.62rem;
@@ -7391,39 +7456,47 @@ body.site.platform .room-card .rc-body h3 {
   line-height: 1.12;
   letter-spacing: -0.015em;
 }
-body.site.platform .room-card .rc-body h3 a {
+body.site.platform .room-card .rc-body h3 a,
+body.site.landing #more-resorts .room-card .rc-body h3 a {
   color: var(--mg-ink);
   text-decoration: none;
 }
-body.site.platform .room-card .rc-body h3 a:hover {
+body.site.platform .room-card .rc-body h3 a:hover,
+body.site.landing #more-resorts .room-card .rc-body h3 a:hover {
   color: var(--mg-reef);
 }
-body.site.platform .room-card .rc-desc {
+body.site.platform .room-card .rc-desc,
+body.site.landing #more-resorts .room-card .rc-desc {
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
   color: var(--mg-ink-muted);
 }
-body.site.platform .room-card .rc-rating {
+body.site.platform .room-card .rc-rating,
+body.site.landing #more-resorts .room-card .rc-rating {
   margin: 2px 0 0;
   font-size: 13.5px;
   color: var(--mg-ink-muted);
   font-variant-numeric: tabular-nums;
 }
-body.site.platform .room-card .rc-rating a {
+body.site.platform .room-card .rc-rating a,
+body.site.landing #more-resorts .room-card .rc-rating a {
   color: var(--mg-reef);
   font-weight: 600;
   text-decoration: none;
 }
-body.site.platform .room-card .rc-rating a:hover {
+body.site.platform .room-card .rc-rating a:hover,
+body.site.landing #more-resorts .room-card .rc-rating a:hover {
   text-decoration: underline;
 }
-body.site.platform .room-card .muted {
+body.site.platform .room-card .muted,
+body.site.landing #more-resorts .room-card .muted {
   margin: 0 0 12px;
   font-size: 13.5px;
   color: var(--mg-ink-muted);
 }
-body.site.platform .room-card .rc-foot {
+body.site.platform .room-card .rc-foot,
+body.site.landing #more-resorts .room-card .rc-foot {
   margin-top: auto;
   padding-top: 16px;
   border-top: 1px solid var(--mg-line);
@@ -7434,7 +7507,8 @@ body.site.platform .room-card .rc-foot {
   gap: 12px;
   flex-wrap: wrap;
 }
-body.site.platform .room-card .rc-foot .price {
+body.site.platform .room-card .rc-foot .price,
+body.site.landing #more-resorts .room-card .rc-foot .price {
   margin: 0;
   font-family: var(--font);
   font-size: 16px;
@@ -7445,13 +7519,15 @@ body.site.platform .room-card .rc-foot .price {
   align-items: baseline;
   gap: 5px;
 }
-body.site.platform .room-card .rc-foot .price small {
+body.site.platform .room-card .rc-foot .price small,
+body.site.landing #more-resorts .room-card .rc-foot .price small {
   font-family: var(--font);
   font-size: 12.5px;
   font-weight: 400;
   color: var(--mg-ink-muted);
 }
-body.site.platform .room-card .rc-foot .btn.primary {
+body.site.platform .room-card .rc-foot .btn.primary,
+body.site.landing #more-resorts .room-card .rc-foot .btn.primary {
   width: auto;
   display: inline-flex;
   align-items: center;
@@ -7467,7 +7543,8 @@ body.site.platform .room-card .rc-foot .btn.primary {
   box-shadow: none;
   transition: background 0.18s ease, border-color 0.18s ease;
 }
-body.site.platform .room-card .rc-foot .btn.primary:hover {
+body.site.platform .room-card .rc-foot .btn.primary:hover,
+body.site.landing #more-resorts .room-card .rc-foot .btn.primary:hover {
   background: var(--mg-ochre);
   border-color: var(--mg-ochre);
 }
@@ -7512,6 +7589,14 @@ body.site.platform .foot a:hover {
     grid-column: 1 / -1;
     border-right: 0;
   }
+  body.site.platform .hs-search-wrap .search-card.has-dest.is-cottage label:first-of-type {
+    grid-column: auto;
+    border-right: 1px solid var(--mg-line);
+  }
+  body.site.platform .hs-search-wrap .search-card.has-dest:not(.is-cottage) label:last-of-type {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
   body.site.platform .hs-search-wrap .search-card.is-cottage label:last-of-type,
   body.site.platform .hs-search-wrap .search-card:not(.is-cottage) label:nth-of-type(2n) {
     border-right: 0;
@@ -7520,7 +7605,8 @@ body.site.platform .foot a:hover {
     grid-column: 1 / -1;
     min-height: 52px;
   }
-  body.site.platform .room-cards {
+  body.site.platform .room-cards,
+  body.site.landing #more-resorts .room-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -7563,6 +7649,18 @@ body.site.platform .foot a:hover {
   body.site.platform .hs-search-wrap .search-card:not(.is-cottage) [data-out-wrap] {
     border-right: 0;
   }
+  body.site.platform .hs-search-wrap .search-card.has-dest.is-cottage label:first-of-type {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  body.site.platform .hs-search-wrap .search-card.has-dest.is-cottage label:nth-of-type(2) {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  body.site.platform .hs-search-wrap .search-card.has-dest.is-cottage label:last-of-type {
+    grid-column: auto;
+    border-right: 0;
+  }
   body.site.platform .hs-search-wrap .search-card:not(.is-cottage) label:last-of-type {
     grid-column: 1 / -1;
     border-right: 0;
@@ -7578,18 +7676,22 @@ body.site.platform .foot a:hover {
     margin-top: 36px;
     padding: 0 18px;
   }
-  body.site.platform .room-cards {
+  body.site.platform .room-cards,
+  body.site.landing #more-resorts .room-cards {
     grid-template-columns: 1fr;
     gap: 18px;
   }
-  body.site.platform .room-card .rc-foot {
+  body.site.platform .room-card .rc-foot,
+  body.site.landing #more-resorts .room-card .rc-foot {
     flex-wrap: nowrap;
   }
-  body.site.platform .room-card .rc-foot .price {
+  body.site.platform .room-card .rc-foot .price,
+  body.site.landing #more-resorts .room-card .rc-foot .price {
     font-size: 14.5px;
     white-space: nowrap;
   }
-  body.site.platform .room-card .rc-foot .btn.primary {
+  body.site.platform .room-card .rc-foot .btn.primary,
+  body.site.landing #more-resorts .room-card .rc-foot .btn.primary {
     padding: 0 14px;
     white-space: nowrap;
   }
@@ -7603,7 +7705,7 @@ body.site.platform .foot a:hover {
 
 
 /* =====================================================================
-   BOOK / ROOMS & COTTAGES LISTING POLISH (rooms.php · body.site.rooms-page)
+   BOOK / ROOMS & COTTAGES LISTING POLISH (rooms.php Ã‚Â· body.site.rooms-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout structure, forms, or PHP logic.
    ===================================================================== */
@@ -8102,7 +8204,7 @@ body.site.rooms-page .foot a:hover {
 
 
 /* =====================================================================
-   SINGLE ROOM / COTTAGE DETAIL POLISH (room.php · body.site.room-detail)
+   SINGLE ROOM / COTTAGE DETAIL POLISH (room.php Ã‚Â· body.site.room-detail)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering form names, JS hooks, or PHP logic.
    ===================================================================== */
@@ -8612,7 +8714,7 @@ body.site.room-detail .foot a:hover {
 
 
 /* =====================================================================
-   WHOLE-PLACE / EXCLUSIVE BOOKINGS POLISH (exclusive.php · body.site.exclusive-page)
+   WHOLE-PLACE / EXCLUSIVE BOOKINGS POLISH (exclusive.php Ã‚Â· body.site.exclusive-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout or component arrangement.
    ===================================================================== */
@@ -9108,7 +9210,7 @@ body.site.exclusive-page .foot a:hover {
 
 
 /* =====================================================================
-   PRICE LIST POLISH (pricelist.php · body.site.pricelist-page)
+   PRICE LIST POLISH (pricelist.php Ã‚Â· body.site.pricelist-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout, pricing data, or PHP logic.
    ===================================================================== */
@@ -9466,7 +9568,7 @@ body.site.pricelist-page .foot a:hover {
 
 
 /* =====================================================================
-   RESORT PHOTO GALLERY POLISH (photos.php · body.site.photos-page)
+   RESORT PHOTO GALLERY POLISH (photos.php Ã‚Â· body.site.photos-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout or gallery JS hooks.
    ===================================================================== */
@@ -9778,7 +9880,7 @@ body.site.photos-page .foot a:hover {
 
 
 /* =====================================================================
-   GUEST REVIEWS POLISH (reviews.php · body.site.reviews-page)
+   GUEST REVIEWS POLISH (reviews.php Ã‚Â· body.site.reviews-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering form names or PHP logic.
    ===================================================================== */
@@ -10127,7 +10229,7 @@ body.site.reviews-page .foot a:hover {
 
 
 /* =====================================================================
-   AVAILABILITY SEARCH RESULTS POLISH (search.php · body.site.search-page)
+   AVAILABILITY SEARCH RESULTS POLISH (search.php Ã‚Â· body.site.search-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering GET/POST parameter names or PHP logic.
    ===================================================================== */
@@ -10348,7 +10450,14 @@ body.site.search-page .search-card {
 body.site.search-page .search-card.is-cottage {
   grid-template-columns: 1.3fr 1.15fr 0.82fr auto;
 }
-body.site.search-page .search-card label {
+body.site.search-page .search-card.has-dest {
+  grid-template-columns: 1.05fr 1.05fr 0.92fr 0.92fr 0.58fr auto;
+}
+body.site.search-page .search-card.has-dest.is-cottage {
+  grid-template-columns: 1.15fr 1.15fr 1fr 0.68fr auto;
+}
+body.site.search-page .search-card label,
+body.site.search-page .search-card .sf-dest-cell {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -10365,11 +10474,13 @@ body.site.search-page .search-card label:hover {
 body.site.search-page .search-card label[hidden] {
   display: none;
 }
-body.site.search-page .search-card label:focus-within {
+body.site.search-page .search-card label:focus-within,
+body.site.search-page .search-card .sf-dest-cell:focus-within {
   background: #faf6ef;
   box-shadow: inset 0 -2px 0 var(--mg-ochre);
 }
-body.site.search-page .search-card label > span {
+body.site.search-page .search-card label > span,
+body.site.search-page .search-card .sf-dest-cell > span {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -10474,7 +10585,8 @@ body.site.search-page .notice a {
   text-underline-offset: 3px;
   margin-left: 6px;
 }
-body.site.search-page .type-row {
+body.site.search-page .type-row,
+body.site.platform .type-row {
   background: var(--mg-surface);
   border: 1px solid var(--mg-line);
   border-radius: 3px;
@@ -10483,37 +10595,44 @@ body.site.search-page .type-row {
   backdrop-filter: none;
   transition: border-color 0.18s ease;
 }
-body.site.search-page .type-row:hover {
+body.site.search-page .type-row:hover,
+body.site.platform .type-row:hover {
   border-color: var(--mg-line-strong);
 }
 body.site.search-page .type-row.is-off {
   background: #faf8f4;
   opacity: 0.78;
 }
-body.site.search-page .type-row .tr-photo {
+body.site.search-page .type-row .tr-photo,
+body.site.platform .type-row .tr-photo {
   position: relative;
   border-radius: 0;
 }
-body.site.search-page .type-row .tr-photo.no-photo {
+body.site.search-page .type-row .tr-photo.no-photo,
+body.site.platform .type-row .tr-photo.no-photo {
   background: linear-gradient(155deg, #071926 0%, #065a6b 100%);
 }
-body.site.search-page .type-row .tr-photo.no-photo::after {
+body.site.search-page .type-row .tr-photo.no-photo::after,
+body.site.platform .type-row .tr-photo.no-photo::after {
   content: '';
   position: absolute;
   inset: 10px;
   border: 1px solid rgba(255, 255, 255, 0.24);
   pointer-events: none;
 }
-body.site.search-page .type-row p.muted a {
+body.site.search-page .type-row p.muted a,
+body.site.platform .type-row p.muted a {
   color: var(--mg-reef);
   font-weight: 600;
   text-decoration: none;
 }
-body.site.search-page .type-row p.muted a:hover {
+body.site.search-page .type-row p.muted a:hover,
+body.site.platform .type-row p.muted a:hover {
   color: var(--mg-reef-hover);
   text-decoration: underline;
 }
-body.site.search-page .type-row h2 {
+body.site.search-page .type-row h2,
+body.site.platform .type-row h2 {
   font-family: var(--display);
   font-size: 1.62rem;
   font-weight: 600;
@@ -10521,24 +10640,43 @@ body.site.search-page .type-row h2 {
   letter-spacing: -0.015em;
   color: var(--mg-ink);
 }
-body.site.search-page .type-row h2 a {
+body.site.search-page .type-row h2 a,
+body.site.platform .type-row h2 a {
   color: inherit;
   text-decoration: none;
 }
-body.site.search-page .type-row h2 a:hover {
+body.site.search-page .type-row h2 a:hover,
+body.site.platform .type-row h2 a:hover {
   color: var(--mg-reef);
 }
-body.site.search-page .type-row .price {
+body.site.search-page .type-row .price,
+body.site.platform .type-row .price {
   font-family: var(--font);
   font-size: 18px;
   font-weight: 700;
   color: var(--mg-reef);
   font-variant-numeric: tabular-nums;
 }
-body.site.search-page .type-row .price small {
+body.site.search-page .type-row .price small,
+body.site.platform .type-row .price small {
   font-family: var(--font);
   font-weight: 400;
   color: var(--mg-ink-muted);
+}
+body.site.platform .type-row .btn.primary {
+  min-height: 44px;
+  padding: 0 20px;
+  background: var(--mg-ink);
+  border: 1px solid var(--mg-ink);
+  border-radius: 3px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: none;
+}
+body.site.platform .type-row .btn.primary:hover {
+  background: var(--mg-ochre);
+  border-color: var(--mg-ochre);
 }
 body.site.search-page .type-side .muted strong {
   color: var(--mg-ink);
@@ -10643,6 +10781,14 @@ body.site.search-page .foot a:hover {
     grid-column: 1 / -1;
     border-right: 0;
   }
+  body.site.search-page .search-card.has-dest.is-cottage label:first-of-type {
+    grid-column: auto;
+    border-right: 1px solid var(--mg-line);
+  }
+  body.site.search-page .search-card.has-dest:not(.is-cottage) label:last-of-type {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
   body.site.search-page .search-card.is-cottage label:last-of-type,
   body.site.search-page .search-card:not(.is-cottage) label:nth-of-type(2n) {
     border-right: 0;
@@ -10682,6 +10828,18 @@ body.site.search-page .foot a:hover {
   body.site.search-page .search-card:not(.is-cottage) [data-out-wrap] {
     border-right: 0;
   }
+  body.site.search-page .search-card.has-dest.is-cottage label:first-of-type {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  body.site.search-page .search-card.has-dest.is-cottage label:nth-of-type(2) {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  body.site.search-page .search-card.has-dest.is-cottage label:last-of-type {
+    grid-column: auto;
+    border-right: 0;
+  }
   body.site.search-page .search-card:not(.is-cottage) label:last-of-type {
     grid-column: 1 / -1;
     border-right: 0;
@@ -10697,7 +10855,7 @@ body.site.search-page .foot a:hover {
 
 
 /* =====================================================================
-   BOOK A COTTAGE / STAY POLISH (book.php · body.site.book-page)
+   BOOK A COTTAGE / STAY POLISH (book.php Ã‚Â· body.site.book-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering form names, action/method, JS hooks, or PHP logic.
    ===================================================================== */
@@ -11224,7 +11382,7 @@ body.site.book-page .foot a:hover {
 
 
 /* =====================================================================
-   BOOKING DETAILS & LOOKUP POLISH (booking.php · body.site.booking-page)
+   BOOKING DETAILS & LOOKUP POLISH (booking.php Ã‚Â· body.site.booking-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout structure or PHP logic.
    ===================================================================== */
@@ -11281,7 +11439,7 @@ body.site.booking-page a:not(.btn):hover {
   color: var(--mg-reef-hover);
 }
 
-/* ---------- Solid Coral Limestone Top Bar (Lookup View · 1200px Rail) ---------- */
+/* ---------- Solid Coral Limestone Top Bar (Lookup View Ã‚Â· 1200px Rail) ---------- */
 body.site.booking-page .top {
   background: rgba(247, 243, 236, 0.98);
   border-bottom: 1px solid var(--mg-line);
@@ -12131,7 +12289,7 @@ body.site.booking-page .foot a:hover {
 
 
 /* =====================================================================
-   CHECKOUT PAGE POLISH (checkout.php · body.site.checkout-page)
+   CHECKOUT PAGE POLISH (checkout.php Ã‚Â· body.site.checkout-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering form names, JS hooks, or PHP logic.
    ===================================================================== */
@@ -12764,7 +12922,7 @@ body.site.checkout-page .foot a:hover {
 
 
 /* =====================================================================
-   PAYMENT PAGE POLISH (payment.php · pay.php redirect · body.site.payment-page)
+   PAYMENT PAGE POLISH (payment.php Ã‚Â· pay.php redirect Ã‚Â· body.site.payment-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering form names, endpoints, or PHP logic.
    ===================================================================== */
@@ -13525,7 +13683,7 @@ body.site.payment-page .foot a:hover {
 
 
 /* =====================================================================
-   TRIP OVERVIEW POLISH (trip.php · body.site.trip-page)
+   TRIP OVERVIEW POLISH (trip.php Ã‚Â· body.site.trip-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout structure or PHP logic.
    ===================================================================== */
@@ -14024,7 +14182,7 @@ body.site.trip-page .foot a:hover {
 
 
 /* =====================================================================
-   TRIP CONFIRMATION POLISH (trip_booked.php · body.site.trip-booked-page)
+   TRIP CONFIRMATION POLISH (trip_booked.php Ã‚Â· body.site.trip-booked-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering layout structure or PHP logic.
    ===================================================================== */
@@ -14641,7 +14799,7 @@ body.site.trip-booked-page .foot a:hover {
 
 
 /* =====================================================================
-   TRIP CHECKOUT POLISH (trip_checkout.php · body.site.trip-checkout-page)
+   TRIP CHECKOUT POLISH (trip_checkout.php Ã‚Â· body.site.trip-checkout-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering form names, JS hooks, or PHP logic.
    ===================================================================== */
@@ -15708,7 +15866,7 @@ body.site:is(.login-page, .register-page, .forgot-page) .foot a:hover {
 
 
 /* =====================================================================
-   MY ACCOUNT DASHBOARD POLISH (account.php · body.site.account-page)
+   MY ACCOUNT DASHBOARD POLISH (account.php Ã‚Â· body.site.account-page)
    Strictly aligned to DESIGN.md ("The Zamboanga Coral & Limestone Folio")
    and index.php without altering form names, layout structure, or PHP logic.
    ===================================================================== */
@@ -17823,3 +17981,188 @@ body.site.payment-page .summary-card {
     display: block !important;
   }
 }
+
+/* Searchable Destination combobox (search input + dropdown) */
+.dest-combo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 190px;
+}
+.list-tools .dest-combo {
+  background: #ffffff;
+  border: 1px solid var(--mg-line-strong, rgba(9, 27, 40, 0.24));
+  border-radius: 3px;
+}
+.list-tools .dest-combo:focus-within {
+  border-color: var(--mg-reef, #065a6b);
+}
+body.site .dest-combo input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 28px 0 10px;
+  height: 38px;
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--mg-ink, #091b28);
+}
+body.site .search-card .dest-combo {
+  min-width: 0;
+  width: 100%;
+}
+body.site .search-card .dest-combo input[type="search"] {
+  padding: 2px 24px 0 0;
+  height: auto;
+  min-height: 28px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dest-combo-btn {
+  appearance: none;
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--mg-ink-muted, #425464);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.dest-combo-btn:hover { color: var(--mg-ink, #091b28); }
+.dest-combo.is-open .dest-combo-btn svg { transform: rotate(180deg); }
+.dest-combo-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 240px;
+  width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid var(--mg-line-strong, rgba(9, 27, 40, 0.2));
+  border-radius: 6px;
+  box-shadow: 0 14px 32px rgba(4, 14, 22, 0.18);
+  padding: 4px;
+  z-index: 60;
+}
+.dest-combo-menu[hidden] { display: none; }
+.dest-combo-opt {
+  appearance: none;
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--mg-ink, #091b28);
+  cursor: pointer;
+}
+.dest-combo-opt:hover,
+.dest-combo-opt:focus-visible {
+  background: #f5f0e6;
+  outline: none;
+}
+.dest-combo-opt.is-selected {
+  font-weight: 700;
+  color: var(--mg-reef, #065a6b);
+}
+body.site.platform .hs-search-wrap .search-card.has-dest,
+body.site.search-page .search-card.has-dest {
+  overflow: visible;
+}
+body.site.platform .hs-search-wrap .search-card.has-dest .btn.primary,
+body.site.search-page .search-card.has-dest .btn.primary {
+  border-radius: 0 4px 4px 0;
+}
+@media (max-width: 1020px) {
+  body.site.platform .hs-search-wrap .search-card.has-dest .sf-dest-cell,
+  body.site.search-page .search-card.has-dest .sf-dest-cell {
+    border-bottom: 1px solid var(--mg-line);
+  }
+  body.site.platform .hs-search-wrap .search-card.has-dest .btn.primary,
+  body.site.search-page .search-card.has-dest .btn.primary {
+    border-radius: 0 0 4px 4px;
+  }
+}
+
+body.site.bleed .top:not(.is-solid):not([data-open]) .top-search input {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #091b28;
+}
+body.site.bleed .top:not(.is-solid):not([data-open]) .top-search input::placeholder {
+  color: #425464;
+}
+
+/* Resort Workspace Quick Actions Grid (admin/index.php) */
+.ws-quick-section { margin: 4px 0 22px; }
+.ws-quick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; flex-wrap: wrap; }
+.ws-quick-head h2 { margin: 0; font-size: 1.15rem; }
+.ws-quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ws-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 16px 18px;
+  background: #ffffff;
+  border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.ws-card:hover {
+  border-color: var(--mg-reef, #065a6b);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(4, 14, 22, 0.08);
+}
+.ws-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ws-card-ico {
+  width: 38px; height: 38px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--mg-paper, #f7f3ec); color: var(--mg-reef, #065a6b);
+}
+.ws-card h3 { margin: 4px 0 0; font-size: 1rem; color: var(--mg-ink, #091b28); }
+.ws-card-sub { margin: 0; font-size: 13px; color: var(--mg-ink-muted, #425464); line-height: 1.45; }
+.ws-card-go {
+  margin-top: auto; padding-top: 8px;
+  border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.1));
+  font-size: 12.5px; font-weight: 600; color: var(--mg-reef, #065a6b);
+}
+@media (max-width: 1120px) { .ws-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 580px) { .ws-quick-grid { grid-template-columns: 1fr; } }
+
+/* Consistent 3px card plates for room-detail included rooms & services */
+body.site.room-detail .rd-inc-grid { gap: 18px; }
+body.site.room-detail .rd-inc-card {
+  background: var(--mg-surface, #ffffff);
+  border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+  border-radius: 3px;
+  box-shadow: none;
+  transition: border-color 0.2s ease, transform 0.22s var(--mg-ease, ease);
+}
+body.site.room-detail .rd-inc-card:hover {
+  transform: translateY(-2px);
+  box-shadow: none;
+  border-color: var(--mg-line-strong, rgba(9, 27, 40, 0.24));
+}
+body.site.room-detail .rd-inc-photo { height: auto; aspect-ratio: 16 / 10; background-color: var(--mg-abyss-2, #0d2738); }
+body.site.room-detail .rd-inc-body { gap: 8px; padding: 18px 20px 20px; }
+body.site.room-detail .rd-inc-top h4 { font-family: var(--display); font-size: 1.48rem; font-weight: 600; line-height: 1.12; letter-spacing: -0.015em; color: var(--mg-ink, #091b28); }
+body.site.room-detail .rd-inc-top h4 a:hover { color: var(--mg-reef, #065a6b); text-decoration: none; }
+body.site.room-detail .rd-inc-pill { border-radius: 3px; background: var(--mg-paper, #f7f3ec); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); color: var(--mg-reef, #065a6b); }
+body.site.room-detail .rd-inc-tag { border-radius: 3px; background: var(--mg-paper, #f7f3ec); color: var(--mg-ink-muted, #425464); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); }
+body.site.room-detail .rd-inc-link { padding-top: 12px; border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); color: var(--mg-reef, #065a6b); }
+body.site.room-detail .rd-inc-link:hover { color: var(--mg-ochre, #a84217); }
+body.site.room-detail .rd-svc-item { background: var(--mg-surface, #ffffff); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 3px; }

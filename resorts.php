@@ -15,9 +15,18 @@ $resorts = $pdo->query(
 )->fetchAll();
 
 // The search bar lives in the page header (see site_start), on top of every resorts page.
-$q = trim((string)($_GET['q'] ?? ''));
+$q         = trim((string)($_GET['q'] ?? ''));
+$loc       = trim((string)($_GET['loc'] ?? ''));
+$near      = !empty($_GET['near']) || $loc === '__near__';
+$guestLoc  = guest_saved_location($pdo);
+$destOpts  = destination_options($pdo);
+$activeLoc = $near ? ($guestLoc['city'] !== '' ? $guestLoc['city'] : $guestLoc['province']) : $loc;
+
 if ($q !== '') {
-    $resorts = array_values(array_filter($resorts, fn($r) => stripos($r['name'] . ' ' . $r['location'] . ' ' . $r['tagline'], $q) !== false));
+    $resorts = array_values(array_filter($resorts, fn($r) => stripos($r['name'] . ' ' . $r['location'] . ' ' . ($r['province'] ?? '') . ' ' . $r['tagline'], $q) !== false));
+}
+if ($activeLoc !== '') {
+    $resorts = array_values(array_filter($resorts, fn($r) => resort_matches_location($r, $activeLoc)));
 }
 
 // Sort: the site's own order (default), best rated first, or by name. Resorts with no reviews always come after rated ones.
@@ -43,7 +52,7 @@ $out      = add_days(today(), 3);
 $adults   = 2;
 $children = 0;
 
-site_start('Book a resort in Zamboanga', 'all', 'platform');
+site_start('Book a resort in the Philippines', 'all', 'platform');
 
 // Build hero slideshow from active resorts' hero photos + gallery photos (up to 5 slides).
 $heroSlides = [];
@@ -53,7 +62,7 @@ foreach ($resorts as $r) {
         $heroSlides[] = [
             'url'      => 'assets/' . $hf . '?v=' . filemtime(__DIR__ . '/assets/' . $hf),
             'name'     => (string)$r['name'],
-            'location' => address_short((string)($r['location'] ?? '')),
+            'location' => address_short((string)($r['location'] ?? ''), (string)($r['province'] ?? '')),
             'href'     => 'landing.php?r=' . rawurlencode((string)$r['slug']),
         ];
     }
@@ -81,7 +90,7 @@ if (count($heroSlides) < 5) {
                 $heroSlides[] = [
                     'url'      => $rel . '?v=' . filemtime(__DIR__ . '/' . $rel),
                     'name'     => (string)$gp['name'],
-                    'location' => (string)($gp['caption'] ?: address_short((string)($gp['location'] ?? ''))),
+                    'location' => (string)($gp['caption'] ?: address_short((string)($gp['location'] ?? ''), (string)($gp['province'] ?? ''))),
                     'href'     => 'landing.php?r=' . rawurlencode((string)$gp['slug']),
                 ];
             }
@@ -94,7 +103,7 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
     $heroSlides[] = [
         'url'      => 'assets/landing.jpg?v=' . filemtime(__DIR__ . '/assets/landing.jpg'),
         'name'     => $config['platform'],
-        'location' => 'Zamboanga',
+        'location' => 'Philippines',
         'href'     => 'resorts.php#resorts',
     ];
 }
@@ -125,7 +134,7 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
     <div class="hs-head">
       <div>
         <h1>Find a resort cottage</h1>
-        <p class="hs-sub">Pick a date and group size to see available cottages and rooms across Zamboanga.</p>
+        <p class="hs-sub">Pick a date and group size to see available cottages and rooms across the Philippines.</p>
       </div>
       <?php if ($heroSlides): ?>
         <a class="hs-credit" data-hs-credit href="<?= h($heroSlides[0]['href']) ?>">
@@ -154,38 +163,61 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
 <section class="block" id="resorts">
   <div class="block-head" style="margin-bottom:10px">
     <div>
-      <h2><?= $q !== '' ? 'Resorts matching “' . h($q) . '”' : 'Explore resorts in Zamboanga' ?></h2>
+      <h2><?php
+        if ($near && $activeLoc !== '') {
+            echo 'Resorts in ' . h($activeLoc) . ' (your location)';
+        } elseif ($activeLoc !== '') {
+            echo 'Resorts in ' . h($destOpts[$activeLoc] ?? $activeLoc);
+        } elseif ($q !== '') {
+            echo 'Resorts matching “' . h($q) . '”';
+        } else {
+            echo 'Explore resorts across the Philippines';
+        }
+      ?></h2>
     </div>
   </div>
   <form class="list-tools" method="get" action="resorts.php#resorts">
     <?php if ($q !== ''): ?><input type="hidden" name="q" value="<?= h($q) ?>"><?php endif; ?>
+    <div class="sort-pick"><span>Destination</span>
+      <?= destination_combo_html($destOpts, $near ? '' : $loc, ['auto_submit' => true]) ?>
+    </div>
+    <?php if ($guestLoc['label'] !== ''): ?>
+      <label class="check" style="margin:0 4px">
+        <input type="checkbox" name="near" value="1" onchange="this.form.submit()"<?= $near ? ' checked' : '' ?>>
+        <span>Only in my location (<?= h($guestLoc['label']) ?>)</span>
+      </label>
+    <?php endif; ?>
     <label class="sort-pick"><span>Sort by</span>
       <select name="sort" onchange="this.form.submit()" aria-label="Sort resorts">
         <?php foreach ($sorts as $k => $label): ?><option value="<?= h($k) ?>"<?= $k === $sort ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
       </select>
     </label>
+    <?php if ($q !== '' || $loc !== '' || $near || $sort !== 'default'): ?><a class="btn sm" href="resorts.php#resorts">Reset</a><?php endif; ?>
     <noscript><button class="btn sm" type="submit">Apply</button></noscript>
   </form>
   <?php if (!$resorts): ?>
-    <p class="empty">No resorts match. <a href="resorts.php">Show all resorts</a></p>
+    <p class="empty"><?= $near && $activeLoc !== '' ? 'No resorts listed in ' . h($activeLoc) . ' yet. ' : 'No resorts match. ' ?><a href="resorts.php#resorts">Show all Philippine resorts</a></p>
   <?php endif; ?>
-  <div class="room-cards">
+  <div class="type-list">
     <?php foreach ($resorts as $r):
         $theme = RESORT_THEMES[$r['theme']] ?? RESORT_THEMES['ocean'];
         $hero  = (preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', (string)$r['hero_image']) && is_file(__DIR__ . '/assets/' . $r['hero_image'])) ? 'assets/' . $r['hero_image'] . '?v=' . filemtime(__DIR__ . '/assets/' . $r['hero_image']) : '';
         $url   = 'landing.php?r=' . rawurlencode($r['slug']);
+        $shortLoc = address_short((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
         ?>
-    <article class="room-card">
-      <a class="rc-photo<?= $hero === '' ? ' no-photo' : '' ?>" href="<?= h($url) ?>" style="<?= $hero !== '' ? 'background-image:url(\'' . h($hero) . '\')' : 'background-image:' . h($theme[1]) . '!important' ?>" aria-label="Open <?= h($r['name']) ?>">
-        <?php $shortLoc = address_short((string)($r['location'] ?? '')); if ($shortLoc !== ''): ?><span class="rc-tag"><?= h($shortLoc) ?></span><?php endif; ?>
-      </a>
-      <div class="rc-body">
-        <h3><a href="<?= h($url) ?>"><?= h($r['name']) ?></a></h3>
-        <p class="rc-desc"><?= h($r['tagline']) ?></p>
-        <p class="rc-rating"><?= rating_line($allStats[(int)$r['resort_id']] ?? [], ru('reviews.php', $r['slug'])) ?></p>
+    <article class="type-row has-photo">
+      <a class="tr-photo<?= $hero === '' ? ' no-photo' : '' ?>" href="<?= h($url) ?>" style="<?= $hero !== '' ? 'background-image:url(\'' . h($hero) . '\')' : 'background-image:' . h($theme[1]) ?>" aria-label="Open <?= h($r['name']) ?>"></a>
+      <div>
+        <p class="muted" style="margin:0 0 2px;font-size:13px">
+          <?= $shortLoc !== '' ? '<strong>' . h($shortLoc) . '</strong> · ' : '' ?><?= rating_line($allStats[(int)$r['resort_id']] ?? [], ru('reviews.php', $r['slug'])) ?>
+        </p>
+        <h2><a href="<?= h($url) ?>"><?= h($r['name']) ?></a></h2>
+        <?php if (!empty($r['tagline'])): ?><p><?= h($r['tagline']) ?></p><?php endif; ?>
         <p class="muted"><?= (int)$r['cottages'] > 0 ? h(plural((int)$r['cottages'], 'cottage type')) . ' · ' : '' ?><?= h(plural((int)$r['rooms'], 'room')) ?> · <?= h(plural((int)$r['pools'], 'pool')) ?></p>
-        <div class="rc-foot">
-          <p class="price"><?php if ($r['cottage_from'] !== null): ?>Cottages from <?= h(money($r['cottage_from'])) ?><?php elseif ($r['from_rate'] !== null): ?>From <?= h(money($r['from_rate'])) ?> <small>per night</small><?php endif; ?></p>
+      </div>
+      <div class="type-side">
+        <p class="price"><?php if ($r['cottage_from'] !== null): ?><small>Cottages from</small> <?= h(money($r['cottage_from'])) ?><?php elseif ($r['from_rate'] !== null): ?><small>From</small> <?= h(money($r['from_rate'])) ?> <small>per night</small><?php endif; ?></p>
+        <div class="reserve">
           <a class="btn primary" href="<?= h($url) ?>">View resort</a>
         </div>
       </div>

@@ -18,6 +18,26 @@ $resorts = $pdo->query(
       ORDER BY r.sort_order, r.name"
 )->fetchAll();
 
+// Put the top-rated resort first (average rating DESC, review count DESC, then sort_order / name)
+usort($resorts, function (array $a, array $b) use ($allStats): int {
+    $stA = $allStats[(int)$a['resort_id']] ?? ['avg' => null, 'count' => 0];
+    $stB = $allStats[(int)$b['resort_id']] ?? ['avg' => null, 'count' => 0];
+    $avgA = $stA['avg'];
+    $avgB = $stB['avg'];
+    if (($avgA === null) !== ($avgB === null)) {
+        return $avgA === null ? 1 : -1;
+    }
+    if ($avgA !== $avgB) {
+        return $avgB <=> $avgA;
+    }
+    $cntA = (int)($stA['count'] ?? 0);
+    $cntB = (int)($stB['count'] ?? 0);
+    if ($cntA !== $cntB) {
+        return $cntB <=> $cntA;
+    }
+    return ((int)$a['sort_order'] <=> (int)$b['sort_order']) ?: strcasecmp((string)$a['name'], (string)$b['name']);
+});
+
 $totalResorts  = count($resorts);
 $totalCottages = 0;
 $totalRooms    = 0;
@@ -34,11 +54,9 @@ foreach ($allStats as $st) {
 }
 $revAvg = $revTotalCnt > 0 ? round($revWeighted / $revTotalCnt, 1) : 0.0;
 
-// High-resolution flagship photograph for full-bleed hero
-$heroPhoto = '';
-if (is_file(__DIR__ . '/assets/landing.jpg')) {
-    $heroPhoto = 'assets/landing.jpg?v=' . filemtime(__DIR__ . '/assets/landing.jpg');
-} else {
+// High-resolution flagship photograph for full-bleed hero (managed in Super admin > Settings)
+$heroPhoto = platform_hero_url();
+if ($heroPhoto === '') {
     foreach ($resorts as $r) {
         $hf = (string)($r['hero_image'] ?? '');
         if ($hf !== '' && preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', $hf) && is_file(__DIR__ . '/assets/' . $hf)) {
@@ -105,25 +123,34 @@ $topReviews = $pdo->query(
 $in  = add_days(today(), 1);
 $out = add_days(today(), 3);
 
-// Split resorts into Lead Feature (1) + Folio Row (3) + Directory Index (remainder)
-$leadResort  = $resorts[0] ?? null;
-$folioRow    = array_slice($resorts, 1, 3);
-$extraResorts = array_slice($resorts, 4);
+// Split resorts into Lead Feature (1) + Folio Row (3) + Directory Index (remainder), with optional user-location filter
+$guestLoc       = guest_saved_location($pdo);
+$nearOnly       = !empty($_GET['near']) && $guestLoc['label'] !== '';
+$activeUserLoc  = $nearOnly ? ($guestLoc['city'] !== '' ? $guestLoc['city'] : $guestLoc['province']) : '';
+$displayResorts = $nearOnly
+    ? array_values(array_filter($resorts, fn($r) => resort_matches_location($r, $activeUserLoc)))
+    : $resorts;
 
-site_start('Book Zamboanga Beach Resorts & Cottages', 'home', 'home-lp bleed');
+$leadResort   = $displayResorts[0] ?? null;
+$folioRow     = array_slice($displayResorts, 1, 3);
+$extraResorts = array_slice($displayResorts, 4);
+
+site_start('Book Philippine Beach Resorts & Cottages', 'home', 'home-lp bleed');
 ?>
 
 <!-- =================================================================
      1. COMPACT FULL-BLEED MAGAZINE HERO + LIVE AVAILABILITY FINDER
      ================================================================= -->
-<section class="mg-hero" aria-label="Search Zamboanga beach resorts">
+<section class="mg-hero" aria-label="Search Philippine beach resorts">
   <div class="mg-hero-bg" aria-hidden="true"<?= $heroPhoto !== '' ? ' style="background-image:url(\'' . h($heroPhoto) . '\')"' : '' ?>></div>
   <div class="mg-hero-scrim" aria-hidden="true"></div>
 
   <div class="mg-hero-inner">
     <div class="mg-hero-head">
-      <h1 class="mg-thesis">Zamboanga’s coast, <em>open for your date.</em></h1>
-      <p class="mg-lead">Compare live day-use cottages and overnight rooms across <?= h(plural($totalResorts, 'Zamboanga resort')) ?>—pay direct with GCash or Maya.</p>
+      <?php $customTitle = trim((string)($config['platform_hero_title'] ?? '')); ?>
+      <?php $customLead  = trim((string)($config['platform_hero_subtitle'] ?? '')); ?>
+      <h1 class="mg-thesis"><?= $customTitle !== '' ? h($customTitle) : 'The Philippines’ coast, <em>open for your date.</em>' ?></h1>
+      <p class="mg-lead"><?= $customLead !== '' ? h($customLead) : ('Compare live day-use cottages and overnight rooms across ' . h(plural($totalResorts, 'Philippine resort')) . '—pay direct with GCash or Maya.') ?></p>
     </div>
 
     <form method="get" action="search.php" class="mg-finder is-cottage" data-stay id="hero-search" aria-label="Check live resort availability">
@@ -155,8 +182,8 @@ site_start('Book Zamboanga Beach Resorts & Cottages', 'home', 'home-lp bleed');
     </form>
 
     <div class="mg-hero-foot">
-      <a class="mg-hero-dir" href="resorts.php">
-        <span>Browse all <?= $totalResorts ?> resorts</span>
+      <a class="mg-hero-dir" href="<?= $guestLoc['label'] !== '' ? 'resorts.php?near=1#resorts' : 'resorts.php' ?>">
+        <span><?= $guestLoc['label'] !== '' ? ('Resorts in ' . h($guestLoc['label'])) : ('Browse all ' . $totalResorts . ' resorts') ?></span>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </a>
       <p class="mg-hero-ledger">
@@ -178,26 +205,32 @@ site_start('Book Zamboanga Beach Resorts & Cottages', 'home', 'home-lp bleed');
   <div class="mg-band-inner">
     <div class="mg-masthead">
       <div class="mg-mh-left">
-        <h2>Where to stay in Zamboanga</h2>
+        <h2><?= $nearOnly ? ('Where to stay in ' . h($guestLoc['label'])) : 'Where to stay across the Philippines' ?></h2>
       </div>
       <div class="mg-mh-right">
         <div class="mg-tabs" role="tablist" aria-label="Browse resorts or cottages" data-mg-tabs>
-          <button type="button" class="mg-tab is-active" data-mg-tab="resorts" role="tab" aria-selected="true">Resorts (<?= $totalResorts ?>)</button>
+          <button type="button" class="mg-tab is-active" data-mg-tab="resorts" role="tab" aria-selected="true">Resorts (<?= count($displayResorts) ?>)</button>
           <?php if ($featuredCottages): ?>
           <button type="button" class="mg-tab" data-mg-tab="cottages" role="tab" aria-selected="false">Day-use cottages (<?= count($featuredCottages) ?>)</button>
           <?php endif; ?>
         </div>
+        <?php if ($guestLoc['label'] !== ''): ?>
+          <a class="mg-all-link" href="<?= $nearOnly ? 'index.php#discover' : 'index.php?near=1#discover' ?>"><?= $nearOnly ? 'All Philippines' : ('My location (' . h($guestLoc['label']) . ')') ?></a>
+        <?php endif; ?>
         <a class="mg-all-link" href="resorts.php">All resorts &rarr;</a>
       </div>
     </div>
 
     <!-- Tab 1: Featured Resorts (Lead Editorial Spread + 3-Col Folio + Quick Index) -->
     <div class="mg-panel is-active" data-mg-panel="resorts">
+      <?php if ($nearOnly && !$displayResorts): ?>
+        <div class="notice" role="status">No resorts listed in <?= h($guestLoc['label']) ?> yet. <a href="index.php#discover">Show all Philippine resorts</a></div>
+      <?php endif; ?>
       <?php if ($leadResort):
           $lTheme = RESORT_THEMES[$leadResort['theme']] ?? RESORT_THEMES['ocean'];
           $lHero  = $resortPhotoUrl($leadResort['hero_image'] ?? '');
           $lUrl   = 'landing.php?r=' . rawurlencode((string)$leadResort['slug']);
-          $lLoc   = address_short((string)($leadResort['location'] ?? ''));
+          $lLoc   = address_short((string)($leadResort['location'] ?? ''), (string)($leadResort['province'] ?? ''));
           $lStat  = $allStats[(int)$leadResort['resort_id']] ?? [];
       ?>
       <article class="mg-feature">
@@ -232,9 +265,9 @@ site_start('Book Zamboanga Beach Resorts & Cottages', 'home', 'home-lp bleed');
             $theme = RESORT_THEMES[$r['theme']] ?? RESORT_THEMES['ocean'];
             $hero  = $resortPhotoUrl($r['hero_image'] ?? '');
             $url   = 'landing.php?r=' . rawurlencode((string)$r['slug']);
-            $loc   = address_short((string)($r['location'] ?? ''));
+            $loc   = address_short((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
             $locParts = array_map('trim', explode(',', $loc));
-            $plateArea = $locParts[1] ?? ($locParts[0] ?? 'Zamboanga');
+            $plateArea = $locParts[1] ?? ($locParts[0] ?? 'Philippines');
             $stat  = $allStats[(int)$r['resort_id']] ?? [];
         ?>
         <article class="mg-card">
@@ -273,14 +306,14 @@ site_start('Book Zamboanga Beach Resorts & Cottages', 'home', 'home-lp bleed');
       <div class="mg-index-list" aria-label="More active resorts">
         <?php foreach ($extraResorts as $er):
             $eUrl = 'landing.php?r=' . rawurlencode((string)$er['slug']);
-            $eLoc = address_short((string)($er['location'] ?? ''));
+            $eLoc = address_short((string)($er['location'] ?? ''), (string)($er['province'] ?? ''));
             $ePrice = $er['cottage_from'] !== null
                 ? 'From ' . money($er['cottage_from']) . ' cottage'
                 : ($er['from_rate'] !== null ? 'From ' . money($er['from_rate']) . ' / night' : 'See rates');
         ?>
         <a class="mg-index-row" href="<?= h($eUrl) ?>">
           <span class="mg-ir-name"><?= h($er['name']) ?></span>
-          <span class="mg-ir-loc"><?= h($eLoc ?: 'Zamboanga City') ?></span>
+          <span class="mg-ir-loc"><?= h($eLoc ?: 'Philippines') ?></span>
           <span class="mg-ir-inv"><?= (int)$er['cottages'] > 0 ? h(plural((int)$er['cottages'], 'cottage')) . ' · ' : '' ?><?= h(plural((int)$er['rooms'], 'room')) ?></span>
           <span class="mg-ir-price"><?= h($ePrice) ?></span>
           <span class="mg-ir-go" aria-hidden="true">Open &rarr;</span>
@@ -419,8 +452,8 @@ site_start('Book Zamboanga Beach Resorts & Cottages', 'home', 'home-lp bleed');
     <div class="mg-closing-copy">
       <h2>Plan your next <em>beach day.</em></h2>
       <p><?= $signedIn
-        ? 'Jump straight into all ' . $totalResorts . ' active Zamboanga resorts or manage your saved reservations.'
-        : 'Browse all ' . $totalResorts . ' active Zamboanga resorts now, or create a free account when you are ready to reserve.' ?></p>
+        ? 'Jump straight into all ' . $totalResorts . ' active Philippine resorts or manage your saved reservations.'
+        : 'Browse all ' . $totalResorts . ' active Philippine resorts now, or create a free account when you are ready to reserve.' ?></p>
     </div>
     <div class="mg-closing-actions">
       <a class="mg-btn-ochre" href="resorts.php">Browse all <?= $totalResorts ?> resorts</a>

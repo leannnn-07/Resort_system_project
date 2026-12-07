@@ -161,11 +161,133 @@ function reservation_rows(array $rows, string $lastLabel): void
     <?php
 }
 
-$dashTitle = staff_can($staffMember, 'super') ? ($config['resort'] . ' overview') : 'Dashboard';
+$isSuper   = staff_can($staffMember, 'super');
+$isAdmin   = staff_can($staffMember, 'admin');
+$dashTitle = $isSuper ? 'Resort Workspace' : 'Dashboard';
+$dashSub   = $isSuper ? ($config['resort'] . ' · ' . date('l, F j')) : date('l, F j');
+
+// Quick-action live metrics for this resort
+$qaActiveBookings = (int)$pdo->query("SELECT COUNT(*) FROM reservation WHERE resort_id = $RID AND status IN ('Pending','Confirmed','Checked-in')")->fetchColumn();
+$qaPendingPay     = (int)$pdo->query("SELECT COUNT(*) FROM payment p JOIN reservation v ON v.reservation_id = p.reservation_id WHERE v.resort_id = $RID AND p.payment_status = 'Pending'")->fetchColumn();
+$qaPoolsCount     = (int)$pdo->query("SELECT COUNT(*) FROM pool WHERE resort_id = $RID AND archived_at IS NULL")->fetchColumn();
+$qaCotCount       = (int)$pdo->query("SELECT COALESCE(SUM(COALESCE(quantity_available, 5)), 0) FROM price_item WHERE resort_id = $RID AND category = 'Cottage (day use)' AND archived_at IS NULL")->fetchColumn();
+$qaRevRow         = $pdo->query("SELECT COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM review WHERE resort_id = $RID AND status = 'Published'")->fetch() ?: ['cnt' => 0, 'avg_r' => null];
+$qaGuestCount     = (int)$pdo->query("SELECT COUNT(DISTINCT guest_id) FROM reservation WHERE resort_id = $RID")->fetchColumn();
+$qaStaffCount     = (int)$pdo->query("SELECT COUNT(*) FROM staff WHERE resort_id = $RID AND archived_at IS NULL")->fetchColumn();
+
 admin_start($dashTitle, 'index');
 ?>
-<?php admin_head($dashTitle, date('l, F j')); ?>
+<?php admin_head($dashTitle, $dashSub); ?>
 
+<section class="ws-quick-section" aria-label="Quick actions">
+  <?php if (!$isSuper): ?>
+  <div class="ws-quick-head">
+    <h2>Quick actions</h2>
+    <span class="muted">Jump straight to any section of <?= h($config['resort']) ?></span>
+  </div>
+  <?php endif; ?>
+  <div class="ws-quick-grid">
+    <a class="ws-card" href="reservations.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('reservations', 20) ?></span>
+        <span class="badge <?= $pendingCount > 0 ? 'pending' : 'confirmed' ?>"><?= $pendingCount > 0 ? $pendingCount . ' to confirm' : $qaActiveBookings . ' active' ?></span>
+      </div>
+      <h3>Reservations</h3>
+      <p class="ws-card-sub">Confirm bookings, check guests in or out, and manage stay requests.</p>
+      <span class="ws-card-go">Open reservations &rarr;</span>
+    </a>
+
+    <a class="ws-card" href="calendar.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('calendar', 20) ?></span>
+        <span class="badge confirmed"><?= $occupied ?>/<?= $totalRooms ?> tonight</span>
+      </div>
+      <h3>Calendar</h3>
+      <p class="ws-card-sub">View daily room and cottage availability, arrivals, and departures.</p>
+      <span class="ws-card-go">Open calendar &rarr;</span>
+    </a>
+
+    <?php if ($isAdmin): ?>
+    <a class="ws-card" href="buildings.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('buildings', 20) ?></span>
+        <span class="badge confirmed"><?= $totalRooms ?> rooms<?= $qaCotCount > 0 ? ' · ' . $qaCotCount . ' cottages' : '' ?><?= $qaPoolsCount > 0 ? ' · ' . $qaPoolsCount . ' pools' : '' ?></span>
+      </div>
+      <h3>Facilities &amp; Services</h3>
+      <p class="ws-card-sub">Buildings, rooms, room types, pools, cottages, add-ons, vouchers &amp; discounts.</p>
+      <span class="ws-card-go">Manage facilities &rarr;</span>
+    </a>
+    <?php else: ?>
+    <a class="ws-card" href="rooms.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('rooms', 20) ?></span>
+        <span class="badge confirmed"><?= $totalRooms ?> rooms</span>
+      </div>
+      <h3>Room status</h3>
+      <p class="ws-card-sub">Check room availability and update cleaning or maintenance status.</p>
+      <span class="ws-card-go">Open rooms &rarr;</span>
+    </a>
+    <?php endif; ?>
+
+    <a class="ws-card" href="records.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('receipt', 20) ?></span>
+        <span class="badge <?= $qaPendingPay > 0 ? 'pending' : 'open' ?>"><?= $qaPendingPay > 0 ? $qaPendingPay . ' pending check' : h(money($collected)) . ' this mo.' ?></span>
+      </div>
+      <h3>Payments</h3>
+      <p class="ws-card-sub">Verify GCash &amp; Maya payment screenshots and review billing records.</p>
+      <span class="ws-card-go">Open payments &rarr;</span>
+    </a>
+
+    <?php if ($isAdmin): ?>
+    <a class="ws-card" href="reviews.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('star', 20) ?></span>
+        <span class="badge confirmed"><?= $qaRevRow['avg_r'] !== null ? h($qaRevRow['avg_r']) . ' ★ (' . (int)$qaRevRow['cnt'] . ')' : 'No reviews' ?></span>
+      </div>
+      <h3>Reviews</h3>
+      <p class="ws-card-sub">Read guest ratings, view review photos, and post official resort replies.</p>
+      <span class="ws-card-go">Manage reviews &rarr;</span>
+    </a>
+    <?php endif; ?>
+
+    <a class="ws-card" href="guests.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('guests', 20) ?></span>
+        <span class="badge confirmed"><?= $qaGuestCount ?> guests</span>
+      </div>
+      <h3>Guests</h3>
+      <p class="ws-card-sub">Search the resort’s guest directory and contact details.</p>
+      <span class="ws-card-go">Open guests &rarr;</span>
+    </a>
+
+    <?php if ($isAdmin): ?>
+    <a class="ws-card" href="staff.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('staff', 20) ?></span>
+        <span class="badge confirmed"><?= $qaStaffCount ?> staff</span>
+      </div>
+      <h3>Staff</h3>
+      <p class="ws-card-sub">Manage resort admin and front-desk staff accounts and login access.</p>
+      <span class="ws-card-go">Manage staff &rarr;</span>
+    </a>
+
+    <?php if ($isSuper): ?>
+    <a class="ws-card" href="settings.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('settings', 20) ?></span>
+        <span class="badge confirmed"><?= !empty($resort['is_active']) ? 'Listed' : 'Hidden' ?></span>
+      </div>
+      <h3>Resort settings</h3>
+      <p class="ws-card-sub">Resort details, cover photo, gallery, GCash &amp; Maya numbers, and cancellation rules.</p>
+      <span class="ws-card-go">Edit resort settings &rarr;</span>
+    </a>
+    <?php endif; ?>
+    <?php endif; ?>
+  </div>
+</section>
+
+<?php if (!$isSuper): ?>
 <div class="dash-grid">
   <section class="card hero-card" aria-labelledby="hero-h">
     <div>
@@ -242,4 +364,5 @@ admin_start($dashTitle, 'index');
     <p class="empty">No confirmed stays coming up.</p>
   <?php else: reservation_rows($upcoming, 'Status'); endif; ?>
 </section>
+<?php endif; ?>
 <?php admin_end();

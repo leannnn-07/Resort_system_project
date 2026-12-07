@@ -6,7 +6,7 @@ CREATE DATABASE IF NOT EXISTS resort_db CHARACTER SET utf8mb4 COLLATE utf8mb4_un
 USE resort_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS staff_notification_read, staff_notification, resort_photo, review_media, review, password_reset, reservation_companion, payment, reservation_service, reservation_cottage, reservation_pool, reservation_room,
+DROP TABLE IF EXISTS platform_setting, staff_notification_read, staff_notification, resort_photo, review_media, review, password_reset, reservation_companion, payment, reservation_service, reservation_cottage, reservation_pool, reservation_room,
                      voucher, resort_discount, reservation, rate_limit, price_item, service, room, room_type, pool, building, staff, guest, resort;
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -17,7 +17,9 @@ CREATE TABLE resort (
   name            VARCHAR(100) NOT NULL,
   tagline         VARCHAR(160) NULL,
   description     TEXT NULL,
-  location        VARCHAR(120) NULL,
+  location        VARCHAR(220) NULL,
+  province        VARCHAR(80)  NULL,
+  region          VARCHAR(80)  NULL,
   theme           VARCHAR(20)  NOT NULL DEFAULT 'ocean',   -- colour theme: ocean, lagoon, pine, sunset, forest, dusk
   hero_image      VARCHAR(120) NULL,                  -- optional photo inside assets/, for example resorts/azzura-beach.jpg
   contact_email   VARCHAR(120) NULL,
@@ -48,6 +50,7 @@ CREATE TABLE guest (
   email       VARCHAR(120) NOT NULL,
   phone      VARCHAR(30),
   address    VARCHAR(200),
+  province   VARCHAR(80) NULL,
   id_type    VARCHAR(40) NULL,      -- Passport, Driver’s licence, ... or 'None presented'
   id_number  VARCHAR(255) NULL,     -- stored encrypted by the app (see includes/secure_id.php)
   password_hash     VARCHAR(255) NULL,   -- set only when the guest has created an online account
@@ -354,6 +357,13 @@ CREATE TABLE staff_notification_read (
   CONSTRAINT fk_snr_notif FOREIGN KEY (notif_id) REFERENCES staff_notification(notif_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- Platform-wide settings managed by the Super admin (branding, landing hero photo, contact info, booking limits).
+CREATE TABLE platform_setting (
+  setting_key   VARCHAR(64) PRIMARY KEY,
+  setting_value TEXT NULL,
+  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 -- ---------- Sample data: 5 resorts (all staff passwords: admin123, change them in Admin > Staff) ----------
 
 -- Guest reviews: one rating (1 to 5 stars) and an optional comment per finished stay. The resort can reply or hide a review.
@@ -570,54 +580,169 @@ INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VAL
  (4, 'Hannah Reyes', 'Resort admin', 'Admin', 'manager@hannahscamp.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG'),
  (4, 'Dan Flores', 'Front desk', 'Staff', 'desk@hannahscamp.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
 
--- ===== Dakak Park and Beach Resort =====
+-- ===== Hannah's Beach Camp =====
 INSERT INTO resort (resort_id, slug, name, tagline, description, location, theme, hero_image, contact_email, contact_phone, checkin_time, checkout_time, free_cancel_days, exclusive_rate, sort_order) VALUES
- (5, 'dakak-beach', 'Dakak Park and Beach Resort', 'A forest beach resort with reefs, trails and a long white shore.', 'A forest beach resort on the Zamboanga Peninsula, known for its 750-metre white-sand beach, lush forest and reefs for snorkeling and diving. Ride a horse, climb a rock wall, zip across the trees, play a round of golf or simply lie on the sand.', 'Dapitan City, Zamboanga del Norte', 'forest', NULL, 'reservations@dakak.test', '+63 900 000 0105', '2:00 PM', '12:00 NN', 3, 116500, 5);
+ (5, 'hannahs-beach-camp', 'Hannah''s Beach Camp', 'Breezy beachfront huts, bonfires and west coast sunsets.', 'A laid-back coastal beach camp along Zamboanga City''s west coast. Spend the day in a beachfront nipa hut or stay overnight in a sea-view glamping room or family cottage, with kayak rentals, grill pits and sunset bonfires right by the shore.', 'Zamboanga City, Brgy. Labuan', 'ocean', NULL, 'reservations@hannahsbeach.test', '+63 900 000 0105', '2:00 PM', '12:00 NN', 2, 48000, 5);
 INSERT INTO building (resort_id, name, description, exclusive_rate) VALUES
- (5, 'Forest Wing', 'Deluxe and Prime Deluxe rooms among the trees.', 44000),
- (5, 'Beachfront Row', 'Rooms right on the white-sand beach.', 28000),
- (5, 'Family Pavilion', 'Big rooms for families and groups.', 24000),
- (5, 'Presidential Villa', 'Our most private and spacious stay.', 20500);
+ (5, 'Shoreline Wing', 'Sea-view cottages and beachfront rooms steps from the water.', 24000),
+ (5, 'Palm Grove', 'Shaded glamping huts and family pavilions under the palms.', 24000);
 INSERT INTO room_type (resort_id, type_name, description, details, max_occupancy, base_rate) VALUES
- (5, 'Deluxe Room', 'Air-conditioned room with a king or twin beds, set in the forest.', 'An air-conditioned room with king or twin beds and a private bathroom, set among the forest trees. A comfortable base between beach days and outdoor activities.', 3, 6800),
- (5, 'Prime Deluxe Room', 'A roomier deluxe room with a better view and a small sitting area.', 'A roomier deluxe room with a sitting area and a better view of the grounds. A step up for couples and small families.', 3, 8200),
- (5, 'Beachfront Room', 'A room on the sand, with a terrace facing the sea.', 'Open the door and the beach is right there. The Beachfront Room has a terrace facing the sea, air conditioning and a comfortable king bed.\n\nBest at sunrise.', 3, 11000),
- (5, 'Family Pavilion Room', 'A large room in the family pavilion for up to six guests.', 'A large room in the Family Pavilion with space for up to six guests. A good fit for family trips and reunions where everyone wants to be close together.', 6, 9500),
- (5, 'Presidential Suite', 'The resort''s most luxurious stay, with a separate living area and a private terrace.', 'The most luxurious stay at the resort. A separate living area, a king bedroom and a private terrace, with room for up to four guests.', 4, 24000);
+ (5, 'Beachfront Cottage', 'Air-conditioned coastal cottage right on the sand with a porch.', 'Wake up to sea breezes in an air-conditioned cottage right along the shore, complete with a private porch and hot and cold shower.', 3, 3500),
+ (5, 'Sea View Glamping Room', 'A cozy air-conditioned glamping cabin facing the sunset.', 'A stylish air-conditioned coastal cabin set back from the tide line with wide windows facing the west coast sunset.', 2, 3200),
+ (5, 'Barkada Beach Pavilion', 'A spacious beachfront pavilion room for families and groups.', 'Designed for barkadas and family reunions in Zamboanga City, with extra beds, air conditioning and a wide shaded veranda.', 6, 5800);
 INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Forest Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Deluxe Room'), 'D1', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Forest Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Deluxe Room'), 'D2', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Forest Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Deluxe Room'), 'D3', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Forest Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Deluxe Room'), 'D4', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Forest Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Prime Deluxe Room'), 'PD1', 2, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Forest Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Prime Deluxe Room'), 'PD2', 2, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Forest Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Prime Deluxe Room'), 'PD3', 2, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Beachfront Row'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Beachfront Room'), 'BF1', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Beachfront Row'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Beachfront Room'), 'BF2', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Beachfront Row'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Beachfront Room'), 'BF3', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Family Pavilion'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Family Pavilion Room'), 'FP1', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Family Pavilion'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Family Pavilion Room'), 'FP2', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Family Pavilion'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Family Pavilion Room'), 'FP3', 1, 'Available'),
- (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Presidential Villa'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Presidential Suite'), 'PS1', 1, 'Available');
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Shoreline Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Beachfront Cottage'), 'BC1', 1, 'Available'),
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Shoreline Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Beachfront Cottage'), 'BC2', 1, 'Available'),
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Shoreline Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Beachfront Cottage'), 'BC3', 1, 'Available'),
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Palm Grove'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Sea View Glamping Room'), 'G1', 1, 'Available'),
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Palm Grove'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Sea View Glamping Room'), 'G2', 1, 'Available'),
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Palm Grove'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Sea View Glamping Room'), 'G3', 1, 'Available'),
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Palm Grove'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Barkada Beach Pavilion'), 'BP1', 1, 'Available'),
+ (5, (SELECT building_id FROM building WHERE resort_id = 5 AND name = 'Palm Grove'), (SELECT room_type_id FROM room_type WHERE resort_id = 5 AND type_name = 'Barkada Beach Pavilion'), 'BP2', 1, 'Available');
 INSERT INTO pool (resort_id, name, description, max_guests, rate_per_day) VALUES
- (5, 'Resort Pool', 'The main resort swimming pool.', 60, 15000);
+ (5, 'Beachfront Dipping Pool', 'Freshwater dipping pool overlooking the beach.', 35, 6000);
 INSERT INTO service (resort_id, service_name, category, unit_price) VALUES
- (5, 'Horseback riding', 'Activity', 800),
- (5, 'Zipline', 'Activity', 600),
- (5, 'ATV ride', 'Activity', 1200),
- (5, 'Rock climbing', 'Activity', 500),
- (5, 'Snorkeling gear rental', 'Activity', 350),
- (5, 'Golf round (18 holes)', 'Activity', 2500),
- (5, 'Airport transfer (Dipolog)', 'Transport', 2500),
- (5, 'Breakfast buffet', 'Dining', 550);
+ (5, 'Kayak rental (per hour)', 'Activity', 300),
+ (5, 'Beach bonfire setup', 'Activity', 500),
+ (5, 'Charcoal grill & table set', 'Dining', 250),
+ (5, 'Paddleboard rental (per hour)', 'Activity', 400),
+ (5, 'Zamboanga plated breakfast', 'Dining', 280);
 INSERT INTO price_item (resort_id, category, item_name, note, unit, price, sort_order) VALUES
- (5, 'Entrance fee', 'Adult', NULL, 'per person', 300, 1),
- (5, 'Entrance fee', 'Child (4 to 12 years)', NULL, 'per person', 150, 2),
- (5, 'Cottage (day use)', 'Beach Hut', 'Daytime use, seats 6', 'per hut', 2000, 1),
- (5, 'Cottage (day use)', 'Family Hut', 'Daytime use, seats up to 15', 'per hut', 4000, 2);
+ (5, 'Entrance fee', 'Adult', NULL, 'per person', 120, 1),
+ (5, 'Entrance fee', 'Child (4 to 12 years)', NULL, 'per person', 60, 2),
+ (5, 'Cottage (day use)', 'Nipa Beach Hut', 'Daytime use, seats 8', 'per hut', 900, 1),
+ (5, 'Cottage (day use)', 'Barkada Beach Hut', 'Daytime use, seats up to 16', 'per hut', 1600, 2);
 INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES
- (5, 'Jun Dela Cruz', 'Resort admin', 'Admin', 'manager@dakak.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG'),
- (5, 'Lea Ramos', 'Front desk', 'Staff', 'desk@dakak.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
+ (5, 'Jun Dela Cruz', 'Resort admin', 'Admin', 'manager@hannahsbeach.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG'),
+ (5, 'Lea Ramos', 'Front desk', 'Staff', 'desk@hannahsbeach.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
+
+-- ===== 6. Pearl Shores Boracay (Aklan) =====
+INSERT INTO resort (resort_id, slug, name, tagline, description, location, province, region, theme, hero_image, contact_email, contact_phone, checkin_time, checkout_time, free_cancel_days, exclusive_rate, sort_order) VALUES
+ (6, 'pearl-shores-boracay', 'Pearl Shores Boracay', 'White-sand Station 1 suites, island hopping and sunset paraw sails.', 'A boutique beachfront resort along Boracay''s quiet Station 1 shoreline in Malay, Aklan. Step onto powdery white sand, book a paraw sail at golden hour, or unwind in sunlit coastal suites.', 'Malay, Brgy. Balabag, Station 1 Path', 'Aklan', 'Region VI (Western Visayas)', 'lagoon', NULL, 'reservations@pearlshores.test', '+63 900 000 0106', '2:00 PM', '12:00 NN', 3, 68000, 6);
+INSERT INTO building (resort_id, name, description, exclusive_rate) VALUES
+ (6, 'Station 1 Wing', 'Suites and deluxe rooms steps from the white-sand beach.', 38000),
+ (6, 'Garden Veranda', 'Quiet garden-side rooms tucked behind the beachfront.', 30000);
+INSERT INTO room_type (resort_id, type_name, description, details, max_occupancy, base_rate) VALUES
+ (6, 'White Beach Deluxe', 'Air-conditioned deluxe room a minute from Station 1 sand.', 'Bright coastal room with queen bed, rain shower and veranda seating just steps from Boracay''s Station 1 shoreline.', 2, 5400),
+ (6, 'Family Horizon Suite', 'Two-bed family suite with ocean-breeze balcony.', 'Spacious family suite accommodating up to five guests with air conditioning, mini-fridge and balcony dining.', 5, 8600);
+INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES
+ (6, (SELECT building_id FROM building WHERE resort_id = 6 AND name = 'Station 1 Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 6 AND type_name = 'White Beach Deluxe'), 'B101', 1, 'Available'),
+ (6, (SELECT building_id FROM building WHERE resort_id = 6 AND name = 'Station 1 Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 6 AND type_name = 'White Beach Deluxe'), 'B102', 1, 'Available'),
+ (6, (SELECT building_id FROM building WHERE resort_id = 6 AND name = 'Garden Veranda'), (SELECT room_type_id FROM room_type WHERE resort_id = 6 AND type_name = 'White Beach Deluxe'), 'B201', 2, 'Available'),
+ (6, (SELECT building_id FROM building WHERE resort_id = 6 AND name = 'Station 1 Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 6 AND type_name = 'Family Horizon Suite'), 'BS1', 2, 'Available'),
+ (6, (SELECT building_id FROM building WHERE resort_id = 6 AND name = 'Garden Veranda'), (SELECT room_type_id FROM room_type WHERE resort_id = 6 AND type_name = 'Family Horizon Suite'), 'BS2', 2, 'Available');
+INSERT INTO pool (resort_id, name, description, max_guests, rate_per_day) VALUES
+ (6, 'Courtyard Plunge Pool', 'Shaded plunge pool in the garden courtyard.', 25, 7500);
+INSERT INTO service (resort_id, service_name, category, unit_price) VALUES
+ (6, 'Sunset paraw sailing', 'Activity', 1800),
+ (6, 'Island hopping tour', 'Activity', 1500),
+ (6, 'Caticlan boat transfer', 'Transport', 950);
+INSERT INTO price_item (resort_id, category, item_name, note, unit, price, sort_order) VALUES
+ (6, 'Entrance fee', 'Day visitor pass', NULL, 'per person', 250, 1),
+ (6, 'Cottage (day use)', 'Beach Cabana', 'Daytime shaded lounge, seats 6', 'per cabana', 2200, 1);
+INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES
+ (6, 'Camille Soriano', 'Resort admin', 'Admin', 'manager@pearlshores.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
+
+-- ===== 7. Panglao Reef Resort (Bohol) =====
+INSERT INTO resort (resort_id, slug, name, tagline, description, location, province, region, theme, hero_image, contact_email, contact_phone, checkin_time, checkout_time, free_cancel_days, exclusive_rate, sort_order) VALUES
+ (7, 'panglao-reef', 'Panglao Reef Resort', 'Coral-reef snorkeling, dive trips and quiet Alona villas.', 'A coastal dive and family resort in Panglao, Bohol, minutes from Alona Beach. Enjoy house-reef snorkeling, Balicasag island day trips and serene limestone garden villas.', 'Panglao, Brgy. Tawala, Alona Beach Rd.', 'Bohol', 'Region VII (Central Visayas)', 'ocean', NULL, 'reservations@panglaoreef.test', '+63 900 000 0107', '2:00 PM', '12:00 NN', 2, 56000, 7);
+INSERT INTO building (resort_id, name, description, exclusive_rate) VALUES
+ (7, 'Coral Wing', 'Poolside rooms and dive-ready suites.', 30000),
+ (7, 'Alona Villas', 'Private garden villas for families and barkadas.', 26000);
+INSERT INTO room_type (resort_id, type_name, description, details, max_occupancy, base_rate) VALUES
+ (7, 'Reef Twin Room', 'Air-conditioned room with twin beds and dive gear porch.', 'Comfortable twin room near the pool with outdoor drying rack for swim and snorkel gear.', 2, 3900),
+ (7, 'Alona Garden Villa', 'Standalone villa for families with private lanai.', 'Spacious Bohol limestone-accented villa with two double beds, living nook and shaded lanai.', 4, 6400);
+INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES
+ (7, (SELECT building_id FROM building WHERE resort_id = 7 AND name = 'Coral Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 7 AND type_name = 'Reef Twin Room'), 'P1', 1, 'Available'),
+ (7, (SELECT building_id FROM building WHERE resort_id = 7 AND name = 'Coral Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 7 AND type_name = 'Reef Twin Room'), 'P2', 1, 'Available'),
+ (7, (SELECT building_id FROM building WHERE resort_id = 7 AND name = 'Coral Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 7 AND type_name = 'Reef Twin Room'), 'P3', 1, 'Available'),
+ (7, (SELECT building_id FROM building WHERE resort_id = 7 AND name = 'Alona Villas'), (SELECT room_type_id FROM room_type WHERE resort_id = 7 AND type_name = 'Alona Garden Villa'), 'V1', 1, 'Available'),
+ (7, (SELECT building_id FROM building WHERE resort_id = 7 AND name = 'Alona Villas'), (SELECT room_type_id FROM room_type WHERE resort_id = 7 AND type_name = 'Alona Garden Villa'), 'V2', 1, 'Available');
+INSERT INTO pool (resort_id, name, description, max_guests, rate_per_day) VALUES
+ (7, 'Reef Lagoon Pool', 'Main freshwater pool surrounded by tropical palms.', 40, 9000);
+INSERT INTO service (resort_id, service_name, category, unit_price) VALUES
+ (7, 'Balicasag snorkeling tour', 'Activity', 1600),
+ (7, 'Countryside Chocolate Hills van', 'Transport', 2800);
+INSERT INTO price_item (resort_id, category, item_name, note, unit, price, sort_order) VALUES
+ (7, 'Entrance fee', 'Adult day pass', NULL, 'per person', 200, 1),
+ (7, 'Cottage (day use)', 'Poolside Cabana', 'Daytime use, seats 8', 'per cabana', 1500, 1);
+INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES
+ (7, 'Marco Villanueva', 'Resort admin', 'Admin', 'manager@panglaoreef.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
+
+-- ===== 8. El Nido Cove Camp (Palawan) =====
+INSERT INTO resort (resort_id, slug, name, tagline, description, location, province, region, theme, hero_image, contact_email, contact_phone, checkin_time, checkout_time, free_cancel_days, exclusive_rate, sort_order) VALUES
+ (8, 'el-nido-cove', 'El Nido Cove Camp', 'Limestone cliff views, lagoon kayak launches and sunset decks.', 'Tucked along Corong-Corong Bay in El Nido, Palawan, facing Bacuit Bay''s iconic karst cliffs. Launch kayaks directly into calm coves or book island-hopping tours from the beach.', 'El Nido, Brgy. Corong-Corong, Sunset Strip', 'Palawan', 'MIMAROPA (Region IV-B)', 'dusk', NULL, 'reservations@elnidocove.test', '+63 900 000 0108', '2:00 PM', '11:00 AM', 3, 52000, 8);
+INSERT INTO building (resort_id, name, description, exclusive_rate) VALUES
+ (8, 'Bacuit Cliffside', 'Elevated cottages overlooking Bacuit Bay.', 32000),
+ (8, 'Bayfront Row', 'Beach-level bungalows near the kayak launch.', 20000);
+INSERT INTO room_type (resort_id, type_name, description, details, max_occupancy, base_rate) VALUES
+ (8, 'Bayfront Bungalow', 'Cozy native-inspired bungalow facing Bacuit Bay.', 'Air-conditioned timber bungalow with mosquito-netted queen bed and sunset deck.', 2, 4600),
+ (8, 'Cliffside Family Villa', 'Elevated two-bedroom villa with panoramic bay views.', 'Ideal for families and small groups exploring El Nido''s lagoons.', 5, 7800);
+INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES
+ (8, (SELECT building_id FROM building WHERE resort_id = 8 AND name = 'Bayfront Row'), (SELECT room_type_id FROM room_type WHERE resort_id = 8 AND type_name = 'Bayfront Bungalow'), 'E1', 1, 'Available'),
+ (8, (SELECT building_id FROM building WHERE resort_id = 8 AND name = 'Bayfront Row'), (SELECT room_type_id FROM room_type WHERE resort_id = 8 AND type_name = 'Bayfront Bungalow'), 'E2', 1, 'Available'),
+ (8, (SELECT building_id FROM building WHERE resort_id = 8 AND name = 'Bacuit Cliffside'), (SELECT room_type_id FROM room_type WHERE resort_id = 8 AND type_name = 'Cliffside Family Villa'), 'CF1', 2, 'Available'),
+ (8, (SELECT building_id FROM building WHERE resort_id = 8 AND name = 'Bacuit Cliffside'), (SELECT room_type_id FROM room_type WHERE resort_id = 8 AND type_name = 'Cliffside Family Villa'), 'CF2', 2, 'Available');
+INSERT INTO pool (resort_id, name, description, max_guests, rate_per_day) VALUES
+ (8, 'Bayview Infinity Pool', 'Cliffside infinity pool overlooking the bay.', 30, 8500);
+INSERT INTO service (resort_id, service_name, category, unit_price) VALUES
+ (8, 'El Nido Tour A (Lagoons)', 'Activity', 1400),
+ (8, 'Clear kayak rental', 'Activity', 500);
+INSERT INTO price_item (resort_id, category, item_name, note, unit, price, sort_order) VALUES
+ (8, 'Entrance fee', 'Sunset deck pass', NULL, 'per person', 150, 1),
+ (8, 'Cottage (day use)', 'Bayfront Nipa Lounge', 'Daytime use, seats 6', 'per lounge', 1400, 1);
+INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES
+ (8, 'Tessa Navarro', 'Resort admin', 'Admin', 'manager@elnidocove.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
+
+-- ===== 9. Cloud Nine Surf & Stay (Siargao) =====
+INSERT INTO resort (resort_id, slug, name, tagline, description, location, province, region, theme, hero_image, contact_email, contact_phone, checkin_time, checkout_time, free_cancel_days, exclusive_rate, sort_order) VALUES
+ (9, 'cloud-nine-siargao', 'Cloud Nine Surf & Stay', 'Surf breaks, coconut-palm lofts and island-life mornings.', 'A laid-back surf lodge in General Luna, Siargao, a short walk from Cloud 9 boardwalk. Rent surfboards, join dawn surf lessons, or relax in timber-and-nipa island lofts.', 'General Luna, Brgy. Catangnan, Tourism Rd.', 'Surigao del Norte', 'Caraga (Region XIII)', 'sunset', NULL, 'reservations@cloudninesiargao.test', '+63 900 000 0109', '2:00 PM', '12:00 NN', 2, 42000, 9);
+INSERT INTO building (resort_id, name, description, exclusive_rate) VALUES
+ (9, 'Boardwalk Lofts', 'Timber surf lofts near the beach path.', 24000),
+ (9, 'Coconut Yard', 'Shaded garden huts for groups and solo travelers.', 18000);
+INSERT INTO room_type (resort_id, type_name, description, details, max_occupancy, base_rate) VALUES
+ (9, 'Surf Loft', 'Air-conditioned island loft with surfboard rack and balcony.', 'Cozy Siargao timber loft with queen bed and outdoor rinse shower.', 2, 3400),
+ (9, 'Island Barkada Room', 'Four-bed group room for surf trips and friends.', 'Spacious air-conditioned island room with private bath and terrace.', 4, 5200);
+INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES
+ (9, (SELECT building_id FROM building WHERE resort_id = 9 AND name = 'Boardwalk Lofts'), (SELECT room_type_id FROM room_type WHERE resort_id = 9 AND type_name = 'Surf Loft'), 'S1', 1, 'Available'),
+ (9, (SELECT building_id FROM building WHERE resort_id = 9 AND name = 'Boardwalk Lofts'), (SELECT room_type_id FROM room_type WHERE resort_id = 9 AND type_name = 'Surf Loft'), 'S2', 1, 'Available'),
+ (9, (SELECT building_id FROM building WHERE resort_id = 9 AND name = 'Coconut Yard'), (SELECT room_type_id FROM room_type WHERE resort_id = 9 AND type_name = 'Island Barkada Room'), 'BK1', 1, 'Available'),
+ (9, (SELECT building_id FROM building WHERE resort_id = 9 AND name = 'Coconut Yard'), (SELECT room_type_id FROM room_type WHERE resort_id = 9 AND type_name = 'Island Barkada Room'), 'BK2', 1, 'Available');
+INSERT INTO pool (resort_id, name, description, max_guests, rate_per_day) VALUES
+ (9, 'Palm Courtyard Pool', 'Freshwater lap pool under coconut palms.', 25, 5500);
+INSERT INTO service (resort_id, service_name, category, unit_price) VALUES
+ (9, 'Beginner surf lesson (with board)', 'Activity', 700),
+ (9, 'Tri-island hopping (Naked, Daku, Guyam)', 'Activity', 1500);
+INSERT INTO price_item (resort_id, category, item_name, note, unit, price, sort_order) VALUES
+ (9, 'Entrance fee', 'Day surfer pass', NULL, 'per person', 150, 1),
+ (9, 'Cottage (day use)', 'Palm Shade Hut', 'Daytime use, seats 8', 'per hut', 1100, 1);
+INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES
+ (9, 'Kiko Mendoza', 'Resort admin', 'Admin', 'manager@cloudninesiargao.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
+
+-- ===== 10. San Juan Surf Pavilion (La Union) =====
+INSERT INTO resort (resort_id, slug, name, tagline, description, location, province, region, theme, hero_image, contact_email, contact_phone, checkin_time, checkout_time, free_cancel_days, exclusive_rate, sort_order) VALUES
+ (10, 'san-juan-surf', 'San Juan Surf Pavilion', 'Northern Luzon surf swells, beachfront cabanas and weekend escapes.', 'Right on Urbiztondo Beach in San Juan, La Union — an easy road trip from Metro Manila. Stay in beachfront cabanas, take beginner longboard lessons, and catch sunset waves.', 'San Juan, Brgy. Urbiztondo, MacArthur Hwy.', 'La Union', 'Region I (Ilocos Region)', 'pine', NULL, 'reservations@sanjuansurf.test', '+63 900 000 0110', '2:00 PM', '12:00 NN', 2, 44000, 10);
+INSERT INTO building (resort_id, name, description, exclusive_rate) VALUES
+ (10, 'Urbiztondo Front', 'Beachfront cabanas right on the surf strip.', 26000),
+ (10, 'Pavilion Wing', 'Family suites with sunset balconies.', 18000);
+INSERT INTO room_type (resort_id, type_name, description, details, max_occupancy, base_rate) VALUES
+ (10, 'Beach Cabana', 'Air-conditioned cabana steps from Urbiztondo waves.', 'Clean coastal cabana with queen bed, rain shower and surf-rack patio.', 2, 3600),
+ (10, 'Elyu Family Suite', 'Spacious suite for weekend road-trip groups.', 'Comfortably fits up to six guests with two queen beds and sofa bed.', 6, 6200);
+INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES
+ (10, (SELECT building_id FROM building WHERE resort_id = 10 AND name = 'Urbiztondo Front'), (SELECT room_type_id FROM room_type WHERE resort_id = 10 AND type_name = 'Beach Cabana'), 'U1', 1, 'Available'),
+ (10, (SELECT building_id FROM building WHERE resort_id = 10 AND name = 'Urbiztondo Front'), (SELECT room_type_id FROM room_type WHERE resort_id = 10 AND type_name = 'Beach Cabana'), 'U2', 1, 'Available'),
+ (10, (SELECT building_id FROM building WHERE resort_id = 10 AND name = 'Pavilion Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 10 AND type_name = 'Elyu Family Suite'), 'EL1', 2, 'Available'),
+ (10, (SELECT building_id FROM building WHERE resort_id = 10 AND name = 'Pavilion Wing'), (SELECT room_type_id FROM room_type WHERE resort_id = 10 AND type_name = 'Elyu Family Suite'), 'EL2', 2, 'Available');
+INSERT INTO pool (resort_id, name, description, max_guests, rate_per_day) VALUES
+ (10, 'Sunset Courtyard Pool', 'Freshwater courtyard pool away from the surf crowd.', 30, 6500);
+INSERT INTO service (resort_id, service_name, category, unit_price) VALUES
+ (10, 'Longboard surf lesson', 'Activity', 650),
+ (10, 'Tangadan Falls guided trip', 'Activity', 950);
+INSERT INTO price_item (resort_id, category, item_name, note, unit, price, sort_order) VALUES
+ (10, 'Entrance fee', 'Day beach pass', NULL, 'per person', 150, 1),
+ (10, 'Cottage (day use)', 'Urbiztondo Day Cabana', 'Daytime beach lounge, seats 8', 'per cabana', 1300, 1);
+INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES
+ (10, 'Bea Alcantara', 'Resort admin', 'Admin', 'manager@sanjuansurf.test', '$2y$10$gXlAx/vThgoSNjW5SHEiZ.99t5.Oo2QmoGy5SRo9qgczccemKYmuG');
 
 -- Super admin: runs the whole site, manages every resort and every admin account. Password: admin123
 INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES
@@ -658,9 +783,14 @@ INSERT INTO review (resort_id, author, rating, title, comment, reply, replied_at
 (4, 'Nina G.', 5, 'The stars were unreal', 'No light pollution at all. We stayed up for hours, with a bonfire and s''mores. The spring pool was ice cold and lovely.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 63 DAY)),
 (4, 'Ben H.', 4, 'Rustic and peaceful', 'Simple cottage, spotless, and a quiet escape from the city. Bring mosquito repellent.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 67 DAY)),
 (4, 'Ivy and Rex', 5, 'Honeymoon pick', 'The Spring Pool Cottage was just for the two of us. Thank you for the little surprises.', 'Congratulations again!', NOW(), DATE_SUB(NOW(), INTERVAL 71 DAY)),
-(5, 'Carl P.', 5, 'Beach, forest and reef', 'We snorkeled in the morning, rode horses in the afternoon and had the beach nearly to ourselves.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 51 DAY)),
-(5, 'Joan M.', 4, 'Lots to do', 'The kids loved the zipline. The drive from the airport is long, so book the transfer.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 55 DAY)),
-(5, 'Edgar S.', 5, 'Worth the trip', 'Beachfront Room at sunrise was the highlight. Staff were attentive throughout.', 'Thank you Edgar, come back soon!', NOW(), DATE_SUB(NOW(), INTERVAL 59 DAY));
+(5, 'Carl P.', 5, 'Sunset by the shore', 'We rented kayaks in the afternoon, grilled dinner by the nipa hut and watched the sunset over Labuan.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 51 DAY)),
+(5, 'Joan M.', 4, 'Easy weekend beach camp', 'Quick drive from Zamboanga City proper. Clean beachfront huts and friendly staff.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 55 DAY)),
+(5, 'Edgar S.', 5, 'Great for barkadas', 'The Beachfront Cottage was steps from the water and the bonfire at night was the highlight.', 'Thank you Edgar, come back soon!', NOW(), DATE_SUB(NOW(), INTERVAL 59 DAY)),
+(6, 'Bea M.', 5, 'Powdery white sand', 'Right on Station 1. Morning swims before the crowd and sunset paraw sailing were unforgettable.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 15 DAY)),
+(7, 'Nico R.', 5, 'Great dive base', 'Booked the Reef Twin Room and joined the Balicasag snorkel trip right from the resort.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 18 DAY)),
+(8, 'Claire D.', 5, 'Views of Bacuit Bay', 'Waking up to the limestone cliffs from the Bayfront Bungalow was magical.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 21 DAY)),
+(9, 'Sam L.', 5, 'Two minutes to Cloud 9', 'Clean surf lofts, great instructor, and relaxing courtyard pool after morning sessions.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 24 DAY)),
+(10, 'Miguel A.', 4, 'Easy Elyu weekend', 'Smooth check-in, steps from Urbiztondo waves and lots of cafes nearby.', NULL, NULL, DATE_SUB(NOW(), INTERVAL 29 DAY));
 
 -- Linked staff/user accounts: one person can switch between them without logging out
 CREATE TABLE IF NOT EXISTS account_link (

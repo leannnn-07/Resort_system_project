@@ -37,24 +37,33 @@ function resort_read_post(array $post): array
         }
         $d[$k] = $v === '' ? null : $v;
     }
-    // Complete resort address in inverted pyramid format: City, Barangay, Street/Drive, House/Lot/Bldg. no.
+    // Complete resort address in inverted pyramid format: City, Barangay, Street/Drive, House/Lot/Bldg. no. + Province/Region
     if (array_key_exists('loc_city', $post) || array_key_exists('loc_barangay', $post) || array_key_exists('loc_street', $post)) {
+        $lp = trim((string)($post['loc_province'] ?? ''));
         $lc = trim((string)($post['loc_city'] ?? ''));
         $lb = trim((string)($post['loc_barangay'] ?? ''));
         $ls = trim((string)($post['loc_street'] ?? ''));
         if ($lc === '' || $lb === '' || $ls === '') {
-            throw new RuntimeException('Provide the resort’s complete address: City, Barangay, and Street / Drive are required.');
+            throw new RuntimeException('Provide the resort’s complete address: City / Municipality, Barangay, and Street / Drive are required.');
         }
         $loc = address_compose($post, 'loc_', 'location');
+        $d['province'] = $lp !== '' ? $lp : null;
     } else {
         $loc = trim((string)($post['location'] ?? ''));
         if ($loc === '') {
             throw new RuntimeException('Provide the resort’s complete address.');
         }
+        $lp = trim((string)($post['province'] ?? ''));
+        $d['province'] = $lp !== '' ? $lp : null;
     }
     if (mb_strlen($loc) > 220) {
         throw new RuntimeException('Keep the resort address under 220 characters.');
     }
+    if ($d['province'] !== null && mb_strlen($d['province']) > 80) {
+        throw new RuntimeException('Keep the province under 80 characters.');
+    }
+    $reg = trim((string)($post['region'] ?? ''));
+    $d['region'] = $reg !== '' ? mb_substr($reg, 0, 80) : null;
     $d['location'] = $loc;
     if ($d['contact_email'] !== null && !filter_var($d['contact_email'], FILTER_VALIDATE_EMAIL)) {
         throw new RuntimeException('Enter a valid contact email.');
@@ -129,12 +138,13 @@ function resort_save_cover(string $slug): ?string
 function resort_form_fields(array $r = []): void
 {
     $v = fn(string $k, string $def = '') => h($r[$k] ?? $def);
-    $locParts = address_parse((string)($r['location'] ?? ''));
+    $locParts = address_parse((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
     ?>
     <label class="wide"><span>Resort name</span><input placeholder="e.g. Hannah’s Nature Camp" name="name" value="<?= $v('name') ?>" maxlength="80" required></label>
     <fieldset class="cancel-terms wide">
-      <legend>Complete resort address <small class="muted">(City, Barangay, Street / Drive, House / Lot no.)</small></legend>
-      <?= address_fields_html($locParts, 'loc_', true) ?>
+      <legend>Complete resort address <small class="muted">(Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
+      <?= address_fields_html($locParts, 'loc_', true, true) ?>
+      <label class="wide" style="margin-top:8px"><span>Region <small class="muted">(optional, e.g. Region IX / Region VI / MIMAROPA)</small></span><input placeholder="e.g. Region IX (Zamboanga Peninsula)" name="region" value="<?= $v('region') ?>" maxlength="80"></label>
     </fieldset>
     <label class="wide"><span>Tagline</span><input placeholder="e.g. Rest by the lake" name="tagline" value="<?= $v('tagline') ?>" maxlength="160"></label>
     <label class="wide"><span>About the resort</span><textarea name="description" rows="3" maxlength="1000"><?= $v('description') ?></textarea></label>

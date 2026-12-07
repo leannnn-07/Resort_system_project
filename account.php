@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error[$action === 'password' ? 'password' : 'profile'] = $e->getMessage();
         $guest = array_merge($guest, $action === 'profile' ? [
             'first_name' => $first ?? $guest['first_name'], 'middle_name' => $middle ?? ($guest['middle_name'] ?? ''), 'last_name' => $last ?? $guest['last_name'],
-            'phone' => $phone ?? $guest['phone'], 'address' => $addr ?? $guest['address'],
+            'phone' => $phone ?? $guest['phone'], 'address' => $addr ?? $guest['address'], 'province' => $province ?? ($guest['province'] ?? ''),
         ] : []);
     }
 }

@@ -12,6 +12,10 @@ $adults     = max(1, (int)($_GET['adults'] ?? 2));
 $children   = max(0, (int)($_GET['children'] ?? 0));
 $guests     = $adults + $children;
 $searchMode = $mode;
+$locParam   = trim((string)($_GET['loc'] ?? ''));
+$nearOnly   = !empty($_GET['near']) || $locParam === '__near__';
+$guestLoc   = !$singleResort ? guest_saved_location($pdo) : ['city' => '', 'province' => '', 'label' => ''];
+$activeLoc  = $nearOnly ? ($guestLoc['city'] !== '' ? $guestLoc['city'] : $guestLoc['province']) : $locParam;
 
 $problems    = [];
 $allCottages = [];   // each item has 'resort' => row + cottage fields + 'ent' + 'thumb'
@@ -32,6 +36,10 @@ if (!$problems) {
     $resortList = $singleResort
         ? [$singleResort]
         : $pdo->query('SELECT * FROM resort WHERE is_active = 1 AND archived_at IS NULL ORDER BY sort_order, name')->fetchAll();
+
+    if (!$singleResort && $activeLoc !== '') {
+        $resortList = array_values(array_filter($resortList, fn($r) => resort_matches_location($r, $activeLoc)));
+    }
 
     foreach ($resortList as $rRow) {
         with_resort($rRow, function () use ($pdo, $rRow, $mode, $in, $out, $adults, $children, &$allCottages, &$allRooms): void {
@@ -82,11 +90,8 @@ $pageTitle = $mode === 'cottage'
     : ($singleResort ? 'Available rooms' : 'Available rooms across all resorts');
 site_start($pageTitle, $singleResort ? 'rooms' : 'all');
 ?>
-<div class="page-head has-back">
-  <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url($singleResort ? ru('rooms.php') : 'resorts.php')) ?>">&larr; Back</a>
-    <h1><?= h($pageTitle) ?></h1>
-  </div>
+<div class="page-head">
+  <h1><?= h($pageTitle) ?></h1>
 </div>
 
 <?php if (!$problems && (($mode === 'cottage' && $allCottages) || ($mode !== 'cottage' && $allRooms))): ?>
@@ -104,7 +109,7 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
   <div class="notice error" role="alert"><?= h($problems[0]) ?></div>
 <?php elseif ($mode === 'cottage'): ?>
   <p class="stay-line">
-    <?= h(fdate($in)) ?> · Day use · <?= h(plural($guests, 'guest')) ?> arriving
+    <?= h(fdate($in)) ?> · Day use · <?= h(plural($guests, 'guest')) ?> arriving<?= $activeLoc !== '' ? ' · ' . h($activeLoc) : '' ?>
   </p>
 
   <?php
@@ -146,7 +151,7 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
         <div>
           <?php if (!$singleResort): ?>
             <p class="muted" style="margin:0 0 2px;font-size:12.5px">
-              <a href="landing.php?r=<?= h(rawurlencode($slug)) ?>"><?= h($rRow['name']) ?></a><?= !empty($rRow['location']) ? ' · ' . h(address_short((string)$rRow['location'])) : '' ?>
+              <a href="landing.php?r=<?= h(rawurlencode($slug)) ?>"><?= h($rRow['name']) ?></a><?= !empty($rRow['location']) ? ' · ' . h(address_short((string)$rRow['location'], (string)($rRow['province'] ?? ''))) : '' ?>
             </p>
           <?php endif; ?>
           <h2><a href="<?= h($detailUrl) ?>"><?= h($c['item_name']) ?></a></h2>
@@ -198,7 +203,7 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
   <p class="stay-line">
     <?= h(fdate($in)) ?> to <?= h(fdate($out)) ?> ·
     <?= h(plural($n, 'night')) ?> ·
-    <?= h(plural($guests, 'guest')) ?>
+    <?= h(plural($guests, 'guest')) ?><?= $activeLoc !== '' ? ' · ' . h($activeLoc) : '' ?>
   </p>
 
   <?php
@@ -236,7 +241,7 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
         <div>
           <?php if (!$singleResort): ?>
             <p class="muted" style="margin:0 0 2px;font-size:12.5px">
-              <a href="landing.php?r=<?= h(rawurlencode($slug)) ?>"><?= h($rRow['name']) ?></a><?= !empty($rRow['location']) ? ' · ' . h(address_short((string)$rRow['location'])) : '' ?>
+              <a href="landing.php?r=<?= h(rawurlencode($slug)) ?>"><?= h($rRow['name']) ?></a><?= !empty($rRow['location']) ? ' · ' . h(address_short((string)$rRow['location'], (string)($rRow['province'] ?? ''))) : '' ?>
             </p>
           <?php endif; ?>
           <h2><a href="<?= h($roomUrl) ?>"><?= h($t['type_name']) ?></a></h2>

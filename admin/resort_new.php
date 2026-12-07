@@ -183,6 +183,13 @@ if ($rid > 0 && !$res) {
     flash('That resort no longer exists.', 'error');
     redirect('resorts.php');
 }
+if (!$res) {
+    $activeCount = (int)$pdo->query('SELECT COUNT(*) FROM resort WHERE archived_at IS NULL')->fetchColumn();
+    if ($activeCount >= MAX_PLATFORM_RESORTS) {
+        flash('Maximum of ' . MAX_PLATFORM_RESORTS . ' resorts reached across the Philippines. Archive an existing resort before adding a new one.', 'error');
+        redirect('resorts.php');
+    }
+}
 $step = (int)($_GET['step'] ?? $_POST['step'] ?? 1);
 $step = ($res && isset($STEPS[$step])) ? $step : 1;
 $key  = $STEPS[$step][0];
@@ -206,19 +213,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$res) {
                 $slug = unique_slug($pdo, (string)$d['name']);
                 $cover = resort_save_cover($slug);
-                $pdo->prepare('INSERT INTO resort (slug, name, tagline, description, location, theme, hero_image, is_active, sort_order)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(r.sort_order), 0) + 1 FROM resort r))')
-                    ->execute([$slug, $d['name'], $d['tagline'], $d['description'], $d['location'], $d['theme'], $cover]);
+                $pdo->prepare('INSERT INTO resort (slug, name, tagline, description, location, province, region, theme, hero_image, is_active, sort_order)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(r.sort_order), 0) + 1 FROM resort r))')
+                    ->execute([$slug, $d['name'], $d['tagline'], $d['description'], $d['location'], $d['province'], $d['region'], $d['theme'], $cover]);
                 $rid = (int)$pdo->lastInsertId();
                 flash('“' . $d['name'] . '” is saved as a hidden draft. It only goes live when you finish the last step.');
             } else {
                 $cover = resort_save_cover($res['slug']);
-                $vals = [$d['name'], $d['tagline'], $d['description'], $d['location'], $d['theme']];
+                $vals = [$d['name'], $d['tagline'], $d['description'], $d['location'], $d['province'], $d['region'], $d['theme']];
                 if ($cover !== null) {
                     $vals[] = $cover;
                 }
                 $vals[] = $rid;
-                $pdo->prepare('UPDATE resort SET name = ?, tagline = ?, description = ?, location = ?, theme = ?' . ($cover !== null ? ', hero_image = ?' : '') . ' WHERE resort_id = ?')->execute($vals);
+                $pdo->prepare('UPDATE resort SET name = ?, tagline = ?, description = ?, location = ?, province = ?, region = ?, theme = ?' . ($cover !== null ? ', hero_image = ?' : '') . ' WHERE resort_id = ?')->execute($vals);
                 flash('Saved.');
             }
             redirect($self . '?id=' . $rid . '&step=2');
@@ -347,7 +354,7 @@ admin_start($title, 'resorts');
 ?>
 <div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('resorts.php')) ?>">&larr; Back</a></div>
 <?php
-admin_head($title, 'Step ' . $step . ' of ' . count($STEPS) . ': ' . $STEPS[$step][1], '<a class="btn page-back" href="' . h(back_url('resorts.php')) . '">' . ($res ? 'Finish later' : 'Cancel') . '</a>');
+admin_head($title, 'Step ' . $step . ' of ' . count($STEPS) . ': ' . $STEPS[$step][1]);
 ?>
 <nav class="wiz-steps" aria-label="Setup steps" style="--n:<?= count($STEPS) ?>">
   <div class="wiz-bar" aria-hidden="true"><i style="width:<?= round(($step - 1) / (count($STEPS) - 1) * 100, 3) ?>%"></i></div>
@@ -365,7 +372,7 @@ admin_head($title, 'Step ' . $step . ' of ' . count($STEPS) . ': ' . $STEPS[$ste
 <?php
 $hid = $res ? '<input type="hidden" name="id" value="' . (int)$rid . '">' : '';
 $stepField = '<input type="hidden" name="step" value="' . $step . '">';
-$back = $step > 1 ? '<a class="btn" href="' . h($to($step - 1)) . '">← Back</a>' : '';
+$back = $step > 1 ? '<a class="btn" href="' . h($to($step - 1)) . '">&larr; Previous step</a>' : '';
 $next = $step < count($STEPS) ? $STEPS[$step + 1][1] : '';
 
 if ($step === 1):

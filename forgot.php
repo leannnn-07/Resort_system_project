@@ -125,6 +125,5 @@ site_start('Forgot password', 'account', 'no-nav');
       <button class="btn primary auth-submit" type="submit">Send reset code</button>
     </form>
   <?php endif; ?>
-  <p class="auth-foot"><a href="<?= h(ru('login.php')) ?>">&larr; Back to log in</a></p>
 </section>
 <?php site_end();

@@ -121,6 +121,40 @@ try {
     // Without the table, switching is simply unavailable.
 }
 
+// Platform-wide settings managed by the Super admin (branding, hero background photo, contact details, booking rules).
+try {
+    $pdo->exec('CREATE TABLE IF NOT EXISTS platform_setting (
+        setting_key   VARCHAR(64) PRIMARY KEY,
+        setting_value TEXT NULL,
+        updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $pRows = $pdo->query('SELECT setting_key, setting_value FROM platform_setting')->fetchAll(PDO::FETCH_KEY_PAIR);
+    if ($pRows) {
+        if (isset($pRows['platform_name']) && trim((string)$pRows['platform_name']) !== '') {
+            $config['platform'] = trim((string)$pRows['platform_name']);
+            $config['resort']   = $config['platform'];
+            if (isset($config['mail']) && is_array($config['mail'])) {
+                $config['mail']['from_name'] = $config['platform'];
+            }
+        }
+        foreach (['platform_tagline', 'platform_description', 'platform_hero_title', 'platform_hero_subtitle', 'platform_hero_image', 'platform_email', 'platform_phone', 'platform_address'] as $pk) {
+            if (array_key_exists($pk, $pRows)) {
+                $config[$pk] = trim((string)$pRows[$pk]);
+            }
+        }
+        foreach (['max_advance_days', 'max_rooms_per_booking', 'max_nights'] as $ik) {
+            if (isset($pRows[$ik]) && ctype_digit((string)$pRows[$ik]) && (int)$pRows[$ik] >= 1) {
+                $config[$ik] = (int)$pRows[$ik];
+            }
+        }
+        if (isset($pRows['verify_email']) && $pRows['verify_email'] !== null && $pRows['verify_email'] !== '') {
+            $config['verify_email'] = ((string)$pRows['verify_email'] === '1');
+        }
+    }
+} catch (Throwable $e) {
+    // Falls back to config.php defaults when unavailable.
+}
+
 // GCash & Maya downpayments with staff reference-number verification (created on first run for older databases).
 try {
     $payCols = $pdo->query(
@@ -199,6 +233,18 @@ try {
     }
     if (!in_array('pool.photo', $bpCols, true)) {
         $pdo->exec('ALTER TABLE pool ADD COLUMN photo VARCHAR(200) NULL AFTER description');
+    }
+    $geoCols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND ((TABLE_NAME = 'resort' AND COLUMN_NAME IN ('province', 'region')) OR (TABLE_NAME = 'guest' AND COLUMN_NAME = 'province'))")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('resort.province', $geoCols, true)) {
+        $pdo->exec('ALTER TABLE resort ADD COLUMN province VARCHAR(80) NULL AFTER location');
+        $pdo->exec("UPDATE resort SET province = 'Zamboanga del Sur' WHERE province IS NULL AND location LIKE '%Zamboanga City%'");
+    }
+    if (!in_array('resort.region', $geoCols, true)) {
+        $pdo->exec('ALTER TABLE resort ADD COLUMN region VARCHAR(80) NULL AFTER province');
+        $pdo->exec("UPDATE resort SET region = 'Region IX (Zamboanga Peninsula)' WHERE region IS NULL AND location LIKE '%Zamboanga%'");
+    }
+    if (!in_array('guest.province', $geoCols, true)) {
+        $pdo->exec('ALTER TABLE guest ADD COLUMN province VARCHAR(80) NULL AFTER address');
     }
     $hasRefIdx = $pdo->query("SHOW INDEX FROM payment WHERE Key_name = 'idx_pay_ref'")->fetch();
     if (!$hasRefIdx) {
@@ -540,7 +586,7 @@ function flash_render(): void
 {
     foreach ($_SESSION['flash'] ?? [] as $f) {
         $a = !empty($f['link'][0]) ? ' <a href="' . h($f['link'][0]) . '">' . h($f['link'][1] ?? '') . '</a>' : '';
-        echo '<div class="notice ' . h($f['type']) . '" role="status">' . h($f['message']) . $a . '</div>';
+        echo '<div class="notice ' . h($f['type']) . '" role="status" data-flash><span>' . h($f['message']) . $a . '</span><button type="button" class="notice-close" aria-label="Dismiss">&times;</button></div>';
     }
     unset($_SESSION['flash']);
 }
@@ -911,18 +957,22 @@ function format_full_name(string $first, ?string $middle, string $last): string
     return implode(' ', array_filter([trim($first), trim((string)$middle), trim($last)], fn($s) => $s !== ''));
 }
 
+/** Maximum active resorts allowed across the Philippines on this platform. */
+const MAX_PLATFORM_RESORTS = 10;
+
 /**
  * Parse a comma-separated inverted-pyramid address into structured parts:
- * City, Barangay, Street / Drive, House / Building no.
+ * City, Barangay, Street / Drive, House / Building no. (+ optional Province).
  */
-function address_parse(?string $address): array
+function address_parse(?string $address, ?string $province = null): array
 {
     $raw = trim((string)$address);
     if ($raw === '') {
-        return ['city' => '', 'barangay' => '', 'street' => '', 'house' => ''];
+        return ['province' => trim((string)$province), 'city' => '', 'barangay' => '', 'street' => '', 'house' => ''];
     }
     $parts = array_map('trim', explode(',', $raw, 4));
     return [
+        'province' => trim((string)$province),
         'city'     => $parts[0] ?? '',
         'barangay' => $parts[1] ?? '',
         'street'   => $parts[2] ?? '',
@@ -954,33 +1004,141 @@ function address_compose(array $post, string $prefix = 'addr_', string $fallback
 }
 
 /**
- * Render balanced 2x2 inverted-pyramid address inputs:
- * Row 1: City | Barangay
- * Row 2: Street / Drive | House / Bldg. no.
+ * Render structured Philippine address inputs:
+ * Row 1: Province | City / Municipality
+ * Row 2: Barangay | Street / Drive
+ * Row 3: House / Lot / Bldg. no.
  */
-function address_fields_html(array $parts, string $prefix = 'addr_', bool $requireComplete = false): string
+function address_fields_html(array $parts, string $prefix = 'addr_', bool $requireComplete = false, bool $withProvince = true): string
 {
     $req = $requireComplete ? ' required' : '';
+    $p = h((string)($parts['province'] ?? ''));
     $c = h((string)($parts['city'] ?? ''));
     $b = h((string)($parts['barangay'] ?? ''));
     $s = h((string)($parts['street'] ?? ''));
     $n = h((string)($parts['house'] ?? ''));
-    $houseLbl = $requireComplete ? 'House / Lot / Bldg. no.' : 'House / Bldg. no. <small class="muted">(optional)</small>';
-    return '<div class="grid-form two-col">'
-         . '<label><span>City</span><input name="' . h($prefix) . 'city" value="' . $c . '" maxlength="60" placeholder="e.g. Zamboanga City" autocomplete="address-level2"' . $req . '></label>'
-         . '<label><span>Barangay</span><input name="' . h($prefix) . 'barangay" value="' . $b . '" maxlength="60" placeholder="e.g. Brgy. Upper Calarian" autocomplete="address-level3"' . $req . '></label>'
-         . '<label><span>Street / Drive</span><input name="' . h($prefix) . 'street" value="' . $s . '" maxlength="70" placeholder="e.g. RT Lim Blvd. / Gov. Ramos Ave." autocomplete="street-address"' . $req . '></label>'
-         . '<label><span>' . $houseLbl . '</span><input name="' . h($prefix) . 'house" value="' . $n . '" maxlength="40" placeholder="e.g. #45 / Lot 12 / Km. 7"></label>'
-         . '</div>';
+    $houseLbl = $requireComplete ? 'House / Lot / Bldg. no. <small class="muted">(optional)</small>' : 'House / Bldg. no. <small class="muted">(optional)</small>';
+    $html = '<div class="grid-form two-col">';
+    if ($withProvince) {
+        $html .= '<label><span>Province</span><input name="' . h($prefix) . 'province" value="' . $p . '" maxlength="80" placeholder="e.g. Zamboanga del Sur / Cebu / Palawan" autocomplete="address-level1"' . $req . '></label>';
+    }
+    $html .= '<label><span>City / Municipality</span><input name="' . h($prefix) . 'city" value="' . $c . '" maxlength="60" placeholder="e.g. Zamboanga City / Malay / El Nido" autocomplete="address-level2"' . $req . '></label>'
+          . '<label><span>Barangay</span><input name="' . h($prefix) . 'barangay" value="' . $b . '" maxlength="60" placeholder="e.g. Brgy. Upper Calarian / Brgy. Balabag" autocomplete="address-level3"' . $req . '></label>'
+          . '<label><span>Street / Drive</span><input name="' . h($prefix) . 'street" value="' . $s . '" maxlength="70" placeholder="e.g. RT Lim Blvd. / Station 1 Path" autocomplete="street-address"' . $req . '></label>'
+          . '<label' . ($withProvince ? ' class="wide"' : '') . '><span>' . $houseLbl . '</span><input name="' . h($prefix) . 'house" value="' . $n . '" maxlength="40" placeholder="e.g. #45 / Lot 12 / Km. 7"></label>'
+          . '</div>';
+    return $html;
 }
 
 
-/** Short inverted-pyramid address for cards: "City, Barangay" only. */
-function address_short(?string $address): string
+/** Short address label for cards: "City, Barangay" or "City, Province" when province is set. */
+function address_short(?string $address, ?string $province = null): string
 {
-    $p = address_parse($address);
-    $parts = array_values(array_filter([$p['city'], $p['barangay']], fn($v) => $v !== ''));
+    $p = address_parse($address, $province);
+    $second = $p['province'] !== '' && strcasecmp($p['province'], $p['city']) !== 0 ? $p['province'] : $p['barangay'];
+    $parts = array_values(array_filter([$p['city'], $second], fn($v) => $v !== ''));
     return $parts ? implode(', ', $parts) : trim((string)$address);
+}
+
+/** Extract city/municipality from a resort row. */
+function resort_city(array $r): string
+{
+    $p = address_parse((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
+    return $p['city'] !== '' ? $p['city'] : trim((string)($r['location'] ?? ''));
+}
+
+/** Extract province from a resort row. */
+function resort_province(array $r): string
+{
+    return trim((string)($r['province'] ?? ''));
+}
+
+/** True when a resort matches a destination query (city, province, or region). */
+function resort_matches_location(array $r, string $loc): bool
+{
+    $loc = trim($loc);
+    if ($loc === '') {
+        return true;
+    }
+    $hay = strtolower(implode(' | ', [
+        (string)($r['location'] ?? ''),
+        (string)($r['province'] ?? ''),
+        (string)($r['region'] ?? ''),
+    ]));
+    // Support "City, Province" composite filter values or single city/province strings.
+    $needle = strtolower($loc);
+    if (str_contains($hay, $needle)) {
+        return true;
+    }
+    $parts = array_values(array_filter(array_map('trim', explode(',', $needle))));
+    foreach ($parts as $pt) {
+        if ($pt !== '' && str_contains($hay, $pt)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Distinct Philippine destinations ("City" => "City, Province") across active resorts. */
+function destination_options(PDO $pdo): array
+{
+    $rows = $pdo->query('SELECT location, province FROM resort WHERE is_active = 1 AND archived_at IS NULL ORDER BY province, location')->fetchAll();
+    $opts = [];
+    foreach ($rows as $r) {
+        $city = resort_city($r);
+        if ($city === '') {
+            continue;
+        }
+        $prov = resort_province($r);
+        $label = $prov !== '' && strcasecmp($prov, $city) !== 0 ? ($city . ', ' . $prov) : $city;
+        $opts[$city] = $label;
+    }
+    asort($opts, SORT_NATURAL | SORT_FLAG_CASE);
+    return $opts;
+}
+
+/**
+ * Render a combined searchable input + dropdown menu for Philippine destinations.
+ * Allows typing any city/province OR picking from the dropdown list.
+ */
+function destination_combo_html(array $destOpts, string $value = '', array $opts = []): string
+{
+    $autoSubmit = !empty($opts['auto_submit']) ? '1' : '0';
+    $nearLabel  = trim((string)($opts['near_label'] ?? ''));
+    $displayVal = $value === '__near__' ? $nearLabel : $value;
+    $html = '<div class="dest-combo" data-dest-combo data-auto-submit="' . $autoSubmit . '">'
+          . '<input type="search" name="loc" value="' . h($displayVal) . '" placeholder="All Philippines" aria-label="Destination (type or choose)" maxlength="80" autocomplete="off" data-dest-input>'
+          . '<button type="button" class="dest-combo-btn" data-dest-toggle aria-label="Show destinations" aria-expanded="false">'
+          . '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
+          . '</button>'
+          . '<div class="dest-combo-menu" role="listbox" hidden>'
+          . '<button type="button" class="dest-combo-opt' . ($value === '' ? ' is-selected' : '') . '" role="option" data-val="">All Philippines</button>';
+    if ($nearLabel !== '') {
+        $html .= '<button type="button" class="dest-combo-opt' . ($value === '__near__' ? ' is-selected' : '') . '" role="option" data-val="' . h($nearLabel) . '">My location (' . h($nearLabel) . ')</button>';
+    }
+    foreach ($destOpts as $dKey => $dLabel) {
+        $sel = ($value !== '' && strcasecmp($value, (string)$dKey) === 0) ? ' is-selected' : '';
+        $html .= '<button type="button" class="dest-combo-opt' . $sel . '" role="option" data-val="' . h((string)$dKey) . '">' . h((string)$dLabel) . '</button>';
+    }
+    return $html . '</div></div>';
+}
+
+/** Signed-in guest's saved city & province (from guest.address + guest.province). */
+function guest_saved_location(PDO $pdo): array
+{
+    $gid = (int)($_SESSION['guest_id'] ?? 0);
+    if ($gid <= 0) {
+        return ['city' => '', 'province' => '', 'label' => ''];
+    }
+    $st = $pdo->prepare('SELECT address, province FROM guest WHERE guest_id = ?');
+    $st->execute([$gid]);
+    $row = $st->fetch();
+    if (!$row) {
+        return ['city' => '', 'province' => '', 'label' => ''];
+    }
+    $p = address_parse((string)($row['address'] ?? ''), (string)($row['province'] ?? ''));
+    $label = $p['city'] !== '' ? $p['city'] : $p['province'];
+    return ['city' => $p['city'], 'province' => $p['province'], 'label' => $label];
 }
 
 
@@ -993,6 +1151,42 @@ function exclusive_photo_url(?string $rel): string
     }
     $full = __DIR__ . '/../assets/' . $f;
     return is_file($full) ? ('assets/' . $f . '?v=' . filemtime($full)) : '';
+}
+
+
+/** Save or clear a platform_setting key/value pair. */
+function platform_setting_set(PDO $pdo, string $key, ?string $value): void
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO platform_setting (setting_key, setting_value) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
+    );
+    $stmt->execute([$key, $value]);
+}
+
+
+/**
+ * Public URL for the main landing page background photo (with cache-busting query string),
+ * checking the Super admin's uploaded hero image first, then assets/landing.jpg, or '' if none.
+ */
+function platform_hero_url(string $prefix = ''): string
+{
+    global $config;
+    $custom = trim((string)($config['platform_hero_image'] ?? ''));
+    if ($custom === 'none') {
+        return '';
+    }
+    if ($custom !== '' && preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', $custom)) {
+        $full = __DIR__ . '/../assets/' . $custom;
+        if (is_file($full)) {
+            return $prefix . 'assets/' . $custom . '?v=' . filemtime($full);
+        }
+    }
+    $default = __DIR__ . '/../assets/landing.jpg';
+    if (is_file($default)) {
+        return $prefix . 'assets/landing.jpg?v=' . filemtime($default);
+    }
+    return '';
 }
 
 

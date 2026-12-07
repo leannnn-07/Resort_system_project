@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 site_start('Log in', 'account', 'no-nav');
 echo auth_gate_popup($next);   // "Create an account first to book" when sent here from a booking page
 $q = $next !== 'resorts.php' ? '?next=' . urlencode($next) : '';
-$authBg = is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg';
+$authBg = platform_hero_url() ?: (is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg');
 $backUrl = auth_back_url();
 ?>
 <div class="auth-outer-bar">
@@ -138,7 +138,7 @@ $backUrl = auth_back_url();
       <button class="btn primary auth-submit" type="submit">Log in</button>
     </form>
 
-    <p class="auth-foot">New here? <a href="<?= h(ru('register.php' . $q)) ?>">Create an account</a> · <a href="index.php">&larr; Home</a></p>
+    <p class="auth-foot">New here? <a href="<?= h(ru('register.php' . $q)) ?>">Create an account</a></p>
   </section>
 </div>
 <?php site_end();

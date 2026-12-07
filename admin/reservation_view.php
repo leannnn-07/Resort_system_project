@@ -479,9 +479,9 @@ $closed  = in_array($res['status'], ['Cancelled', 'Checked-out'], true);
 
 admin_start('Reservation ' . $res['booking_ref'], 'reservations');
 ?>
-<header class="page-head has-back">
-  <div class="ph-text ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url('reservations.php')) ?>">&larr; Back</a>
+<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('reservations.php')) ?>">&larr; Back</a></div>
+<header class="page-head">
+  <div class="ph-text">
     <h1>Reservation <?= h($res['booking_ref']) ?> <?= reservation_status_badge($res, $paid) ?></h1>
     <p class="page-sub"><?= h($res['guest']) ?> · <?= h(scope_label($res)) ?> · <?= $res['booking_scope'] === 'Cottage' ? h(fdate($res['check_in_date'])) . ' (Day use)' : h(fdate($res['check_in_date'])) . ' to ' . h(fdate($res['check_out_date'])) ?></p>
   </div>
@@ -707,7 +707,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
             <label><span>First name</span><input name="primary_first_name" value="<?= h((string)$res['first_name']) ?>" maxlength="60" required></label>
             <label><span>Middle name <small class="muted">(optional)</small></span><input name="primary_middle_name" value="<?= h((string)($res['middle_name'] ?? '')) ?>" maxlength="60" placeholder="Optional"></label>
             <label><span>Phone</span><input name="primary_phone" value="<?= h((string)($res['phone'] ?? '')) ?>" maxlength="30"></label>
-            <?= booker_type_field((string)($res['booker_type'] ?? 'Adult')) ?>
+            <?= booker_type_field((string)($res['booker_type'] ?? 'Adult'), 'Primary guest type') ?>
             <label><span>Total number of guests <small class="muted">(1 to <?= $cap ?>)</small></span>
               <input type="number" name="total_guests" id="admin-total-guests-input" value="<?= (int)$res['num_guests'] ?>" min="1" max="<?= $cap ?>" step="1" required>
             </label>

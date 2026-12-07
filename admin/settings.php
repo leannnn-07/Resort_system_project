@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 admin_start('Resort settings', 'settings');
 ?>
-<?php admin_head('Settings', '', '<a class="btn" href="gallery.php">Resort gallery photos</a> <a class="btn" href="../' . h(ru('landing.php')) . '" target="_blank" rel="noopener">View public page</a>'); ?>
+<?php admin_head('Resort settings', (string)$resort['name'], '<a class="btn" href="gallery.php">Resort gallery photos</a> <a class="btn" href="../' . h(ru('landing.php')) . '" target="_blank" rel="noopener">View public page</a>'); ?>
 <section class="panel">
   <div class="panel-head"><h2>Resort details</h2></div>
   <p class="panel-note">Public address: <code><?= h('landing.php?r=' . $resort['slug']) ?></code></p>

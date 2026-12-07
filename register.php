@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 site_start('Create account', 'account', 'no-nav');
 $q = $next !== 'resorts.php' ? '?next=' . urlencode($next) : '';
-$authBg = is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg';
+$authBg = platform_hero_url() ?: (is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg');
 $backUrl = auth_back_url();
 ?>
 <div class="auth-outer-bar">
@@ -127,7 +127,7 @@ $backUrl = auth_back_url();
     <div class="auth-v-body">
       <h2>Plan your resort day in minutes.</h2>
       <ul class="auth-perks">
-        <li>Book cottages &amp; rooms across Zamboanga</li>
+        <li>Book cottages &amp; rooms across the Philippines</li>
         <li>Combine stays into a single trip</li>
         <li>Track payment status &amp; confirmations</li>
       </ul>
@@ -196,7 +196,7 @@ $backUrl = auth_back_url();
         </div>
         <button class="btn primary auth-submit" type="submit">Continue &amp; send code</button>
       </form>
-      <p class="auth-foot">Already have an account? <a href="<?= h(ru('login.php' . $q)) ?>">Log in</a> · <a href="index.php">&larr; Home</a></p>
+      <p class="auth-foot">Already have an account? <a href="<?= h(ru('login.php' . $q)) ?>">Log in</a></p>
     <?php endif; ?>
   </section>
 </div>
