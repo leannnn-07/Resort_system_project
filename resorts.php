@@ -1,7 +1,15 @@
 <?php
 require_once __DIR__ . '/includes/layout.php';
 require_once __DIR__ . '/includes/reviews.php';
+require_once __DIR__ . '/includes/booking.php';
+expire_unpaid_bookings($pdo);
 $allStats = review_stats_all($pdo);
+$closedTodayIds = [];
+try {
+    $ctRows = $pdo->prepare('SELECT DISTINCT resort_id FROM resort_closure WHERE start_date <= ? AND end_date >= ?');
+    $ctRows->execute([today(), today()]);
+    $closedTodayIds = array_flip(array_map('intval', $ctRows->fetchAll(PDO::FETCH_COLUMN)));
+} catch (Throwable $e) {}
 
 $resorts = $pdo->query(
     "SELECT r.*,
@@ -21,13 +29,33 @@ $near      = !empty($_GET['near']) || $loc === '__near__';
 $guestLoc  = guest_saved_location($pdo);
 $destOpts  = destination_options($pdo);
 $activeLoc = $near ? ($guestLoc['city'] !== '' ? $guestLoc['city'] : $guestLoc['province']) : $loc;
+$isFuzzy   = false;
 
 if ($q !== '') {
-    $resorts = array_values(array_filter($resorts, fn($r) => stripos($r['name'] . ' ' . $r['location'] . ' ' . ($r['province'] ?? '') . ' ' . $r['tagline'], $q) !== false));
+    $scored = [];
+    $hasDirect = false;
+    foreach ($resorts as $r) {
+        $sc = resort_search_score($r, $q);
+        if ($sc > 0) {
+            if ($sc >= 45) {
+                $hasDirect = true;
+            }
+            $r['_score'] = $sc;
+            $scored[] = $r;
+        }
+    }
+    if ($hasDirect) {
+        $scored = array_values(array_filter($scored, fn($r) => $r['_score'] >= 45));
+    } elseif ($scored) {
+        $isFuzzy = true;
+    }
+    usort($scored, fn($a, $b) => ($b['_score'] <=> $a['_score']) ?: ((int)$a['sort_order'] <=> (int)$b['sort_order']));
+    $resorts = $scored;
 }
 if ($activeLoc !== '') {
     $resorts = array_values(array_filter($resorts, fn($r) => resort_matches_location($r, $activeLoc)));
 }
+$isFiltered = $q !== '' || $activeLoc !== '' || $near;
 
 // Sort: the site's own order (default), best rated first, or by name. Resorts with no reviews always come after rated ones.
 $sorts = ['default' => 'Featured', 'rating' => 'Top rated', 'name' => 'Name, A to Z', 'name_desc' => 'Name, Z to A'];
@@ -54,8 +82,9 @@ $children = 0;
 
 site_start('Book a resort in the Philippines', 'all', 'platform');
 
-// Build hero slideshow from active resorts' hero photos + gallery photos (up to 5 slides).
+// Build hero slideshow only on the unfiltered directory view; filtered searches jump straight to clean results.
 $heroSlides = [];
+if (!$isFiltered):
 foreach ($resorts as $r) {
     $hf = (string)($r['hero_image'] ?? '');
     if ($hf !== '' && preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', $hf) && is_file(__DIR__ . '/assets/' . $hf)) {
@@ -107,7 +136,9 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
         'href'     => 'resorts.php#resorts',
     ];
 }
+endif;
 ?>
+<?php if (!$isFiltered): ?>
 <section class="hero-slider" data-hero-slider data-interval="5500" aria-label="Featured resorts">
   <div class="hs-slides">
     <?php foreach ($heroSlides as $i => $sl): ?>
@@ -159,6 +190,7 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
 <div class="hs-search-wrap">
   <?php require __DIR__ . '/includes/search_form.php'; ?>
 </div>
+<?php endif; ?>
 
 <section class="block" id="resorts">
   <div class="block-head" style="margin-bottom:10px">
@@ -169,11 +201,14 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
         } elseif ($activeLoc !== '') {
             echo 'Resorts in ' . h($destOpts[$activeLoc] ?? $activeLoc);
         } elseif ($q !== '') {
-            echo 'Resorts matching “' . h($q) . '”';
+            echo ($isFuzzy ? 'Closest matches for “' : 'Resorts matching “') . h($q) . '”';
         } else {
             echo 'Explore resorts across the Philippines';
         }
       ?></h2>
+      <?php if ($isFiltered): ?>
+        <p class="muted" style="margin:4px 0 0;font-size:13.5px"><?= h(plural(count($resorts), 'resort')) ?> found<?= $isFuzzy ? ' (showing closest match)' : '' ?></p>
+      <?php endif; ?>
     </div>
   </div>
   <form class="list-tools" method="get" action="resorts.php#resorts">
@@ -209,7 +244,7 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
       <a class="tr-photo<?= $hero === '' ? ' no-photo' : '' ?>" href="<?= h($url) ?>" style="<?= $hero !== '' ? 'background-image:url(\'' . h($hero) . '\')' : 'background-image:' . h($theme[1]) ?>" aria-label="Open <?= h($r['name']) ?>"></a>
       <div>
         <p class="muted" style="margin:0 0 2px;font-size:13px">
-          <?= $shortLoc !== '' ? '<strong>' . h($shortLoc) . '</strong> · ' : '' ?><?= rating_line($allStats[(int)$r['resort_id']] ?? [], ru('reviews.php', $r['slug'])) ?>
+          <?= $shortLoc !== '' ? '<strong>' . h($shortLoc) . '</strong> · ' : '' ?><?= rating_line($allStats[(int)$r['resort_id']] ?? [], ru('reviews.php', $r['slug'])) ?><?= isset($closedTodayIds[(int)$r['resort_id']]) ? ' · <span class="badge closed-today">Closed today</span>' : '' ?>
         </p>
         <h2><a href="<?= h($url) ?>"><?= h($r['name']) ?></a></h2>
         <?php if (!empty($r['tagline'])): ?><p><?= h($r['tagline']) ?></p><?php endif; ?>

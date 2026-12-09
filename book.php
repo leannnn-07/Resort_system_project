@@ -22,6 +22,7 @@ site_start('Book a cottage');
 ?>
 <div class="page-head"><h1>Book a cottage or stay</h1></div>
 <p class="muted lede"><?= $dpPct >= 100 ? '100% GCash/Maya payment required.' : ($dpPct > 0 ? $dpPct . '% GCash/Maya downpayment to confirm.' : 'Pay at the resort or via GCash/Maya.') ?></p>
+<?= resort_closure_banner_html($pdo, $RID) ?>
 <?php require __DIR__ . '/includes/search_form.php'; ?>
 
 <?= exclusive_cards($exclusive, null, 2) ?>

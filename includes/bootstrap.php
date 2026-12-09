@@ -32,7 +32,8 @@ if (PHP_SAPI !== 'cli' && !$isWebhook && !headers_sent()) {
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; "
          . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
-         . "script-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+         . "script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.openstreetmap.org https://maps.google.com https://www.google.com; "
+         . "base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
 }
 ini_set('display_errors', !empty($config['debug']) ? '1' : '0');
 if (!$isWebhook) {
@@ -234,7 +235,7 @@ try {
     if (!in_array('pool.photo', $bpCols, true)) {
         $pdo->exec('ALTER TABLE pool ADD COLUMN photo VARCHAR(200) NULL AFTER description');
     }
-    $geoCols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND ((TABLE_NAME = 'resort' AND COLUMN_NAME IN ('province', 'region')) OR (TABLE_NAME = 'guest' AND COLUMN_NAME = 'province'))")->fetchAll(PDO::FETCH_COLUMN);
+    $geoCols = $pdo->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND ((TABLE_NAME = 'resort' AND COLUMN_NAME IN ('province', 'region', 'latitude', 'longitude')) OR (TABLE_NAME = 'guest' AND COLUMN_NAME = 'province'))")->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('resort.province', $geoCols, true)) {
         $pdo->exec('ALTER TABLE resort ADD COLUMN province VARCHAR(80) NULL AFTER location');
         $pdo->exec("UPDATE resort SET province = 'Zamboanga del Sur' WHERE province IS NULL AND location LIKE '%Zamboanga City%'");
@@ -243,12 +244,156 @@ try {
         $pdo->exec('ALTER TABLE resort ADD COLUMN region VARCHAR(80) NULL AFTER province');
         $pdo->exec("UPDATE resort SET region = 'Region IX (Zamboanga Peninsula)' WHERE region IS NULL AND location LIKE '%Zamboanga%'");
     }
+    if (!in_array('resort.latitude', $geoCols, true)) {
+        $pdo->exec('ALTER TABLE resort ADD COLUMN latitude DECIMAL(9,6) NULL AFTER region');
+    }
+    if (!in_array('resort.longitude', $geoCols, true)) {
+        $pdo->exec('ALTER TABLE resort ADD COLUMN longitude DECIMAL(9,6) NULL AFTER latitude');
+    }
     if (!in_array('guest.province', $geoCols, true)) {
         $pdo->exec('ALTER TABLE guest ADD COLUMN province VARCHAR(80) NULL AFTER address');
     }
+    $pdo->exec('CREATE TABLE IF NOT EXISTS resort_closure (
+        closure_id INT AUTO_INCREMENT PRIMARY KEY,
+        resort_id  INT NOT NULL,
+        start_date DATE NOT NULL,
+        end_date   DATE NOT NULL,
+        reason     VARCHAR(160) NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_rc_resort_dates (resort_id, start_date, end_date),
+        CONSTRAINT fk_rc_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     $hasRefIdx = $pdo->query("SHOW INDEX FROM payment WHERE Key_name = 'idx_pay_ref'")->fetch();
     if (!$hasRefIdx) {
         $pdo->exec('ALTER TABLE payment ADD INDEX idx_pay_ref (method, reference_no)');
+    }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS activity_log (
+        log_id          INT AUTO_INCREMENT PRIMARY KEY,
+        resort_id       INT NULL,
+        staff_id        INT NULL,
+        staff_name      VARCHAR(120) NOT NULL,
+        staff_level     VARCHAR(20) NOT NULL DEFAULT 'staff',
+        is_support_mode TINYINT(1) NOT NULL DEFAULT 0,
+        action          VARCHAR(60) NOT NULL,
+        target_type     VARCHAR(40) NULL,
+        target_id       INT NULL,
+        summary         VARCHAR(255) NOT NULL,
+        ip_address      VARCHAR(45) NULL,
+        created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_al_resort (resort_id, created_at),
+        INDEX idx_al_staff  (staff_id, created_at),
+        INDEX idx_al_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $scopeCols = $pdo->query(
+        "SELECT CONCAT(table_name, '.', column_name) FROM information_schema.columns
+          WHERE table_schema = DATABASE()
+            AND ((table_name = 'staff' AND column_name = 'island_scope')
+              OR (table_name = 'resort' AND column_name = 'island_group'))"
+    )->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('staff.island_scope', $scopeCols, true)) {
+        $pdo->exec("ALTER TABLE staff ADD COLUMN island_scope ENUM('All','Luzon','Visayas','Mindanao') NOT NULL DEFAULT 'All' AFTER access");
+    }
+    if (!in_array('resort.island_group', $scopeCols, true)) {
+        $pdo->exec("ALTER TABLE resort ADD COLUMN island_group ENUM('Luzon','Visayas','Mindanao') NULL AFTER region");
+        $pdo->exec("UPDATE resort SET island_group = CASE
+            WHEN region REGEXP 'Visayas|Region VI|Region VII|Region VIII|NIR|Negros Island' OR province REGEXP 'Aklan|Antique|Capiz|Guimaras|Iloilo|Negros|Bohol|Cebu|Siquijor|Biliran|Leyte|Samar' THEN 'Visayas'
+            WHEN region REGEXP 'Mindanao|Zamboanga|Region IX|Region X|Region XI|Region XII|Region XIII|Caraga|BARMM|Davao|SOCCSKSARGEN' OR province REGEXP 'Zamboanga|Basilan|Sulu|Tawi|Bukidnon|Camiguin|Lanao|Misamis|Davao|Cotabato|Sarangani|Sultan|Agusan|Dinagat|Surigao|Maguindanao' THEN 'Mindanao'
+            ELSE 'Luzon'
+        END WHERE island_group IS NULL");
+    }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS resort_application (
+        app_id               INT AUTO_INCREMENT PRIMARY KEY,
+        resort_name          VARCHAR(100) NOT NULL,
+        island_group         ENUM('Luzon','Visayas','Mindanao') NOT NULL,
+        region               VARCHAR(80) NULL,
+        province             VARCHAR(80) NULL,
+        location             VARCHAR(220) NOT NULL,
+        description          TEXT NULL,
+        contact_name         VARCHAR(120) NOT NULL,
+        contact_email        VARCHAR(120) NOT NULL,
+        contact_phone        VARCHAR(40) NOT NULL,
+        password_hash        VARCHAR(255) NOT NULL,
+        guest_id             INT NULL,
+        status               ENUM('Pending','Approved','Rejected') NOT NULL DEFAULT 'Pending',
+        review_note          VARCHAR(255) NULL,
+        reviewed_by_staff_id INT NULL,
+        reviewed_at          DATETIME NULL,
+        created_resort_id    INT NULL,
+        created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ra_status_island (status, island_group, created_at),
+        INDEX idx_ra_email (contact_email)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS chat_thread (
+        thread_id        INT AUTO_INCREMENT PRIMARY KEY,
+        resort_id        INT NOT NULL,
+        guest_id         INT NULL,
+        session_token    VARCHAR(64) NULL,
+        visitor_name     VARCHAR(120) NOT NULL,
+        visitor_email    VARCHAR(120) NULL,
+        status           ENUM('Open','Resolved') NOT NULL DEFAULT 'Open',
+        last_message_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        unread_for_staff TINYINT(1) NOT NULL DEFAULT 1,
+        unread_for_guest TINYINT(1) NOT NULL DEFAULT 0,
+        created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ct_resort_last (resort_id, last_message_at),
+        INDEX idx_ct_guest (guest_id, resort_id),
+        INDEX idx_ct_token (session_token, resort_id),
+        CONSTRAINT fk_ct_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS chat_message (
+        message_id  INT AUTO_INCREMENT PRIMARY KEY,
+        thread_id   INT NOT NULL,
+        sender_type ENUM('guest','staff') NOT NULL,
+        sender_id   INT NULL,
+        sender_name VARCHAR(120) NOT NULL,
+        body        TEXT NOT NULL,
+        created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_cm_thread (thread_id, message_id),
+        CONSTRAINT fk_cm_thread FOREIGN KEY (thread_id) REFERENCES chat_thread(thread_id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $staffNameCols = $pdo->query(
+        "SELECT column_name FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'staff' AND column_name IN ('first_name','middle_name','last_name')"
+    )->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('first_name', $staffNameCols, true)) {
+        $pdo->exec('ALTER TABLE staff ADD COLUMN first_name VARCHAR(60) NULL AFTER full_name');
+    }
+    if (!in_array('middle_name', $staffNameCols, true)) {
+        $pdo->exec('ALTER TABLE staff ADD COLUMN middle_name VARCHAR(60) NULL AFTER first_name');
+    }
+    if (!in_array('last_name', $staffNameCols, true)) {
+        $pdo->exec('ALTER TABLE staff ADD COLUMN last_name VARCHAR(60) NULL AFTER middle_name');
+        $pdo->exec("UPDATE staff
+                       SET first_name = SUBSTRING_INDEX(TRIM(full_name), ' ', 1),
+                           last_name  = CASE WHEN LOCATE(' ', TRIM(full_name)) > 0 THEN SUBSTRING_INDEX(TRIM(full_name), ' ', -1) ELSE '' END
+                     WHERE first_name IS NULL");
+    }
+
+    $appNameCols = $pdo->query(
+        "SELECT column_name FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'resort_application' AND column_name IN ('contact_first_name','contact_middle_name','contact_last_name','permit_type','permit_number','permit_file')"
+    )->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('contact_first_name', $appNameCols, true)) {
+        $pdo->exec('ALTER TABLE resort_application ADD COLUMN contact_first_name VARCHAR(60) NULL AFTER contact_name');
+    }
+    if (!in_array('contact_middle_name', $appNameCols, true)) {
+        $pdo->exec('ALTER TABLE resort_application ADD COLUMN contact_middle_name VARCHAR(60) NULL AFTER contact_first_name');
+    }
+    if (!in_array('contact_last_name', $appNameCols, true)) {
+        $pdo->exec('ALTER TABLE resort_application ADD COLUMN contact_last_name VARCHAR(60) NULL AFTER contact_middle_name');
+    }
+    if (!in_array('permit_type', $appNameCols, true)) {
+        $pdo->exec('ALTER TABLE resort_application ADD COLUMN permit_type VARCHAR(40) NULL AFTER password_hash');
+    }
+    if (!in_array('permit_number', $appNameCols, true)) {
+        $pdo->exec('ALTER TABLE resort_application ADD COLUMN permit_number VARCHAR(80) NULL AFTER permit_type');
+    }
+    if (!in_array('permit_file', $appNameCols, true)) {
+        $pdo->exec('ALTER TABLE resort_application ADD COLUMN permit_file VARCHAR(255) NULL AFTER permit_number');
     }
 } catch (Throwable $e) {
     error_log('[resort] payment schema check failed: ' . $e->getMessage());
@@ -957,9 +1102,6 @@ function format_full_name(string $first, ?string $middle, string $last): string
     return implode(' ', array_filter([trim($first), trim((string)$middle), trim($last)], fn($s) => $s !== ''));
 }
 
-/** Maximum active resorts allowed across the Philippines on this platform. */
-const MAX_PLATFORM_RESORTS = 10;
-
 /**
  * Parse a comma-separated inverted-pyramid address into structured parts:
  * City, Barangay, Street / Drive, House / Building no. (+ optional Province).
@@ -1017,15 +1159,25 @@ function address_fields_html(array $parts, string $prefix = 'addr_', bool $requi
     $b = h((string)($parts['barangay'] ?? ''));
     $s = h((string)($parts['street'] ?? ''));
     $n = h((string)($parts['house'] ?? ''));
-    $houseLbl = $requireComplete ? 'House / Lot / Bldg. no. <small class="muted">(optional)</small>' : 'House / Bldg. no. <small class="muted">(optional)</small>';
-    $html = '<div class="grid-form two-col">';
-    if ($withProvince) {
-        $html .= '<label><span>Province</span><input name="' . h($prefix) . 'province" value="' . $p . '" maxlength="80" placeholder="e.g. Zamboanga del Sur / Cebu / Palawan" autocomplete="address-level1"' . $req . '></label>';
+    $igRaw = trim((string)($parts['island_group'] ?? ''));
+    if ($igRaw === '' && $p !== '') {
+        $igRaw = infer_island_group(null, (string)($parts['province'] ?? ''), (string)($parts['city'] ?? ''));
     }
-    $html .= '<label><span>City / Municipality</span><input name="' . h($prefix) . 'city" value="' . $c . '" maxlength="60" placeholder="e.g. Zamboanga City / Malay / El Nido" autocomplete="address-level2"' . $req . '></label>'
-          . '<label><span>Barangay</span><input name="' . h($prefix) . 'barangay" value="' . $b . '" maxlength="60" placeholder="e.g. Brgy. Upper Calarian / Brgy. Balabag" autocomplete="address-level3"' . $req . '></label>'
-          . '<label><span>Street / Drive</span><input name="' . h($prefix) . 'street" value="' . $s . '" maxlength="70" placeholder="e.g. RT Lim Blvd. / Station 1 Path" autocomplete="street-address"' . $req . '></label>'
-          . '<label' . ($withProvince ? ' class="wide"' : '') . '><span>' . $houseLbl . '</span><input name="' . h($prefix) . 'house" value="' . $n . '" maxlength="40" placeholder="e.g. #45 / Lot 12 / Km. 7"></label>'
+    $ig = h($igRaw);
+    $prefixBase = strpos((string)($_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') !== false ? '../' : '';
+    $geoSrc     = $prefixBase . 'assets/ph-geo.json';
+    $brgySrc    = $prefixBase . 'ph_barangays.php';
+    $px = h($prefix);
+    $houseLbl = $requireComplete ? 'House / Lot / Bldg. no. <small class="muted">(optional)</small>' : 'House / Bldg. no. <small class="muted">(optional)</small>';
+    $html = '<div class="grid-form two-col" data-ph-addr data-ph-prefix="' . $px . '" data-ph-src="' . h($geoSrc) . '" data-ph-brgy="' . h($brgySrc) . '">';
+    if ($withProvince) {
+        $html .= '<label><span>Island group</span><input name="' . $px . 'island_group" list="' . $px . 'island_list" data-ph-level="island" value="' . $ig . '" maxlength="20" placeholder="Luzon, Visayas, or Mindanao" autocomplete="off"><datalist id="' . $px . 'island_list"><option value="Luzon"><option value="Visayas"><option value="Mindanao"></datalist></label>'
+              . '<label><span>Province</span><input name="' . $px . 'province" list="' . $px . 'prov_list" data-ph-level="province" value="' . $p . '" maxlength="80" placeholder="Type or pick province…" autocomplete="address-level1"' . $req . '><datalist id="' . $px . 'prov_list"></datalist></label>';
+    }
+    $html .= '<label><span>City / Municipality</span><input name="' . $px . 'city" list="' . $px . 'city_list" data-ph-level="city" value="' . $c . '" maxlength="60" placeholder="Type or pick city / municipality…" autocomplete="address-level2"' . $req . '><datalist id="' . $px . 'city_list"></datalist></label>'
+          . '<label><span>Barangay</span><input name="' . $px . 'barangay" list="' . $px . 'brgy_list" data-ph-level="barangay" value="' . $b . '" maxlength="60" placeholder="Type or pick barangay…" autocomplete="address-level3"' . $req . '><datalist id="' . $px . 'brgy_list"></datalist></label>'
+          . '<label><span>Street / Drive</span><input name="' . $px . 'street" value="' . $s . '" maxlength="70" placeholder="e.g. RT Lim Blvd. / Station 1 Path" autocomplete="street-address"' . $req . '></label>'
+          . '<label><span>' . $houseLbl . '</span><input name="' . $px . 'house" value="' . $n . '" maxlength="40" placeholder="e.g. #45 / Lot 12 / Km. 7"></label>'
           . '</div>';
     return $html;
 }
@@ -1053,26 +1205,106 @@ function resort_province(array $r): string
     return trim((string)($r['province'] ?? ''));
 }
 
-/** True when a resort matches a destination query (city, province, or region). */
+/**
+ * Score how well a resort matches a search query (resort name, city, province, barangay/location, region, or tagline).
+ * Supports exact/substring matches, multi-word matches, and close typo matches (levenshtein/similar_text).
+ * Returns 0 when unrelated.
+ */
+function resort_search_score(array $r, string $query): int
+{
+    $q = mb_strtolower(trim($query));
+    if ($q === '') {
+        return 1;
+    }
+    // Strip punctuation for cleaner matching (e.g. "Hannah's" vs "Hannahs", "El Nido, Palawan")
+    $norm = static fn(string $s): string => trim((string)preg_replace('/\s+/', ' ', str_replace(["'", '’', ',', '.'], ['', '', ' ', ' '], mb_strtolower($s))));
+
+    $qn       = $norm($q);
+    $name     = $norm((string)($r['name'] ?? ''));
+    $city     = $norm(resort_city($r));
+    $prov     = $norm((string)($r['province'] ?? ''));
+    $loc      = $norm((string)($r['location'] ?? ''));
+    $reg      = $norm((string)($r['region'] ?? ''));
+    $tag      = $norm((string)($r['tagline'] ?? ''));
+    $slug     = $norm(str_replace('-', ' ', (string)($r['slug'] ?? '')));
+
+    if ($qn === '') {
+        return 1;
+    }
+    if ($name === $qn || $city === $qn || $prov === $qn) {
+        return 100;
+    }
+    if (str_contains($city, $qn)) {
+        return 90;
+    }
+    if (str_contains($name, $qn)) {
+        return 85;
+    }
+    if (str_contains($prov, $qn)) {
+        return 80;
+    }
+    if (str_contains($loc, $qn) || str_contains($reg, $qn) || str_contains($slug, $qn)) {
+        return 65;
+    }
+    if (str_contains($tag, $qn)) {
+        return 45;
+    }
+
+    // Multi-word query (e.g. "Zamboanga City" or "El Nido Palawan" or "Hannah Beach"): every token must match somewhere.
+    $hay = trim("$name $city $prov $loc $reg $slug $tag");
+    $tokens = array_values(array_filter(explode(' ', $qn), fn($t) => mb_strlen($t) >= 2));
+    if (count($tokens) > 1) {
+        $allHit = true;
+        foreach ($tokens as $tok) {
+            if (!str_contains($hay, $tok)) {
+                $allHit = false;
+                break;
+            }
+        }
+        if ($allHit) {
+            return 70;
+        }
+    }
+
+    // Close / typo-tolerant matching against city, province, resort name, and location words
+    $candidates = array_values(array_unique(array_filter(array_merge(
+        [$name, $city, $prov],
+        explode(' ', trim("$name $city $prov $loc $slug"))
+    ), fn($w) => mb_strlen($w) >= 4)));
+
+    $qLen = strlen($qn);
+    if ($qLen >= 4) {
+        foreach ($candidates as $cand) {
+            $cLen = strlen($cand);
+            if ($cLen < 4 || abs($cLen - $qLen) > 3) {
+                continue;
+            }
+            $maxDist = $qLen >= 7 ? 2 : 1;
+            if (levenshtein($qn, $cand) <= $maxDist) {
+                return 30;
+            }
+            similar_text($qn, $cand, $pct);
+            if ($pct >= 78.0) {
+                return 25;
+            }
+        }
+    }
+    return 0;
+}
+
+/** True when a resort matches a destination query (city, province, region, or close match). */
 function resort_matches_location(array $r, string $loc): bool
 {
     $loc = trim($loc);
     if ($loc === '') {
         return true;
     }
-    $hay = strtolower(implode(' | ', [
-        (string)($r['location'] ?? ''),
-        (string)($r['province'] ?? ''),
-        (string)($r['region'] ?? ''),
-    ]));
-    // Support "City, Province" composite filter values or single city/province strings.
-    $needle = strtolower($loc);
-    if (str_contains($hay, $needle)) {
+    if (resort_search_score($r, $loc) > 0) {
         return true;
     }
-    $parts = array_values(array_filter(array_map('trim', explode(',', $needle))));
+    $parts = array_values(array_filter(array_map('trim', explode(',', $loc))));
     foreach ($parts as $pt) {
-        if ($pt !== '' && str_contains($hay, $pt)) {
+        if ($pt !== '' && resort_search_score($r, $pt) > 0) {
             return true;
         }
     }
@@ -1239,4 +1471,87 @@ function back_url(string $fallback, array $skipScripts = []): string
         }
     }
     return $refReq;
+}
+
+/** Record an admin/staff/support-mode action to the persistent activity_log table. */
+function audit_log(PDO $pdo, array $staffMember, string $action, string $summary, string $targetType = '', ?int $targetId = null, ?int $resortId = null): void
+{
+    try {
+        global $resort;
+        $rid = $resortId !== null ? $resortId : (isset($resort['resort_id']) ? (int)$resort['resort_id'] : null);
+        if ($rid !== null && $rid <= 0) {
+            $rid = null;
+        }
+        $pdo->prepare(
+            'INSERT INTO activity_log (resort_id, staff_id, staff_name, staff_level, is_support_mode, action, target_type, target_id, summary, ip_address)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([
+            $rid,
+            isset($staffMember['staff_id']) ? (int)$staffMember['staff_id'] : null,
+            mb_substr((string)($staffMember['full_name'] ?? 'System'), 0, 120),
+            mb_substr((string)($staffMember['level'] ?? 'staff'), 0, 20),
+            !empty($staffMember['in_support']) ? 1 : 0,
+            mb_substr($action, 0, 60),
+            $targetType !== '' ? mb_substr($targetType, 0, 40) : null,
+            $targetId,
+            mb_substr($summary, 0, 255),
+            mb_substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45) ?: null,
+        ]);
+    } catch (Throwable $e) {
+        error_log('[resort] audit_log failed: ' . $e->getMessage());
+    }
+}
+
+/** Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) before writing a CSV cell. */
+function csv_safe($value): string
+{
+    $s = (string)$value;
+    if ($s !== '' && preg_match('/^[=+\-@\t\r]/', $s)) {
+        return "'" . $s;
+    }
+    return $s;
+}
+
+/** Stream a UTF-8 CSV download with BOM and exit cleanly. */
+function send_csv(string $filename, array $headers, array $rows): void
+{
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $filename) . '"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, $headers);
+    foreach ($rows as $row) {
+        fputcsv($out, array_map('csv_safe', $row));
+    }
+    fclose($out);
+    exit;
+}
+
+/** Determine Philippine island group (Luzon, Visayas, Mindanao) from region, province, or address text. */
+function infer_island_group(?string $region, ?string $province = null, ?string $location = null): string
+{
+    $hay = strtolower(trim(($region ?? '') . ' ' . ($province ?? '') . ' ' . ($location ?? '')));
+    if (preg_match('/visayas|region\s*(vi|vii|viii)\b|\bnir\b|aklan|antique|capiz|guimaras|iloilo|negros|bohol|cebu|siquijor|biliran|leyte|samar|boracay|panglao/i', $hay)) {
+        return 'Visayas';
+    }
+    if (preg_match('/mindanao|zamboanga|region\s*(ix|x|xi|xii|xiii)\b|caraga|barmm|davao|soccsksargen|basilan|sulu|tawi|bukidnon|camiguin|lanao|misamis|cotabato|sarangani|sultan|agusan|dinagat|surigao|maguindanao|siargao/i', $hay)) {
+        return 'Mindanao';
+    }
+    return 'Luzon';
+}
+
+/** True only for a national Super admin with island_scope === 'All'. */
+function is_main_super(array $staff): bool
+{
+    return !empty($staff['is_platform']) && ($staff['island_scope'] ?? 'All') === 'All';
+}
+
+/** Returns 'Luzon'|'Visayas'|'Mindanao' for a regional Super admin, or null for main Super admin ('All'). */
+function super_island_scope(array $staff): ?string
+{
+    if (empty($staff['is_platform'])) {
+        return null;
+    }
+    $s = (string)($staff['island_scope'] ?? 'All');
+    return in_array($s, ['Luzon', 'Visayas', 'Mindanao'], true) ? $s : null;
 }

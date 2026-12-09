@@ -17,6 +17,7 @@ $cottages  = cottage_availability($pdo, $in);
 site_start('Stays', 'rooms');
 ?>
 <div class="page-head"><h1>Stays</h1></div>
+<?= resort_closure_banner_html($pdo, $RID) ?>
 <?php require __DIR__ . '/includes/search_form.php'; ?>
 
 <div data-stay-filter-scope>

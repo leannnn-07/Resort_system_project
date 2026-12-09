@@ -169,6 +169,9 @@ function crud_page(PDO $pdo, array $c): void
                 }
 
                 if (isset($c['before_save'])) { $data = $c['before_save']($data, $_POST, $staffMember, $id); }
+                if ($table === 'staff' && isset($data['first_name'], $data['last_name'])) {
+                    $data['full_name'] = format_full_name((string)$data['first_name'], (string)($data['middle_name'] ?? ''), (string)$data['last_name']);
+                }
                 // Nobody can change their own access or resort (so they can't lock themselves out or promote themselves).
                 if (!empty($c['protect_self']) && $id === (int)($_SESSION['staff_id'] ?? 0)) {
                     unset($data['access'], $data['resort_id']);
@@ -293,6 +296,14 @@ function crud_page(PDO $pdo, array $c): void
                 }
             }
             $_SESSION['crud_old'][$self] = $old;
+        }
+        if (!$failed) {
+            if ($table === 'staff' || $table === 'guest') {
+                sync_account_links($pdo);
+            }
+            $act = (string)($_POST['action'] ?? 'change');
+            $tid = (int)($_POST[$pk] ?? 0);
+            audit_log($pdo, $staffMember, $table . '_' . $act, $c['singular'] . ' ' . $act . ($tid ? " #$tid" : ''), $table, $tid ?: null);
         }
         redirect($self);
     }

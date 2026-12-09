@@ -45,7 +45,97 @@ function validate_stay(string $in, string $out, int $adults, int $children, ?int
             ? 'This booking holds up to ' . plural($limit, 'guest') . '. Reduce the group size.'
             : 'For groups larger than ' . $limit . ' guests, please contact us.';
     }
+    if (!$errors && resort_id() > 0 && isset($GLOBALS['pdo'])) {
+        $scopeHint = ($maxGuests !== null && $out === add_days($in, 1)) ? 'Cottage' : 'Rooms';
+        if ($cl = resort_closed_for_stay($GLOBALS['pdo'], resort_id(), $in, $out, $scopeHint)) {
+            $errors[] = ($config['resort'] ?? 'This resort') . ' is closed on ' . resort_closure_label($cl) . '. Please choose other dates.';
+        }
+    }
     return $errors;
+}
+
+/** Format a resort_closure row as "Dec 25, 2026" or "Dec 25 to Dec 27, 2026" (with optional reason). */
+function resort_closure_label(array $c, bool $withReason = true): string
+{
+    $s = (string)($c['start_date'] ?? '');
+    $e = (string)($c['end_date'] ?? $s);
+    $dateTxt = ($s === $e || $e === '') ? fdate($s) : (fdate($s) . ' to ' . fdate($e));
+    $reason = trim((string)($c['reason'] ?? ''));
+    return ($withReason && $reason !== '') ? ($dateTxt . ' (' . $reason . ')') : $dateTxt;
+}
+
+/** Active or upcoming closure dates for a resort (end_date >= $from). */
+function resort_upcoming_closures(PDO $pdo, int $resortId, ?string $from = null): array
+{
+    if ($resortId <= 0) {
+        return [];
+    }
+    try {
+        $st = $pdo->prepare('SELECT closure_id, start_date, end_date, reason FROM resort_closure WHERE resort_id = ? AND end_date >= ? ORDER BY start_date, closure_id');
+        $st->execute([$resortId, $from ?? today()]);
+        return $st->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** Return the first resort_closure row overlapping a stay, or null when open. */
+function resort_closed_for_stay(PDO $pdo, int $resortId, string $in, string $out, string $scope = 'Rooms'): ?array
+{
+    if ($resortId <= 0 || !valid_date($in)) {
+        return null;
+    }
+    try {
+        if ($scope === 'Cottage' || !valid_date($out) || $out <= $in) {
+            $st = $pdo->prepare('SELECT closure_id, start_date, end_date, reason FROM resort_closure WHERE resort_id = ? AND start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1');
+            $st->execute([$resortId, $in, $in]);
+        } else {
+            // Closed if any night of the stay (in .. out-1) falls inside [start_date, end_date].
+            $lastNight = add_days($out, -1);
+            $st = $pdo->prepare('SELECT closure_id, start_date, end_date, reason FROM resort_closure WHERE resort_id = ? AND start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1');
+            $st->execute([$resortId, $lastNight, $in]);
+        }
+        return $st->fetch() ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/** Render a prominent high-contrast closure alert if the resort is closed today or has upcoming closed dates. */
+function resort_closure_banner_html(PDO $pdo, int $resortId): string
+{
+    $closures = resort_upcoming_closures($pdo, $resortId);
+    if (!$closures) {
+        return '';
+    }
+    $today = today();
+    $closedToday = null;
+    $parts = [];
+    foreach ($closures as $c) {
+        if ($c['start_date'] <= $today && $c['end_date'] >= $today && $closedToday === null) {
+            $closedToday = $c;
+        }
+        $parts[] = h(resort_closure_label($c));
+    }
+    $isToday = $closedToday !== null;
+    $badge   = $isToday ? 'Closed today' : 'Upcoming closure';
+    $title   = $isToday
+        ? 'This resort is temporarily closed today (' . h(resort_closure_label($closedToday)) . ').'
+        : 'This resort will not operate on: ' . implode(' · ', array_slice($parts, 0, 3)) . (count($parts) > 3 ? '…' : '') . '.';
+    $sub     = $isToday
+        ? 'Online bookings and day-use visits are paused for closed dates. You can still browse rooms or pick another open date.'
+        : 'Online bookings overlapping these dates are blocked. Please choose other dates.';
+
+    return '<div class="closure-alert' . ($isToday ? ' is-today' : '') . '" role="alert">'
+         . '<span class="ca-ico" aria-hidden="true">'
+         . '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+         . '</span>'
+         . '<div class="ca-body">'
+         . '<span class="ca-pill">' . $badge . '</span>'
+         . '<p class="ca-title">' . $title . '</p>'
+         . '<p class="ca-sub">' . $sub . '</p>'
+         . '</div>'
+         . '</div>';
 }
 
 /** Sub-query fragment: rooms that overlap the stay (params :d_in, :d_out). */
@@ -73,9 +163,41 @@ function room_type_availability(PDO $pdo, string $in, string $out): array
     return $stmt->fetchAll();
 }
 
+/**
+ * Auto-cancel stale unpaid online pending bookings (older than $hours with zero Paid/Pending payments)
+ * so abandoned holds don't block room/cottage inventory. Throttled to once every 5 minutes per session.
+ */
+function expire_unpaid_bookings(PDO $pdo, int $hours = 24): int
+{
+    $now = time();
+    if (isset($_SESSION['last_expire_check']) && ($now - (int)$_SESSION['last_expire_check']) < 300) {
+        return 0;
+    }
+    $_SESSION['last_expire_check'] = $now;
+    try {
+        $st = $pdo->prepare(
+            "UPDATE reservation v
+                SET v.status = 'Cancelled'
+              WHERE v.status = 'Pending'
+                AND COALESCE(v.source, 'Online') = 'Online'
+                AND v.created_at < DATE_SUB(NOW(), INTERVAL ? HOUR)
+                AND NOT EXISTS (
+                    SELECT 1 FROM payment p
+                     WHERE p.reservation_id = v.reservation_id
+                       AND p.payment_status IN ('Paid', 'Pending')
+                )"
+        );
+        $st->execute([$hours]);
+        return $st->rowCount();
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
 /** Free rooms for the stay, optionally limited to one room type. */
 function available_rooms(PDO $pdo, string $in, string $out, ?int $typeId = null): array
 {
+    expire_unpaid_bookings($pdo);
     $sql = "SELECT r.room_id, r.room_number, r.floor, t.type_name, t.max_occupancy, t.base_rate
               FROM room r JOIN room_type t ON t.room_type_id = r.room_type_id
              WHERE r.status <> 'Maintenance' AND r.archived_at IS NULL AND t.archived_at IS NULL AND r.resort_id = :rid

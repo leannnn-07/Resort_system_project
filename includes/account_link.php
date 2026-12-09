@@ -181,3 +181,39 @@ function link_to_staff(PDO $pdo, int $guestId): ?array
         'resort_id'   => $staff['resort_id'],
     ];
 }
+
+/**
+ * Automatically link all active, login-capable staff/admin accounts with active, verified
+ * guest accounts that share the same email address (skipping any already-linked side).
+ */
+function sync_account_links(PDO $pdo, ?int $resortId = null): int
+{
+    $staffCond = 's.' . str_replace(' AND ', ' AND s.', STAFF_CAN_LOGIN);
+    $guestCond = 'g.' . str_replace(' AND ', ' AND g.', GUEST_CAN_LOGIN);
+    $scopeSql  = $resortId !== null && $resortId > 0 ? ' AND s.resort_id = :rid' : '';
+
+    $sql = "INSERT IGNORE INTO account_link (staff_id, guest_id, user_to_staff, staff_to_user)
+            SELECT s.staff_id,
+                   (SELECT g.guest_id
+                      FROM guest g
+                     WHERE LOWER(g.email) = LOWER(s.email)
+                       AND g.email_verified_at IS NOT NULL
+                       AND $guestCond
+                       AND g.guest_id NOT IN (SELECT al_g.guest_id FROM account_link al_g)
+                     ORDER BY (g.password_hash IS NOT NULL) DESC, g.guest_id ASC
+                     LIMIT 1) AS matched_guest_id,
+                   1, 1
+              FROM staff s
+             WHERE $staffCond
+               $scopeSql
+               AND TRIM(s.email) <> ''
+               AND s.staff_id NOT IN (SELECT al_s.staff_id FROM account_link al_s)
+               HAVING matched_guest_id IS NOT NULL";
+
+    $st = $pdo->prepare($sql);
+    if ($resortId !== null && $resortId > 0) {
+        $st->bindValue(':rid', $resortId, PDO::PARAM_INT);
+    }
+    $st->execute();
+    return $st->rowCount();
+}

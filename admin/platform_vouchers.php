@@ -8,6 +8,10 @@ require_once __DIR__ . '/../includes/layout.php';
 require_once __DIR__ . '/../includes/booking.php';
 
 $staffMember = require_login($pdo, true);   // Strictly Superadmin only (resort_id IS NULL)
+if (!is_main_super($staffMember)) {
+    flash('Only the main super admin can manage platform-wide vouchers.', 'error');
+    redirect('platform.php');
+}
 $self        = 'platform_vouchers.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

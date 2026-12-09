@@ -194,3 +194,40 @@ function smtp_deliver(array $m, string $from, string $to, string $message): void
         fclose($fp);
     }
 }
+
+/** Email a resort applicant when their application is approved or rejected. Never throws. */
+function send_resort_application_email(
+    string $to,
+    string $contactName,
+    string $resortName,
+    bool $approved,
+    string $note = '',
+    string $loginUrl = ''
+): bool {
+    $subject = $approved
+        ? "Approved: \"$resortName\" is now live"
+        : "Update on your resort application for \"$resortName\"";
+    $safeName   = h($contactName !== '' ? $contactName : 'Partner');
+    $safeResort = h($resortName);
+    $safeNote   = $note !== '' ? '<p style="margin:12px 0;padding:12px 14px;background:#f7f3ec;border-left:3px solid #065a6b;color:#091b28"><strong>Note from reviewer:</strong> ' . h($note) . '</p>' : '';
+
+    if ($approved) {
+        $btn = $loginUrl !== ''
+            ? '<p style="margin:20px 0"><a href="' . h($loginUrl) . '" style="display:inline-block;padding:12px 22px;background:#a84217;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold">Sign in to Resort Workspace</a></p>'
+            : '';
+        $body = "<p>Hi {$safeName},</p>"
+              . "<p>Great news! Your application to list <strong>{$safeResort}</strong> has been <strong>approved</strong>.</p>"
+              . "<p>Your Resort Admin account (<strong>" . h($to) . "</strong>) is now active. Sign in to add your rooms, cottages, photos, and GCash/Maya payment details.</p>"
+              . $safeNote
+              . $btn;
+        $text = "Hi {$contactName},\n\nYour application to list {$resortName} has been approved.\nSign in at: {$loginUrl}\n";
+    } else {
+        $body = "<p>Hi {$safeName},</p>"
+              . "<p>Thank you for applying to list <strong>{$safeResort}</strong>. Unfortunately, we were unable to approve your application at this time.</p>"
+              . $safeNote
+              . "<p>You may review your business permit details and submit a new application anytime.</p>";
+        $text = "Hi {$contactName},\n\nYour application to list {$resortName} was not approved at this time.\n" . ($note !== '' ? "Note: {$note}\n" : '');
+    }
+
+    return send_mail($to, $subject, mail_html($approved ? 'Resort Application Approved' : 'Resort Application Update', $body), $text);
+}

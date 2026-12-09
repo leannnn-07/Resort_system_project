@@ -2,14 +2,16 @@
 require __DIR__ . '/../includes/resort_admin.php';
 
 $staffMember = require_login($pdo, true);   // super admin only
+$isl         = super_island_scope($staffMember);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
     $rid    = (int)($_POST['resort_id'] ?? 0);
     if ($action === 'delete' && $rid > 0) {
-        $st = $pdo->prepare('UPDATE resort SET archived_at = NOW(), is_active = 0 WHERE resort_id = ? AND archived_at IS NULL');
-        $st->execute([$rid]);
+        $chkSql = 'UPDATE resort SET archived_at = NOW(), is_active = 0 WHERE resort_id = ? AND archived_at IS NULL' . ($isl !== null ? ' AND island_group = ?' : '');
+        $st = $pdo->prepare($chkSql);
+        $st->execute($isl !== null ? [$rid, $isl] : [$rid]);
         if ($st->rowCount() > 0) {
             if ((int)($_SESSION['admin_resort'] ?? 0) === $rid) {
                 $nextId = (int)$pdo->query('SELECT resort_id FROM resort WHERE archived_at IS NULL ORDER BY sort_order, resort_id LIMIT 1')->fetchColumn();
@@ -40,10 +42,23 @@ $order = [
     'rating'     => 'rating IS NULL, rating DESC, reviews DESC, r.name',
     'rating_asc' => 'rating IS NULL, rating ASC, r.name',
 ][$sort];
-$totalActiveResorts = (int)$pdo->query('SELECT COUNT(*) FROM resort WHERE archived_at IS NULL')->fetchColumn();
-$provList = $pdo->query("SELECT DISTINCT province FROM resort WHERE archived_at IS NULL AND COALESCE(province, '') <> '' ORDER BY province")->fetchAll(PDO::FETCH_COLUMN);
+if ($isl !== null) {
+    $stTot = $pdo->prepare('SELECT COUNT(*) FROM resort WHERE archived_at IS NULL AND island_group = ?');
+    $stTot->execute([$isl]);
+    $totalActiveResorts = (int)$stTot->fetchColumn();
+    $stProv = $pdo->prepare("SELECT DISTINCT province FROM resort WHERE archived_at IS NULL AND island_group = ? AND COALESCE(province, '') <> '' ORDER BY province");
+    $stProv->execute([$isl]);
+    $provList = $stProv->fetchAll(PDO::FETCH_COLUMN);
+} else {
+    $totalActiveResorts = (int)$pdo->query('SELECT COUNT(*) FROM resort WHERE archived_at IS NULL')->fetchColumn();
+    $provList = $pdo->query("SELECT DISTINCT province FROM resort WHERE archived_at IS NULL AND COALESCE(province, '') <> '' ORDER BY province")->fetchAll(PDO::FETCH_COLUMN);
+}
 $conds = ['r.archived_at IS NULL'];
 $params = [];
+if ($isl !== null) {
+    $conds[] = 'r.island_group = :isl';
+    $params['isl'] = $isl;
+}
 if ($q !== '') {
     $conds[] = '(r.name LIKE :q1 OR r.slug LIKE :q2 OR r.location LIKE :q3 OR r.province LIKE :q4 OR r.tagline LIKE :q5)';
     $like = '%' . addcslashes($q, '%_\\') . '%';
@@ -68,15 +83,11 @@ $stmt = $pdo->prepare(
 $stmt->execute($params);
 $rows = $stmt->fetchAll();
 
-$atCap = $totalActiveResorts >= MAX_PLATFORM_RESORTS;
-$addBtn = $atCap
-    ? '<span class="badge pending" title="Maximum of ' . MAX_PLATFORM_RESORTS . ' resorts reached">' . $totalActiveResorts . ' / ' . MAX_PLATFORM_RESORTS . ' resorts (Max)</span>'
-    : '<a class="btn primary" href="resort_new.php">Add a resort</a>';
-$subTxt = $totalActiveResorts . ' of ' . MAX_PLATFORM_RESORTS . ' Philippine resorts' . ($q !== '' ? ' · ' . plural(count($rows), 'match') : '');
+$subTxt = $q !== '' ? plural(count($rows), 'resort') . ' match' . (count($rows) === 1 ? 'es' : '') : '';
 
 admin_start('All resorts', 'resorts');
 ?>
-<?php admin_head('All resorts', $subTxt, $addBtn); ?>
+<?php admin_head('All resorts', $subTxt, '<a class="btn primary" href="resort_new.php">Add a resort</a>'); ?>
 
 <form method="get" class="filters" role="search" data-live-table-filters>
   <input type="search" name="q" value="<?= h($q) ?>" placeholder="Search resorts by name or location" aria-label="Search resorts" maxlength="80" autocomplete="off" data-dt-q>
@@ -122,7 +133,7 @@ admin_start('All resorts', 'resorts');
             <div class="res-cell">
               <?= admin_thumb_html($r['hero_image'] ?? null, (string)$r['name']) ?>
               <div class="res-cell-body">
-                <strong><a href="index.php?resort=<?= (int)$r['resort_id'] ?>"><?= h($r['name']) ?></a></strong>
+                <strong><a href="index.php?resort=<?= (int)$r['resort_id'] ?>&amp;support=1"><?= h($r['name']) ?></a></strong>
                 <small class="muted-line" title="<?= h((string)$r['location']) ?>"><?= h(address_short((string)$r['location'], (string)($r['province'] ?? '')) ?: (string)$r['location']) ?> · <span class="res-slug"><?= h($r['slug']) ?></span></small>
               </div>
             </div>
@@ -137,7 +148,7 @@ admin_start('All resorts', 'resorts');
                 <a class="btn sm primary" href="resort_new.php?id=<?= (int)$r['resort_id'] ?>&amp;step=<?= (!$r['contact_email'] && !$r['contact_phone']) ? 2 : ((int)$r['buildings'] === 0 ? 3 : ((int)$r['types'] === 0 ? 4 : 5)) ?>">Continue setup</a>
               <?php endif; ?>
               <a class="btn sm" href="resort_new.php?id=<?= (int)$r['resort_id'] ?>&amp;step=1" title="Name, tagline, colour theme and background photo">Edit</a>
-              <a class="btn sm" href="index.php?resort=<?= (int)$r['resort_id'] ?>">Manage</a>
+              <a class="btn sm" href="index.php?resort=<?= (int)$r['resort_id'] ?>&amp;support=1">Manage</a>
               <a class="btn sm" href="../landing.php?r=<?= h(rawurlencode($r['slug'])) ?>" target="_blank" rel="noopener">View site</a>
               <form method="post">
                 <?= csrf_field() ?>

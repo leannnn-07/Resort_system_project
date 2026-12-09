@@ -208,6 +208,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $id = $row['id'];
                 $sp = (array)($stayPost[$id] ?? []);
                 try {
+                    if ($cl = resort_closed_for_stay($pdo, (int)$row['resort']['resort_id'], (string)$row['check_in'], (string)$row['check_out'], (string)$row['scope'])) {
+                        throw new RuntimeException($row['resort']['name'] . ' is closed on ' . resort_closure_label($cl) . '. Remove it or pick other dates.');
+                    }
                     if (mb_strlen($reqs[$id]) > 500) {
                         throw new RuntimeException('Special requests can be up to 500 characters.');
                     }

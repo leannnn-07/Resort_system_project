@@ -18166,3 +18166,770 @@ body.site.room-detail .rd-inc-tag { border-radius: 3px; background: var(--mg-pap
 body.site.room-detail .rd-inc-link { padding-top: 12px; border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); color: var(--mg-reef, #065a6b); }
 body.site.room-detail .rd-inc-link:hover { color: var(--mg-ochre, #a84217); }
 body.site.room-detail .rd-svc-item { background: var(--mg-surface, #ffffff); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 3px; }
+
+/* Searchable Destination combobox (search input + dropdown) */
+.dest-combo { position: relative; display: flex; align-items: center; min-width: 190px; }
+.list-tools .dest-combo { background: #ffffff; border: 1px solid var(--mg-line-strong, rgba(9, 27, 40, 0.24)); border-radius: 3px; }
+.list-tools .dest-combo:focus-within { border-color: var(--mg-reef, #065a6b); }
+body.site .dest-combo input[type="search"] { flex: 1 1 auto; min-width: 0; border: 0 !important; box-shadow: none !important; background: transparent !important; padding: 0 28px 0 10px; height: 38px; min-height: 38px; font-size: 14px; font-weight: 500; color: var(--mg-ink, #091b28); }
+body.site .search-card .dest-combo { min-width: 0; width: 100%; }
+body.site .search-card .dest-combo input[type="search"] { padding: 2px 24px 0 0; height: auto; min-height: 28px; font-size: 15px; font-weight: 600; }
+.dest-combo-btn { appearance: none; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; background: transparent; color: var(--mg-ink-muted, #425464); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 3px; }
+.dest-combo-btn:hover { color: var(--mg-ink, #091b28); }
+.dest-combo.is-open .dest-combo-btn svg { transform: rotate(180deg); }
+.dest-combo-menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 240px; width: 100%; max-height: 260px; overflow-y: auto; background: #ffffff; border: 1px solid var(--mg-line-strong, rgba(9, 27, 40, 0.2)); border-radius: 6px; box-shadow: 0 14px 32px rgba(4, 14, 22, 0.18); padding: 4px; z-index: 60; }
+.dest-combo-menu[hidden] { display: none; }
+.dest-combo-opt { appearance: none; display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 4px; font: inherit; font-size: 13.5px; color: var(--mg-ink, #091b28); cursor: pointer; }
+.dest-combo-opt:hover, .dest-combo-opt:focus-visible { background: #f5f0e6; outline: none; }
+.dest-combo-opt.is-selected { font-weight: 700; color: var(--mg-reef, #065a6b); }
+body.site.platform .hs-search-wrap .search-card.has-dest, body.site.search-page .search-card.has-dest { overflow: visible; }
+body.site.platform .hs-search-wrap .search-card.has-dest .btn.primary, body.site.search-page .search-card.has-dest .btn.primary { border-radius: 0 4px 4px 0; }
+@media (max-width: 1020px) {
+  body.site.platform .hs-search-wrap .search-card.has-dest .sf-dest-cell, body.site.search-page .search-card.has-dest .sf-dest-cell { border-bottom: 1px solid var(--mg-line); }
+  body.site.platform .hs-search-wrap .search-card.has-dest .btn.primary, body.site.search-page .search-card.has-dest .btn.primary { border-radius: 0 0 4px 4px; }
+}
+
+/* Transparent hero top-search */
+body.site.bleed .top:not(.is-solid):not([data-open]) .top-search input { background: rgba(255, 255, 255, 0.94); border-color: rgba(255, 255, 255, 0.35); color: #091b28; }
+body.site.bleed .top:not(.is-solid):not([data-open]) .top-search input::placeholder { color: #425464; }
+
+/* Consistent 3px card plates for room-detail included rooms & services */
+body.site.room-detail .rd-inc-grid { gap: 18px; }
+body.site.room-detail .rd-inc-card { background: var(--mg-surface, #ffffff); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 3px; box-shadow: none; transition: border-color 0.2s ease, transform 0.22s var(--mg-ease, ease); }
+body.site.room-detail .rd-inc-card:hover { transform: translateY(-2px); box-shadow: none; border-color: var(--mg-line-strong, rgba(9, 27, 40, 0.24)); }
+body.site.room-detail .rd-inc-photo { height: auto; aspect-ratio: 16 / 10; background-color: var(--mg-abyss-2, #0d2738); }
+body.site.room-detail .rd-inc-body { gap: 8px; padding: 18px 20px 20px; }
+body.site.room-detail .rd-inc-top h4 { font-family: var(--display); font-size: 1.48rem; font-weight: 600; line-height: 1.12; letter-spacing: -0.015em; color: var(--mg-ink, #091b28); }
+body.site.room-detail .rd-inc-top h4 a:hover { color: var(--mg-reef, #065a6b); text-decoration: none; }
+body.site.room-detail .rd-inc-pill { border-radius: 3px; background: var(--mg-paper, #f7f3ec); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); color: var(--mg-reef, #065a6b); }
+body.site.room-detail .rd-inc-tag { border-radius: 3px; background: var(--mg-paper, #f7f3ec); color: var(--mg-ink-muted, #425464); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); }
+body.site.room-detail .rd-inc-link { padding-top: 12px; border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); color: var(--mg-reef, #065a6b); }
+body.site.room-detail .rd-inc-link:hover { color: var(--mg-ochre, #a84217); }
+body.site.room-detail .rd-svc-item { background: var(--mg-surface, #ffffff); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 3px; }
+
+/* Resort Workspace Quick Actions Grid (admin/index.php â€” aligned with Vista's 3px folio plates) */
+.ws-quick-section { margin: 4px 0 24px; }
+.ws-quick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 14px; flex-wrap: wrap; }
+.ws-quick-head h2 { margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 600; letter-spacing: -0.015em; color: var(--mg-ink, #091b28); }
+.ws-quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ws-card { display: flex; flex-direction: column; gap: 8px; padding: 20px 22px; background: var(--mg-surface, #ffffff); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 3px; color: inherit; text-decoration: none; box-shadow: none; transition: border-color 0.2s ease, transform 0.22s var(--mg-ease, ease); }
+.ws-card:hover { border-color: var(--mg-line-strong, rgba(9, 27, 40, 0.24)); transform: translateY(-2px); box-shadow: none; }
+.ws-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ws-card-ico { width: 38px; height: 38px; border-radius: 3px; border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); display: inline-flex; align-items: center; justify-content: center; background: var(--mg-paper, #f7f3ec); color: var(--mg-reef, #065a6b); }
+.ws-card h3 { margin: 6px 0 0; font-family: var(--display); font-size: 1.42rem; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; color: var(--mg-ink, #091b28); }
+.ws-card:hover h3 { color: var(--mg-reef, #065a6b); }
+.ws-card-sub { margin: 0; font-size: 13.5px; color: var(--mg-ink-muted, #425464); line-height: 1.5; }
+.ws-card-go { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); font-size: 13px; font-weight: 600; color: var(--mg-reef, #065a6b); transition: color 0.18s ease; }
+.ws-card:hover .ws-card-go { color: var(--mg-ochre, #a84217); }
+@media (max-width: 1120px) { .ws-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 580px) { .ws-quick-grid { grid-template-columns: 1fr; } }
+
+/* Landing page "View in maps" button & interactive Map Modal */
+.lh-address { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lh-map-btn { appearance: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid rgba(255, 255, 255, 0.36); border-radius: 3px; background: rgba(7, 25, 38, 0.55); color: #f4d6a8; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease; }
+.lh-map-btn:hover { background: var(--mg-ochre, #a84217); border-color: var(--mg-ochre, #a84217); color: #ffffff; }
+.map-modal { position: fixed; inset: 0; z-index: 90; background: rgba(4, 14, 22, 0.72); display: flex; align-items: center; justify-content: center; padding: 18px; }
+.map-modal[hidden] { display: none; }
+.map-modal-card { width: min(760px, 100%); background: #ffffff; color: var(--mg-ink, #091b28); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 6px; box-shadow: 0 24px 56px rgba(4, 14, 22, 0.36); overflow: hidden; }
+.map-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); }
+.map-modal-head h2 { margin: 0; font-family: var(--display); font-size: 1.55rem; font-weight: 600; line-height: 1.15; }
+.map-modal-close { appearance: none; border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); background: var(--mg-paper, #f7f3ec); color: var(--mg-ink, #091b28); width: 34px; height: 34px; border-radius: 3px; font-size: 20px; line-height: 1; cursor: pointer; flex: none; }
+.map-modal-close:hover { background: #efe9de; }
+.map-modal-frame { width: 100%; height: min(400px, 55vh); background: #e2e8f0; }
+.map-modal-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+.map-modal-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 20px; background: var(--mg-paper, #f7f3ec); border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); }
+
+/* Resort Closure Alerts (aligned with Vista's terracotta, limestone & abyss palette) */
+.closure-alert { display: flex; align-items: flex-start; gap: 14px; margin: 18px 0; padding: 16px 20px; background: var(--mg-surface, #ffffff); border: 1px solid rgba(168, 66, 23, 0.42); border-radius: 3px; color: var(--mg-ink, #091b28); box-shadow: none; }
+.closure-alert.is-today { background: #fdf9f5; border-color: var(--mg-ochre, #a84217); box-shadow: none; }
+body.site.landing .closure-alert { max-width: 1200px; margin: 22px auto 0; }
+.closure-alert .ca-ico { flex: none; width: 38px; height: 38px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; background: var(--mg-paper, #f7f3ec); border: 1px solid rgba(168, 66, 23, 0.25); color: var(--mg-ochre, #a84217); }
+.closure-alert.is-today .ca-ico { background: var(--mg-ochre, #a84217); border-color: var(--mg-ochre, #a84217); color: #ffffff; }
+.closure-alert .ca-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.closure-alert .ca-pill { align-self: flex-start; padding: 3px 9px; border-radius: 3px; background: var(--mg-ink, #091b28); color: #ffffff; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.closure-alert.is-today .ca-pill { background: var(--mg-ochre, #a84217); }
+.closure-alert .ca-title { margin: 2px 0 0; font-family: var(--display); font-size: 1.32rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; color: var(--mg-ink, #091b28); }
+.closure-alert .ca-sub { margin: 0; font-size: 13.5px; color: var(--mg-ink-muted, #425464); line-height: 1.45; }
+body.site.landing .lh-copy .lh-closed-pill { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; margin: 0 0 10px; padding: 6px 12px; border-radius: 3px; background: var(--mg-ochre, #a84217); border: 1px solid rgba(255, 255, 255, 0.28); color: #ffffff; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; box-shadow: none; }
+body.site.landing .lh-copy .lh-closed-pill.is-upcoming { background: rgba(7, 25, 38, 0.88); border-color: var(--mg-gold, #e8a85a); color: #f4d6a8; }
+.badge.closed-today { background: var(--mg-ochre, #a84217); color: #ffffff; border-color: var(--mg-ochre, #a84217); border-radius: 3px; font-weight: 600; }
+
+/* Clean modern UI typography across Super admin, Resort admin, and Staff desk */
+body.admin,
+body.admin.admin-folio {
+  --display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font);
+}
+
+/* Activity log folio polish (DESIGN.md tokens) */
+body.admin.admin-folio.admin-activity .act-metrics {
+  margin-bottom: 18px;
+}
+body.admin.admin-folio.admin-activity .act-metrics .metric {
+  border-radius: 3px;
+  border-color: rgba(9, 27, 40, 0.13);
+  background: #ffffff;
+}
+body.admin.admin-folio.admin-activity .filters {
+  gap: 12px;
+  margin-bottom: 18px;
+}
+body.admin.admin-folio.admin-activity .filters input,
+body.admin.admin-folio.admin-activity .filters select,
+body.admin.admin-folio.admin-activity .btn {
+  border-radius: 3px;
+}
+body.admin.admin-folio.admin-activity .panel.flush {
+  border-radius: 3px;
+  border: 1px solid rgba(9, 27, 40, 0.13);
+  background: #ffffff;
+  box-shadow: none;
+}
+body.admin.admin-folio.admin-activity table th {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #425464;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.13);
+}
+body.admin.admin-folio.admin-activity table td {
+  border-bottom: 1px solid rgba(9, 27, 40, 0.09);
+  font-variant-numeric: tabular-nums;
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+body.admin.admin-folio.admin-activity table tbody tr:hover td {
+  background: #faf8f4;
+}
+body.admin.admin-folio.admin-activity .badge {
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* Dashboard reference polish (admin/index.php · DESIGN.md alignment) */
+body.admin.admin-folio.admin-dashboard .metric b,
+body.admin.admin-folio.admin-dashboard .big-num {
+  font-variant-numeric: tabular-nums;
+}
+body.admin.admin-folio.admin-dashboard .list-card + .list-card {
+  margin-top: 20px;
+}
+body.admin.admin-folio.admin-dashboard .list-card {
+  border-radius: 3px;
+  border-color: var(--mg-line, rgba(9, 27, 40, 0.13));
+  box-shadow: none;
+}
+body.admin.admin-folio.admin-dashboard .ws-card .badge {
+  border-radius: 3px;
+}
+
+/* Resort applications folio polish (DESIGN.md tokens) */
+body.admin.admin-folio.admin-applications .app-metrics {
+  margin-bottom: 18px;
+}
+body.admin.admin-folio.admin-applications .app-metrics .metric {
+  border-radius: 3px;
+  border-color: rgba(9, 27, 40, 0.13);
+  background: #ffffff;
+}
+body.admin.admin-folio.admin-applications .app-metrics .metric b {
+  font-variant-numeric: tabular-nums;
+}
+body.admin.admin-folio.admin-applications .filters {
+  gap: 12px;
+  margin-bottom: 18px;
+}
+body.admin.admin-folio.admin-applications .filters input,
+body.admin.admin-folio.admin-applications .filters select,
+body.admin.admin-folio.admin-applications .btn {
+  border-radius: 3px;
+}
+body.admin.admin-folio.admin-applications .panel.flush {
+  border-radius: 3px;
+  border: 1px solid rgba(9, 27, 40, 0.13);
+  background: #ffffff;
+  box-shadow: none;
+}
+body.admin.admin-folio.admin-applications table th {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #425464;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.13);
+}
+body.admin.admin-folio.admin-applications table td {
+  border-bottom: 1px solid rgba(9, 27, 40, 0.09);
+  font-variant-numeric: tabular-nums;
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+body.admin.admin-folio.admin-applications table tbody tr:hover td {
+  background: #faf8f4;
+}
+body.admin.admin-folio.admin-applications .badge {
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* Resort Application Page Polish (apply_resort.php · DESIGN.md tokens) */
+body.site.apply-page {
+  background: #f7f3ec;
+  color: #091b28;
+}
+body.site.apply-page .apply-head {
+  max-width: 780px;
+  margin: 24px auto 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.24);
+}
+body.site.apply-page .apply-head h1 {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  font-size: clamp(2rem, 3.6vw, 2.85rem);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  color: #091b28;
+  margin: 0;
+}
+body.site.apply-page .apply-head .page-sub {
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: #425464;
+  line-height: 1.5;
+}
+body.site.apply-page .apply-panel {
+  max-width: 780px;
+  margin: 0 auto 48px;
+  padding: 28px 32px;
+  background: #ffffff;
+  border: 1px solid rgba(9, 27, 40, 0.13);
+  border-radius: 3px;
+  box-shadow: none;
+}
+body.site.apply-page .apply-success h2 {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  font-size: 1.62rem;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  color: #091b28;
+  margin: 12px 0 10px;
+}
+body.site.apply-page .apply-success p {
+  line-height: 1.58;
+  color: #425464;
+}
+body.site.apply-page .apply-actions {
+  margin-top: 22px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+body.site.apply-page .grid-form {
+  gap: 16px 18px;
+}
+body.site.apply-page .grid-form label > span {
+  font-size: 13px;
+  font-weight: 600;
+  color: #091b28;
+}
+body.site.apply-page .grid-form input,
+body.site.apply-page .grid-form select,
+body.site.apply-page .grid-form textarea {
+  border-radius: 3px;
+  border: 1px solid rgba(9, 27, 40, 0.24);
+  background: #ffffff;
+  color: #091b28;
+  font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+body.site.apply-page .grid-form input:focus,
+body.site.apply-page .grid-form select:focus,
+body.site.apply-page .grid-form textarea:focus {
+  border-color: #065a6b;
+  outline: 2px solid rgba(6, 90, 107, 0.22);
+  outline-offset: 0;
+}
+body.site.apply-page .grid-form input[type="file"] {
+  padding: 8px 10px;
+  background: #faf8f4;
+}
+body.site.apply-page .grid-form input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 12px;
+  border: 1px solid rgba(9, 27, 40, 0.24);
+  border-radius: 3px;
+  background: #efe9de;
+  color: #091b28;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+body.site.apply-page .grid-form input[type="file"]::file-selector-button:hover {
+  background: #e6dfd1;
+}
+body.site.apply-page fieldset.cancel-terms {
+  border: 1px solid rgba(9, 27, 40, 0.13);
+  border-radius: 3px;
+  background: #faf8f4;
+  padding: 16px 18px 18px;
+}
+body.site.apply-page fieldset.cancel-terms legend {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #425464;
+  padding: 0 6px;
+}
+body.site.apply-page .btn {
+  border-radius: 3px;
+  box-shadow: none;
+}
+body.site.apply-page .btn.primary {
+  background: #a84217;
+  border-color: #a84217;
+  color: #ffffff;
+  height: 48px;
+  padding: 0 26px;
+}
+body.site.apply-page .btn.primary:hover {
+  background: #8d3510;
+  border-color: #8d3510;
+}
+body.site.apply-page .badge {
+  border-radius: 3px;
+}
+@media (max-width: 640px) {
+  body.site.apply-page .apply-panel {
+    padding: 20px 18px;
+  }
+}
+
+/* Clean sans-serif font override for apply_resort.php */
+body.site.apply-page,
+body.site.apply-page .grid-form input,
+body.site.apply-page .grid-form select,
+body.site.apply-page .grid-form textarea,
+body.site.apply-page .btn {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+body.site.apply-page .apply-head h1,
+body.site.apply-page .apply-success h2 {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+/* Compact Quick Actions Grid (admin/index.php) */
+body.admin.admin-folio.admin-dashboard .ws-quick-section {
+  margin: 0 0 18px;
+}
+body.admin.admin-folio.admin-dashboard .ws-quick-head {
+  margin: 0 0 10px;
+}
+body.admin.admin-folio.admin-dashboard .ws-quick-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+body.admin.admin-folio.admin-dashboard .ws-card {
+  padding: 13px 15px;
+  gap: 5px;
+}
+body.admin.admin-folio.admin-dashboard .ws-card-ico {
+  width: 30px;
+  height: 30px;
+}
+body.admin.admin-folio.admin-dashboard .ws-card-ico svg {
+  width: 16px;
+  height: 16px;
+}
+body.admin.admin-folio.admin-dashboard .ws-card .badge {
+  font-size: 10px;
+  padding: 2px 7px;
+}
+body.admin.admin-folio.admin-dashboard .ws-card h3 {
+  margin: 3px 0 0;
+  font-size: 1.02rem;
+  line-height: 1.2;
+}
+body.admin.admin-folio.admin-dashboard .ws-card-sub {
+  font-size: 12px;
+  line-height: 1.38;
+}
+body.admin.admin-folio.admin-dashboard .ws-card-go {
+  padding-top: 8px;
+  font-size: 12px;
+}
+@media (max-width: 1120px) {
+  body.admin.admin-folio.admin-dashboard .ws-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 580px) {
+  body.admin.admin-folio.admin-dashboard .ws-quick-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Customer Service Chat (Guest floating widget + Admin inbox · DESIGN.md tokens) */
+.gc-widget {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.gc-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #071926;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(4, 14, 22, 0.28);
+}
+.gc-fab:hover {
+  background: #065a6b;
+}
+.gc-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #a84217;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.gc-drawer {
+  width: min(360px, calc(100vw - 28px));
+  height: 460px;
+  max-height: calc(100vh - 90px);
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid rgba(9, 27, 40, 0.2);
+  border-radius: 6px;
+  box-shadow: 0 22px 48px rgba(4, 14, 22, 0.34);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.gc-drawer[hidden] { display: none; }
+.gc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #071926;
+  color: #ffffff;
+}
+.gc-head strong { display: block; font-size: 14px; }
+.gc-head small { color: #f4d6a8; font-size: 11.5px; }
+.gc-close {
+  background: transparent;
+  border: 0;
+  color: #cbd5e1;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.gc-log, .chat-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  background: #f7f3ec;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gc-empty {
+  margin: auto;
+  text-align: center;
+  font-size: 13px;
+  color: #425464;
+  padding: 12px;
+}
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 82%;
+}
+.chat-msg.is-me { align-self: flex-end; align-items: flex-end; }
+.chat-msg.is-them { align-self: flex-start; align-items: flex-start; }
+.chat-bubble {
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.chat-msg.is-me .chat-bubble {
+  background: #065a6b;
+  color: #ffffff;
+}
+.chat-msg.is-them .chat-bubble {
+  background: #ffffff;
+  color: #091b28;
+  border: 1px solid rgba(9, 27, 40, 0.13);
+}
+.chat-meta {
+  margin-top: 3px;
+  font-size: 11px;
+  color: #425464;
+}
+.gc-form {
+  padding: 10px 12px;
+  background: #ffffff;
+  border-top: 1px solid rgba(9, 27, 40, 0.13);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gc-ident {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.gc-form input, .gc-form textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid rgba(9, 27, 40, 0.22);
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.gc-send-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.gc-send-row textarea { resize: none; }
+
+/* Admin Customer Service Inbox (admin/messages.php) */
+body.admin.admin-folio.admin-messages .chat-inbox {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+  min-height: 520px;
+}
+body.admin.admin-folio.admin-messages .chat-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 620px;
+  overflow-y: auto;
+  border-radius: 3px;
+}
+body.admin.admin-folio.admin-messages .chat-item {
+  display: block;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.1);
+  color: #091b28;
+  text-decoration: none;
+}
+body.admin.admin-folio.admin-messages .chat-item:hover {
+  background: #faf8f4;
+}
+body.admin.admin-folio.admin-messages .chat-item.is-active {
+  background: #efe9de;
+}
+body.admin.admin-folio.admin-messages .chat-item.is-unread strong::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #a84217;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+body.admin.admin-folio.admin-messages .chat-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+body.admin.admin-folio.admin-messages .chat-item-prev {
+  margin: 4px 0 3px;
+  font-size: 12.5px;
+  color: #425464;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.admin.admin-folio.admin-messages .chat-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: 3px;
+  max-height: 620px;
+  overflow: hidden;
+}
+body.admin.admin-folio.admin-messages .chat-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.13);
+  background: #ffffff;
+}
+body.admin.admin-folio.admin-messages .chat-pane-head h2 { margin: 0; font-size: 1.15rem; }
+body.admin.admin-folio.admin-messages .chat-pane-head p { margin: 2px 0 0; font-size: 12.5px; }
+body.admin.admin-folio.admin-messages .chat-compose {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 12px 16px;
+  background: #ffffff;
+  border-top: 1px solid rgba(9, 27, 40, 0.13);
+}
+body.admin.admin-folio.admin-messages .chat-compose textarea {
+  flex: 1;
+  border-radius: 3px;
+  border: 1px solid rgba(9, 27, 40, 0.22);
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}
+@media (max-width: 860px) {
+  body.admin.admin-folio.admin-messages .chat-inbox {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Public Guest Notification Bell (.g-notif-menu) */
+.g-notif-menu { position: relative; }
+.g-notif-btn {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 3px;
+  border: 1px solid rgba(9, 27, 40, 0.18);
+  background: rgba(255, 255, 255, 0.9);
+  color: #091b28;
+  cursor: pointer;
+}
+.g-notif-btn::-webkit-details-marker { display: none; }
+.g-notif-menu .g-notif-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(340px, calc(100vw - 24px));
+  z-index: 95;
+  background: #ffffff;
+  color: #091b28;
+  border: 1px solid rgba(9, 27, 40, 0.2);
+  border-radius: 4px;
+  box-shadow: 0 18px 42px rgba(4, 14, 22, 0.24);
+  overflow: hidden;
+}
+.g-notif-menu .notif-kind.is-message { background: #e0f2fe; color: #065a6b; }
+.g-notif-menu .notif-kind.is-voucher { background: #fef3c7; color: #92400e; }
+.g-notif-menu .notif-kind.is-booking { background: #dcfce7; color: #166534; }
+
+/* Customer Messages Folio Polish (admin/messages.php · DESIGN.md tokens) */
+body.admin.admin-folio.admin-messages .filters {
+  gap: 12px;
+  margin-bottom: 18px;
+}
+body.admin.admin-folio.admin-messages .filters input,
+body.admin.admin-folio.admin-messages .filters select,
+body.admin.admin-folio.admin-messages .btn,
+body.admin.admin-folio.admin-messages .badge {
+  border-radius: 3px;
+}
+body.admin.admin-folio.admin-messages .chat-list,
+body.admin.admin-folio.admin-messages .chat-pane {
+  border: 1px solid rgba(9, 27, 40, 0.13);
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: none;
+}
+body.admin.admin-folio.admin-messages .chat-item {
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.09);
+  transition: background 0.14s ease;
+}
+body.admin.admin-folio.admin-messages .chat-item:hover {
+  background: #faf8f4;
+}
+body.admin.admin-folio.admin-messages .chat-item.is-active {
+  background: #efe9de;
+}
+body.admin.admin-folio.admin-messages .chat-item small,
+body.admin.admin-folio.admin-messages .chat-meta {
+  font-variant-numeric: tabular-nums;
+  color: #425464;
+}
+body.admin.admin-folio.admin-messages .chat-pane-head {
+  padding: 15px 20px;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.13);
+}
+body.admin.admin-folio.admin-messages .chat-pane-head h2 {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #091b28;
+}
+body.admin.admin-folio.admin-messages .chat-pane-head p {
+  color: #425464;
+  font-variant-numeric: tabular-nums;
+}
+body.admin.admin-folio.admin-messages .chat-log {
+  padding: 16px 18px;
+  background: #f7f3ec;
+}
+body.admin.admin-folio.admin-messages .chat-bubble {
+  border-radius: 3px;
+  padding: 10px 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+body.admin.admin-folio.admin-messages .chat-msg.is-me .chat-bubble {
+  background: #065a6b;
+  color: #ffffff;
+}
+body.admin.admin-folio.admin-messages .chat-msg.is-them .chat-bubble {
+  background: #ffffff;
+  color: #091b28;
+  border: 1px solid rgba(9, 27, 40, 0.13);
+}
+body.admin.admin-folio.admin-messages .chat-compose {
+  padding: 14px 18px;
+  gap: 12px;
+  border-top: 1px solid rgba(9, 27, 40, 0.13);
+}
+body.admin.admin-folio.admin-messages .chat-compose textarea {
+  border-radius: 3px;
+  border: 1px solid rgba(9, 27, 40, 0.24);
+  color: #091b28;
+}
+body.admin.admin-folio.admin-messages .chat-compose textarea:focus {
+  border-color: #065a6b;
+  outline: 2px solid rgba(6, 90, 107, 0.22);
+  outline-offset: 0;
+}

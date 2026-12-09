@@ -4,15 +4,22 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/layout.php';
 
 $staffMember = require_login($pdo, true);
+if (!is_main_super($staffMember)) {
+    flash('Only the main super admin can open platform settings.', 'error');
+    redirect('platform.php');
+}
 $self = 'platform_settings.php';
 
-$acctStmt = $pdo->prepare('SELECT staff_id, full_name, email, role FROM staff WHERE staff_id = ?');
+$acctStmt = $pdo->prepare('SELECT staff_id, full_name, first_name, middle_name, last_name, email, role FROM staff WHERE staff_id = ?');
 $acctStmt->execute([(int)$staffMember['staff_id']]);
 $superAcct = $acctStmt->fetch() ?: [
-    'staff_id'  => (int)$staffMember['staff_id'],
-    'full_name' => (string)($staffMember['full_name'] ?? ''),
-    'email'     => '',
-    'role'      => (string)($staffMember['role'] ?? 'Platform Administrator'),
+    'staff_id'    => (int)$staffMember['staff_id'],
+    'full_name'   => (string)($staffMember['full_name'] ?? ''),
+    'first_name'  => '',
+    'middle_name' => '',
+    'last_name'   => '',
+    'email'       => '',
+    'role'        => (string)($staffMember['role'] ?? 'Platform Administrator'),
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -21,14 +28,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         if ($action === 'save_account') {
-            $fullName = trim((string)($_POST['full_name'] ?? ''));
-            $email    = strtolower(trim((string)($_POST['email'] ?? '')));
-            $role     = trim((string)($_POST['role'] ?? ''));
-            $newPass  = (string)($_POST['new_password'] ?? '');
-            $confPass = (string)($_POST['confirm_password'] ?? '');
+            $lastName  = trim((string)($_POST['last_name'] ?? ''));
+            $firstName = trim((string)($_POST['first_name'] ?? ''));
+            $midName   = trim((string)($_POST['middle_name'] ?? ''));
+            $fullName  = format_full_name($firstName, $midName, $lastName);
+            $email     = strtolower(trim((string)($_POST['email'] ?? '')));
+            $role      = trim((string)($_POST['role'] ?? ''));
+            $newPass   = (string)($_POST['new_password'] ?? '');
+            $confPass  = (string)($_POST['confirm_password'] ?? '');
 
-            if ($fullName === '' || mb_strlen($fullName) > 120) {
-                throw new RuntimeException('Enter your full name (under 120 characters).');
+            if ($lastName === '' || $firstName === '' || mb_strlen($lastName) > 60 || mb_strlen($firstName) > 60 || mb_strlen($midName) > 60) {
+                throw new RuntimeException('Enter your first name and last name (each under 60 characters).');
             }
             if ($email === '' || mb_strlen($email) > 120 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 throw new RuntimeException('Enter a valid sign-in email address.');
@@ -51,14 +61,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('New password and confirmation do not match.');
                 }
                 $hash = password_hash($newPass, PASSWORD_DEFAULT);
-                $pdo->prepare('UPDATE staff SET full_name = ?, email = ?, role = ?, password_hash = ? WHERE staff_id = ?')
-                    ->execute([$fullName, $email, $role, $hash, (int)$superAcct['staff_id']]);
+                $pdo->prepare('UPDATE staff SET full_name = ?, first_name = ?, middle_name = ?, last_name = ?, email = ?, role = ?, password_hash = ? WHERE staff_id = ?')
+                    ->execute([$fullName, $firstName, $midName !== '' ? $midName : null, $lastName, $email, $role, $hash, (int)$superAcct['staff_id']]);
                 unset($_SESSION['default_password']);
                 flash('Super admin profile and password updated.');
+                audit_log($pdo, $staffMember, 'super_profile_update', 'Updated Super admin profile and password', 'staff', (int)$superAcct['staff_id']);
             } else {
-                $pdo->prepare('UPDATE staff SET full_name = ?, email = ?, role = ? WHERE staff_id = ?')
-                    ->execute([$fullName, $email, $role, (int)$superAcct['staff_id']]);
+                $pdo->prepare('UPDATE staff SET full_name = ?, first_name = ?, middle_name = ?, last_name = ?, email = ?, role = ? WHERE staff_id = ?')
+                    ->execute([$fullName, $firstName, $midName !== '' ? $midName : null, $lastName, $email, $role, (int)$superAcct['staff_id']]);
                 flash('Super admin profile saved.');
+                audit_log($pdo, $staffMember, 'super_profile_update', 'Updated Super admin profile', 'staff', (int)$superAcct['staff_id']);
             }
             redirect($self);
         }
@@ -71,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $heroSubtitle  = trim((string)($_POST['platform_hero_subtitle'] ?? ''));
         $contactEmail  = trim((string)($_POST['platform_email'] ?? ''));
         $contactPhone  = trim((string)($_POST['platform_phone'] ?? ''));
-        $officeAddress = trim((string)($_POST['platform_address'] ?? ''));
+        $officeAddress = address_compose($_POST, 'paddr_', 'platform_address');
         $maxAdvance    = trim((string)($_POST['max_advance_days'] ?? '365'));
         $maxNights     = trim((string)($_POST['max_nights'] ?? '30'));
         $maxRooms      = trim((string)($_POST['max_rooms_per_booking'] ?? '4'));
@@ -173,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($pairs as $k => $val) {
             platform_setting_set($pdo, $k, $val);
         }
+        audit_log($pdo, $staffMember, 'platform_settings', 'Updated platform settings');
         flash('Platform settings saved.');
     } catch (RuntimeException $e) {
         flash($e->getMessage(), 'error');
@@ -213,9 +226,10 @@ admin_start('Platform settings', 'platform_settings');
     <label><span>Support / contact phone</span>
       <input name="platform_phone" value="<?= h((string)($config['platform_phone'] ?? '')) ?>" maxlength="40" placeholder="e.g. +63 917 000 0000">
     </label>
-    <label class="wide"><span>Office / headquarters address <small class="muted">(optional)</small></span>
-      <input name="platform_address" value="<?= h((string)($config['platform_address'] ?? '')) ?>" maxlength="200" placeholder="e.g. Zamboanga City / Metro Manila, Philippines">
-    </label>
+    <fieldset class="cancel-terms wide">
+      <legend>Office / headquarters address <small class="muted">(optional — Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
+      <?= address_fields_html(address_parse((string)($config['platform_address'] ?? '')), 'paddr_', false, true) ?>
+    </fieldset>
 
     <fieldset class="cancel-terms wide">
       <legend>Main landing page hero &amp; background photo</legend>
@@ -295,8 +309,14 @@ admin_start('Platform settings', 'platform_settings');
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="save_account">
 
-    <label><span>Full name</span>
-      <input name="full_name" value="<?= h((string)$superAcct['full_name']) ?>" maxlength="120" required>
+    <label><span>Last name</span>
+      <input name="last_name" value="<?= h((string)($superAcct['last_name'] ?? '')) ?>" maxlength="60" required>
+    </label>
+    <label><span>First name</span>
+      <input name="first_name" value="<?= h((string)($superAcct['first_name'] ?? '')) ?>" maxlength="60" required>
+    </label>
+    <label><span>Middle name <small class="muted">(optional)</small></span>
+      <input name="middle_name" value="<?= h((string)($superAcct['middle_name'] ?? '')) ?>" maxlength="60">
     </label>
     <label><span>Sign-in email</span>
       <input type="email" name="email" value="<?= h((string)$superAcct['email']) ?>" maxlength="120" required>

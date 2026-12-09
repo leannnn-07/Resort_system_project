@@ -183,13 +183,6 @@ if ($rid > 0 && !$res) {
     flash('That resort no longer exists.', 'error');
     redirect('resorts.php');
 }
-if (!$res) {
-    $activeCount = (int)$pdo->query('SELECT COUNT(*) FROM resort WHERE archived_at IS NULL')->fetchColumn();
-    if ($activeCount >= MAX_PLATFORM_RESORTS) {
-        flash('Maximum of ' . MAX_PLATFORM_RESORTS . ' resorts reached across the Philippines. Archive an existing resort before adding a new one.', 'error');
-        redirect('resorts.php');
-    }
-}
 $step = (int)($_GET['step'] ?? $_POST['step'] ?? 1);
 $step = ($res && isset($STEPS[$step])) ? $step : 1;
 $key  = $STEPS[$step][0];
@@ -210,22 +203,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($step === 1) {
             $d = resort_read_post($_POST + ['checkin_time' => $res['checkin_time'] ?? '2:00 PM', 'checkout_time' => $res['checkout_time'] ?? '12:00 NN']);
+            $igPost   = ucfirst(strtolower(trim((string)($_POST['loc_island_group'] ?? ''))));
+            $islGroup = in_array($igPost, ['Luzon', 'Visayas', 'Mindanao'], true)
+                ? $igPost
+                : infer_island_group($d['region'], $d['province'], $d['location']);
+            $myIsl    = super_island_scope($staffMember);
+            if ($myIsl !== null && $islGroup !== $myIsl) {
+                throw new RuntimeException("You can only create or edit resorts located in $myIsl.");
+            }
             if (!$res) {
                 $slug = unique_slug($pdo, (string)$d['name']);
                 $cover = resort_save_cover($slug);
-                $pdo->prepare('INSERT INTO resort (slug, name, tagline, description, location, province, region, theme, hero_image, is_active, sort_order)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(r.sort_order), 0) + 1 FROM resort r))')
-                    ->execute([$slug, $d['name'], $d['tagline'], $d['description'], $d['location'], $d['province'], $d['region'], $d['theme'], $cover]);
+                $pdo->prepare('INSERT INTO resort (slug, name, tagline, description, location, province, region, island_group, latitude, longitude, theme, hero_image, is_active, sort_order)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(r.sort_order), 0) + 1 FROM resort r))')
+                    ->execute([$slug, $d['name'], $d['tagline'], $d['description'], $d['location'], $d['province'], $d['region'], $islGroup, $d['latitude'], $d['longitude'], $d['theme'], $cover]);
                 $rid = (int)$pdo->lastInsertId();
                 flash('“' . $d['name'] . '” is saved as a hidden draft. It only goes live when you finish the last step.');
             } else {
                 $cover = resort_save_cover($res['slug']);
-                $vals = [$d['name'], $d['tagline'], $d['description'], $d['location'], $d['province'], $d['region'], $d['theme']];
+                $vals = [$d['name'], $d['tagline'], $d['description'], $d['location'], $d['province'], $d['region'], $islGroup, $d['latitude'], $d['longitude'], $d['theme']];
                 if ($cover !== null) {
                     $vals[] = $cover;
                 }
                 $vals[] = $rid;
-                $pdo->prepare('UPDATE resort SET name = ?, tagline = ?, description = ?, location = ?, province = ?, region = ?, theme = ?' . ($cover !== null ? ', hero_image = ?' : '') . ' WHERE resort_id = ?')->execute($vals);
+                $pdo->prepare('UPDATE resort SET name = ?, tagline = ?, description = ?, location = ?, province = ?, region = ?, island_group = ?, latitude = ?, longitude = ?, theme = ?' . ($cover !== null ? ', hero_image = ?' : '') . ' WHERE resort_id = ?')->execute($vals);
                 flash('Saved.');
             }
             redirect($self . '?id=' . $rid . '&step=2');
@@ -315,18 +316,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Draft saved. Pick it up again any time from All resorts.');
                 redirect('resorts.php');
             }
-            $mName = trim((string)($_POST['mgr_name'] ?? ''));
+            $mLast  = trim((string)($_POST['mgr_last_name'] ?? ''));
+            $mFirst = trim((string)($_POST['mgr_first_name'] ?? ''));
+            $mMid   = trim((string)($_POST['mgr_middle_name'] ?? ''));
+            $mName  = ($mFirst !== '' || $mLast !== '') ? format_full_name($mFirst, $mMid, $mLast) : '';
             $mEmail = strtolower(trim((string)($_POST['mgr_email'] ?? '')));
-            $mPass = (string)($_POST['mgr_password'] ?? '');
-            $wantsAdmin = $mName !== '' || $mEmail !== '' || $mPass !== '';
-            if ($wantsAdmin && ($mName === '' || !filter_var($mEmail, FILTER_VALIDATE_EMAIL) || strlen($mPass) < 8)) {
-                throw new RuntimeException('For a resort admin account give a name, a valid email and a password of at least 8 characters.');
+            $mPass  = (string)($_POST['mgr_password'] ?? '');
+            $wantsAdmin = $mLast !== '' || $mFirst !== '' || $mEmail !== '' || $mPass !== '';
+            if ($wantsAdmin && ($mLast === '' || $mFirst === '' || !filter_var($mEmail, FILTER_VALIDATE_EMAIL) || strlen($mPass) < 8)) {
+                throw new RuntimeException('For a resort admin account give a last name, first name, valid email, and password of at least 8 characters.');
             }
             $pdo->beginTransaction();
             $pdo->prepare('UPDATE resort SET is_active = ? WHERE resort_id = ?')->execute([empty($_POST['is_active']) ? 0 : 1, $rid]);
             if ($wantsAdmin) {
-                $pdo->prepare('INSERT INTO staff (resort_id, full_name, role, access, email, password_hash) VALUES (?, ?, ?, ?, ?, ?)')
-                    ->execute([$rid, $mName, 'Resort admin', 'Admin', $mEmail, password_hash($mPass, PASSWORD_DEFAULT)]);
+                $pdo->prepare('INSERT INTO staff (resort_id, full_name, first_name, middle_name, last_name, role, access, email, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$rid, $mName, $mFirst, $mMid !== '' ? $mMid : null, $mLast, 'Resort admin', 'Admin', $mEmail, password_hash($mPass, PASSWORD_DEFAULT)]);
             }
             $pdo->commit();
             $_SESSION['admin_resort'] = $rid;
@@ -594,7 +598,9 @@ if ($step === 1):
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?>
     <label class="check wide"><input type="checkbox" name="is_active" value="1"<?= $openDefault ? ' checked' : '' ?>><span>Open for bookings and show this resort on the resort directory</span></label>
     <h3 class="wide form-section">First resort admin account <small>(optional)</small></h3>
-    <label><span>Name</span><input name="mgr_name" placeholder="e.g. Dan Flores" maxlength="80" value="<?= h($form['mgr_name'] ?? '') ?>"></label>
+    <label><span>Last name</span><input name="mgr_last_name" placeholder="e.g. Flores" maxlength="60" value="<?= h($form['mgr_last_name'] ?? '') ?>"></label>
+    <label><span>First name</span><input name="mgr_first_name" placeholder="e.g. Dan" maxlength="60" value="<?= h($form['mgr_first_name'] ?? '') ?>"></label>
+    <label><span>Middle name <small>(optional)</small></span><input name="mgr_middle_name" placeholder="e.g. Reyes" maxlength="60" value="<?= h($form['mgr_middle_name'] ?? '') ?>"></label>
     <label><span>Email (for logging in)</span><input type="email" name="mgr_email" placeholder="e.g. manager@yourresort.com" maxlength="120" value="<?= h($form['mgr_email'] ?? '') ?>"></label>
     <label><span>Password</span><input type="password" name="mgr_password" autocomplete="new-password" minlength="8" placeholder="Min. 8 characters"></label>
     <div class="actions wide wiz-actions">

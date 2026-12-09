@@ -40,6 +40,10 @@ if (!$problems) {
     if (!$singleResort && $activeLoc !== '') {
         $resortList = array_values(array_filter($resortList, fn($r) => resort_matches_location($r, $activeLoc)));
     }
+    if (!$singleResort) {
+        $reqScope = $mode === 'cottage' ? 'Cottage' : 'Rooms';
+        $resortList = array_values(array_filter($resortList, fn($r) => resort_closed_for_stay($pdo, (int)$r['resort_id'], $in, $out, $reqScope) === null));
+    }
 
     foreach ($resortList as $rRow) {
         with_resort($rRow, function () use ($pdo, $rRow, $mode, $in, $out, $adults, $children, &$allCottages, &$allRooms): void {
@@ -113,12 +117,17 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
   </p>
 
   <?php
-    $bookable = 0;
+    $availCottages = [];
+    $unavailCottages = [];
     foreach ($allCottages as $c) {
         if ((int)$c['free'] > 0 && $guests <= (int)$c['max_guests']) {
-            $bookable++;
+            $availCottages[] = $c;
+        } else {
+            $unavailCottages[] = $c;
         }
     }
+    $bookable = count($availCottages);
+    $showCottages = $bookable > 0 ? $availCottages : $allCottages;
   ?>
   <?php if (!$allCottages): ?>
     <div class="notice" role="status">
@@ -132,7 +141,7 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
   <?php endif; ?>
 
   <div class="type-list">
-    <?php foreach ($allCottages as $c):
+    <?php foreach ($showCottages as $c):
         $rRow  = $c['resort'];
         $slug  = (string)$rRow['slug'];
         $free  = (int)$c['free'];
@@ -207,13 +216,18 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
   </p>
 
   <?php
-  $bookable = 0;
+  $availRooms = [];
+  $unavailRooms = [];
   foreach ($allRooms as $t) {
       $need = rooms_needed($guests, (int)$t['max_occupancy']);
       if ((int)$t['free_rooms'] >= $need && $need <= $config['max_rooms_per_booking']) {
-          $bookable++;
+          $availRooms[] = $t;
+      } else {
+          $unavailRooms[] = $t;
       }
   }
+  $bookable = count($availRooms);
+  $showRooms = $bookable > 0 ? $availRooms : $allRooms;
   ?>
   <?php if ($bookable === 0): ?>
     <div class="notice error" role="alert">
@@ -222,7 +236,7 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
   <?php endif; ?>
 
   <div class="type-list">
-    <?php foreach ($allRooms as $t):
+    <?php foreach ($showRooms as $t):
         $rRow    = $t['resort'];
         $slug    = (string)$rRow['slug'];
         $free    = (int)$t['free_rooms'];

@@ -43,6 +43,32 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $rows = $stmt->fetchAll();
 
+if (($_GET['export'] ?? '') === 'csv') {
+    $csvRows = [];
+    foreach ($rows as $r) {
+        $balance = max(0, (float)$r['total_amount'] - (float)$r['paid']);
+        $csvRows[] = [
+            $r['booking_ref'],
+            $r['guest'],
+            $r['email'] ?? '',
+            $r['rooms'] ?? $r['booking_scope'],
+            (int)$r['num_guests'],
+            $r['check_in_date'],
+            $r['check_out_date'],
+            $r['status'],
+            $r['source'] ?? 'Online',
+            number_format((float)$r['total_amount'], 2, '.', ''),
+            number_format((float)$r['paid'], 2, '.', ''),
+            number_format($balance, 2, '.', ''),
+        ];
+    }
+    send_csv(
+        'reservations-' . date('Y-m-d') . '.csv',
+        ['Ref', 'Guest', 'Email', 'Stay', 'Guests', 'Check-in', 'Check-out', 'Status', 'Source', 'Total', 'Paid', 'Balance'],
+        $csvRows
+    );
+}
+
 admin_start('Reservations', 'reservations');
 ?>
 <?php
@@ -51,7 +77,8 @@ $subLabel = $filter === 'arrivals'
     : ($filter === 'departures'
         ? 'Today’s departures · ' . plural(count($rows), 'reservation')
         : (($q !== '' || $status !== '') ? plural(count($rows), 'reservation') . ' match' . (count($rows) === 1 ? 'es' : '') : ''));
-admin_head('Reservations', $subLabel, '<a class="btn primary" href="reservation_new.php" data-qb-toggle aria-expanded="false" aria-controls="qb-panel">New reservation</a>'); ?>
+$exportUrl = 'reservations.php?' . http_build_query(array_filter(['q' => $q, 'status' => $status, 'filter' => $filter, 'export' => 'csv']));
+admin_head('Reservations', $subLabel, '<div class="act-group"><a class="btn" href="' . h($exportUrl) . '">Export CSV</a><a class="btn primary" href="reservation_new.php" data-qb-toggle aria-expanded="false" aria-controls="qb-panel">New reservation</a></div>'); ?>
 
 <?= admin_quick_book_bar(true) ?>
 

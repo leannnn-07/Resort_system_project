@@ -179,13 +179,8 @@ admin_start($dashTitle, 'index');
 ?>
 <?php admin_head($dashTitle, $dashSub); ?>
 
+<?php if ($isSuper): ?>
 <section class="ws-quick-section" aria-label="Quick actions">
-  <?php if (!$isSuper): ?>
-  <div class="ws-quick-head">
-    <h2>Quick actions</h2>
-    <span class="muted">Jump straight to any section of <?= h($config['resort']) ?></span>
-  </div>
-  <?php endif; ?>
   <div class="ws-quick-grid">
     <a class="ws-card" href="reservations.php">
       <div class="ws-card-top">
@@ -272,6 +267,18 @@ admin_start($dashTitle, 'index');
       <span class="ws-card-go">Manage staff &rarr;</span>
     </a>
 
+    <?php if (!$isSuper): ?>
+    <a class="ws-card" href="analytics.php">
+      <div class="ws-card-top">
+        <span class="ws-card-ico" aria-hidden="true"><?= icon('chart', 20) ?></span>
+        <span class="badge confirmed">Insights</span>
+      </div>
+      <h3>Reports</h3>
+      <p class="ws-card-sub">View your resort&rsquo;s booking volume, revenue, status mix, and recent bookings.</p>
+      <span class="ws-card-go">Open reports &rarr;</span>
+    </a>
+    <?php endif; ?>
+
     <?php if ($isSuper): ?>
     <a class="ws-card" href="settings.php">
       <div class="ws-card-top">
@@ -286,14 +293,14 @@ admin_start($dashTitle, 'index');
     <?php endif; ?>
   </div>
 </section>
+<?php endif; ?>
 
 <?php if (!$isSuper): ?>
 <div class="dash-grid">
   <section class="card hero-card" aria-labelledby="hero-h">
     <div>
-      <p class="eyebrow">Today at <?= h($config['resort']) ?></p>
       <h2 class="big" id="hero-h">Welcome back,<br><?= h($first) ?></h2>
-      <p class="muted"><?= $occupied ?> of <?= $totalRooms ?> rooms are occupied tonight.</p>
+      <p class="muted">Today at <?= h($config['resort']) ?> &middot; <?= $occupied ?> of <?= $totalRooms ?> rooms are occupied tonight.</p>
       <a class="btn primary" href="reservation_new.php">New reservation</a>
     </div>
     <div class="metric-strip" aria-label="Today at a glance">
@@ -310,19 +317,19 @@ admin_start($dashTitle, 'index');
     <svg viewBox="0 0 <?= $W ?> <?= $H ?>" role="img" aria-label="Line chart of occupied rooms per night">
       <defs>
         <linearGradient id="occFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#0b7f97" stop-opacity="0.22"/>
-          <stop offset="1" stop-color="#0b7f97" stop-opacity="0"/>
+          <stop offset="0" stop-color="#065a6b" stop-opacity="0.20"/>
+          <stop offset="1" stop-color="#065a6b" stop-opacity="0"/>
         </linearGradient>
       </defs>
       <?php foreach ([0, 0.5, 1] as $f):
           $gy = $padT + ($H - $padT - $padB) * (1 - $f); ?>
-        <line x1="<?= $padL ?>" x2="<?= $W - $padR ?>" y1="<?= round($gy, 1) ?>" y2="<?= round($gy, 1) ?>" stroke="rgba(15,46,72,0.1)" stroke-dasharray="3 4"/>
+        <line x1="<?= $padL ?>" x2="<?= $W - $padR ?>" y1="<?= round($gy, 1) ?>" y2="<?= round($gy, 1) ?>" stroke="rgba(9,27,40,0.13)" stroke-dasharray="3 4"/>
         <text class="chart-t" x="<?= $padL - 6 ?>" y="<?= round($gy + 3, 1) ?>" text-anchor="end"><?= (int)round($yMax * $f) ?></text>
       <?php endforeach; ?>
       <path d="<?= $areaPath ?>" fill="url(#occFill)"/>
-      <path d="<?= $linePath ?>" fill="none" stroke="#0b7f97" stroke-width="2.2" stroke-linecap="round"/>
-      <circle cx="<?= round($pts[$peak][0], 1) ?>" cy="<?= round($pts[$peak][1], 1) ?>" r="4" fill="#ffffff" stroke="#0b7f97" stroke-width="2.2"/>
-      <rect x="<?= round($bubbleX, 1) ?>" y="<?= round($bubbleY, 1) ?>" width="28" height="19" rx="6" fill="#0f2e48"/>
+      <path d="<?= $linePath ?>" fill="none" stroke="#065a6b" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="<?= round($pts[$peak][0], 1) ?>" cy="<?= round($pts[$peak][1], 1) ?>" r="4" fill="#ffffff" stroke="#065a6b" stroke-width="2.2"/>
+      <rect x="<?= round($bubbleX, 1) ?>" y="<?= round($bubbleY, 1) ?>" width="28" height="19" rx="3" fill="#091b28"/>
       <text x="<?= round($bubbleX + 14, 1) ?>" y="<?= round($bubbleY + 13, 1) ?>" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff"><?= (int)$occ[$peak] ?></text>
       <text class="chart-t" x="<?= $padL ?>" y="<?= $H - 6 ?>"><?= h(date('M j', strtotime($today))) ?></text>
       <text class="chart-t" x="<?= round(($padL + $W - $padR) / 2) ?>" y="<?= $H - 6 ?>" text-anchor="middle"><?= h(date('M j', strtotime(add_days($today, 7)))) ?></text>
@@ -342,7 +349,7 @@ admin_start($dashTitle, 'index');
           </div>
         </div>
         <?php if ($spark): ?>
-          <svg viewBox="0 0 120 36" role="img" aria-label="Recent booking totals"><path d="<?= $spark ?>" fill="none" stroke="#0b7f97" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 120 36" role="img" aria-label="Recent booking totals"><path d="<?= $spark ?>" fill="none" stroke="#065a6b" stroke-width="2.2" stroke-linecap="round"/></svg>
         <?php endif; ?>
       </a>
     <?php else: ?>
@@ -352,7 +359,7 @@ admin_start($dashTitle, 'index');
 </div>
 
 <?php if ($pending): ?>
-<section class="card list-card" style="margin-bottom:12px">
+<section class="card list-card">
   <div class="list-head"><h2>Needs confirmation</h2><span class="muted"><?= count($pending) ?> waiting</span></div>
   <?php reservation_rows($pending, 'Status'); ?>
 </section>

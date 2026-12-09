@@ -75,13 +75,38 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $rows = $stmt->fetchAll();
 
+if (($_GET['export'] ?? '') === 'csv') {
+    $csvRows = [];
+    foreach ($rows as $r) {
+        $csvRows[] = [
+            $r['payment_date'],
+            $r['booking_ref'],
+            $r['guest'],
+            $r['method'],
+            $r['reference_no'] ?? '',
+            $r['sender_name'] ?? '',
+            number_format((float)$r['amount'], 2, '.', ''),
+            $r['payment_status'],
+            $r['booking_status'],
+            $r['approver_name'] ?? '',
+        ];
+    }
+    send_csv(
+        'payments-' . date('Y-m-d') . '.csv',
+        ['Date', 'Booking Ref', 'Guest', 'Method', 'Reference No.', 'Sender', 'Amount', 'Payment Status', 'Booking Status', 'Verified / Recorded By'],
+        $csvRows
+    );
+}
+
 admin_start('Payment records', 'records');
 ?>
-<?php admin_head(
+<?php $exportUrl = 'records.php?' . http_build_query(array_filter(['q' => $q, 'status' => $status, 'method' => $method, 'period' => $period, 'export' => 'csv']));
+admin_head(
     'Payment records',
     ($q !== '' || $status !== '' || $method !== '')
         ? plural(count($rows), 'record') . ' shown'
-        : ''
+        : '',
+    '<a class="btn" href="' . h($exportUrl) . '">Export CSV</a>'
 ); ?>
 
 <div class="metric-strip is-grid" style="margin-bottom:14px" aria-label="Payment totals">

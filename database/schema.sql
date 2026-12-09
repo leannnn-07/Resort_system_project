@@ -6,7 +6,7 @@ CREATE DATABASE IF NOT EXISTS resort_db CHARACTER SET utf8mb4 COLLATE utf8mb4_un
 USE resort_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS platform_setting, staff_notification_read, staff_notification, resort_photo, review_media, review, password_reset, reservation_companion, payment, reservation_service, reservation_cottage, reservation_pool, reservation_room,
+DROP TABLE IF EXISTS resort_closure, platform_setting, staff_notification_read, staff_notification, resort_photo, review_media, review, password_reset, reservation_companion, payment, reservation_service, reservation_cottage, reservation_pool, reservation_room,
                      voucher, resort_discount, reservation, rate_limit, price_item, service, room, room_type, pool, building, staff, guest, resort;
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -20,6 +20,8 @@ CREATE TABLE resort (
   location        VARCHAR(220) NULL,
   province        VARCHAR(80)  NULL,
   region          VARCHAR(80)  NULL,
+  latitude        DECIMAL(9,6) NULL,
+  longitude       DECIMAL(9,6) NULL,
   theme           VARCHAR(20)  NOT NULL DEFAULT 'ocean',   -- colour theme: ocean, lagoon, pine, sunset, forest, dusk
   hero_image      VARCHAR(120) NULL,                  -- optional photo inside assets/, for example resorts/azzura-beach.jpg
   contact_email   VARCHAR(120) NULL,
@@ -362,6 +364,18 @@ CREATE TABLE platform_setting (
   setting_key   VARCHAR(64) PRIMARY KEY,
   setting_value TEXT NULL,
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- Specific dates when a resort is not operating (blocks bookings and shows a closure notice on the site).
+CREATE TABLE resort_closure (
+  closure_id INT AUTO_INCREMENT PRIMARY KEY,
+  resort_id  INT NOT NULL,
+  start_date DATE NOT NULL,
+  end_date   DATE NOT NULL,
+  reason     VARCHAR(160) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_rc_resort_dates (resort_id, start_date, end_date),
+  CONSTRAINT fk_rc_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------- Sample data: 5 resorts (all staff passwords: admin123, change them in Admin > Staff) ----------

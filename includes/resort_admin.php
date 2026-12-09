@@ -64,6 +64,17 @@ function resort_read_post(array $post): array
     }
     $reg = trim((string)($post['region'] ?? ''));
     $d['region'] = $reg !== '' ? mb_substr($reg, 0, 80) : null;
+    foreach (['latitude' => 90.0, 'longitude' => 180.0] as $gk => $maxAbs) {
+        $gv = trim((string)($post[$gk] ?? ''));
+        if ($gv !== '') {
+            if (!is_numeric($gv) || abs((float)$gv) > $maxAbs) {
+                throw new RuntimeException(ucfirst($gk) . ' must be a valid coordinate between -' . $maxAbs . ' and ' . $maxAbs . '.');
+            }
+            $d[$gk] = round((float)$gv, 6);
+        } else {
+            $d[$gk] = null;
+        }
+    }
     $d['location'] = $loc;
     if ($d['contact_email'] !== null && !filter_var($d['contact_email'], FILTER_VALIDATE_EMAIL)) {
         throw new RuntimeException('Enter a valid contact email.');
@@ -139,12 +150,18 @@ function resort_form_fields(array $r = []): void
 {
     $v = fn(string $k, string $def = '') => h($r[$k] ?? $def);
     $locParts = address_parse((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
+    if (!empty($r['island_group'])) {
+        $locParts['island_group'] = (string)$r['island_group'];
+    }
     ?>
     <label class="wide"><span>Resort name</span><input placeholder="e.g. Hannah’s Nature Camp" name="name" value="<?= $v('name') ?>" maxlength="80" required></label>
     <fieldset class="cancel-terms wide">
-      <legend>Complete resort address <small class="muted">(Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
+      <legend>Complete resort address <small class="muted">(Island group, Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
       <?= address_fields_html($locParts, 'loc_', true, true) ?>
-      <label class="wide" style="margin-top:8px"><span>Region <small class="muted">(optional, e.g. Region IX / Region VI / MIMAROPA)</small></span><input placeholder="e.g. Region IX (Zamboanga Peninsula)" name="region" value="<?= $v('region') ?>" maxlength="80"></label>
+      <div class="grid-form two-col" style="margin-top:8px">
+        <label><span>Latitude <small class="muted">(optional, for exact map pin)</small></span><input type="number" step="0.000001" min="-90" max="90" name="latitude" value="<?= $v('latitude') ?>" placeholder="e.g. 6.915420"></label>
+        <label><span>Longitude <small class="muted">(optional, for exact map pin)</small></span><input type="number" step="0.000001" min="-180" max="180" name="longitude" value="<?= $v('longitude') ?>" placeholder="e.g. 122.052810"></label>
+      </div>
     </fieldset>
     <label class="wide"><span>Tagline</span><input placeholder="e.g. Rest by the lake" name="tagline" value="<?= $v('tagline') ?>" maxlength="160"></label>
     <label class="wide"><span>About the resort</span><textarea name="description" rows="3" maxlength="1000"><?= $v('description') ?></textarea></label>

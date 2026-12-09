@@ -1,4 +1,4 @@
-// Date pickers: keep check-out after check-in and show the number of nights.
+﻿// Date pickers: keep check-out after check-in and show the number of nights.
 (function () {
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -454,7 +454,7 @@
 
   form.addEventListener('submit', function () {
     var sending = [].some.call(form.querySelectorAll('input[type="file"]'), function (i) { return i.files && i.files.length; });
-    if (sending && btn) { btn.disabled = true; btn.textContent = 'Uploading, please wait…'; }
+    if (sending && btn) { btn.disabled = true; btn.textContent = 'Uploading, please waitâ€¦'; }
   });
   window.addEventListener('pageshow', function () { if (btn) { btn.disabled = false; btn.textContent = label; } });
 })();
@@ -750,7 +750,7 @@
     var a = document.createElement('a');
     a.className = 'notif-toast';
     a.href = item.href;
-    a.innerHTML = '<strong>' + esc(item.title) + '</strong><small>' + esc(item.body) + (item.resort_name ? ' · ' + esc(item.resort_name) : '') + '</small>';
+    a.innerHTML = '<strong>' + esc(item.title) + '</strong><small>' + esc(item.body) + (item.resort_name ? ' Â· ' + esc(item.resort_name) : '') + '</small>';
     document.body.appendChild(a);
     setTimeout(function () { if (a.parentNode) a.remove(); }, 7000);
   }
@@ -912,7 +912,7 @@
   });
 })();
 
-// Homepage full-bleed hero slideshow with animated progress bars (Disney Cruise–style).
+// Homepage full-bleed hero slideshow with animated progress bars (Disney Cruiseâ€“style).
 (function () {
   var root = document.querySelector('[data-hero-slider]');
   if (!root) return;
@@ -1026,7 +1026,7 @@ document.addEventListener('click', function (e) {
 })();
 
 
-// Editorial magazine homepage (index.php · body.home-lp): sticky header transition & directory tabs.
+// Editorial magazine homepage (index.php Â· body.home-lp): sticky header transition & directory tabs.
 (function () {
   if (!document.body.classList.contains('home-lp')) return;
 
@@ -1213,7 +1213,7 @@ document.addEventListener('click', function (e) {
 
     rows.forEach(function (row, idx) {
       var leg = row.querySelector('[data-comp-legend]');
-      if (leg) leg.textContent = 'Guest ' + (idx + 2) + ' · Companion ' + (idx + 1);
+      if (leg) leg.textContent = 'Guest ' + (idx + 2) + ' Â· Companion ' + (idx + 1);
       ['comp_type', 'comp_last', 'comp_first', 'comp_middle'].forEach(function (f) {
         var el = row.querySelector('[data-field="' + f + '"]');
         if (el) el.name = fieldName(ns, f, idx);
@@ -1300,12 +1300,12 @@ document.addEventListener('click', function (e) {
 
   function parseSortKey(text) {
     var raw = String(text || '').replace(/\s+/g, ' ').trim();
-    if (raw === '' || raw === '–' || raw === '—' || raw.toLowerCase() === 'none') {
+    if (raw === '' || raw === 'â€“' || raw === 'â€”' || raw.toLowerCase() === 'none') {
       return { kind: 'empty', num: -Infinity, str: '' };
     }
-    var numClean = raw.replace(/[₱$,%\s]/g, '').replace(/,/g, '');
+    var numClean = raw.replace(/[â‚±$,%\s]/g, '').replace(/,/g, '');
     var numMatch = numClean.match(/^(-?\d+(?:\.\d+)?)/);
-    if (numMatch && /^[-₱$,%\d.,\s()a-z]*$/i.test(raw) && !/[a-z]{3,}/i.test(raw.replace(/saved|off|paid|none/gi, ''))) {
+    if (numMatch && /^[-â‚±$,%\d.,\s()a-z]*$/i.test(raw) && !/[a-z]{3,}/i.test(raw.replace(/saved|off|paid|none/gi, ''))) {
       return { kind: 'num', num: parseFloat(numMatch[1]), str: raw.toLowerCase() };
     }
     var ts = Date.parse(raw.replace(/\s*\(.*?\)\s*/g, ''));
@@ -1467,7 +1467,7 @@ document.addEventListener('click', function (e) {
     if (!scrollWrap || !scrollWrap.parentNode) return;
     var bar = document.createElement('div');
     bar.className = 'dt-toolbar is-compact';
-    bar.innerHTML = '<input type="search" data-dt-q placeholder="Filter table rows…" aria-label="Filter table rows" maxlength="80" autocomplete="off">'
+    bar.innerHTML = '<input type="search" data-dt-q placeholder="Filter table rowsâ€¦" aria-label="Filter table rows" maxlength="80" autocomplete="off">'
       + '<span class="dt-count muted" data-dt-count></span>'
       + '<button type="button" class="btn sm" data-dt-reset hidden>Reset</button>';
     scrollWrap.parentNode.insertBefore(bar, scrollWrap);
@@ -1756,5 +1756,334 @@ document.addEventListener('click', function (e) {
     document.addEventListener('click', function (e) {
       if (!menu.hidden && !box.contains(e.target)) closeMenu();
     });
+  });
+})();
+
+// Cascading Philippine Island Group -> Province -> City/Municipality -> Barangay (typeable + dropdown datalist)
+(function () {
+  var groups = document.querySelectorAll('[data-ph-addr]');
+  if (!groups.length) return;
+
+  var geoCache = null;
+  var brgyCache = {};
+
+  function norm(s) {
+    return (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function fillList(listEl, items) {
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    items.forEach(function (it) {
+      var opt = document.createElement('option');
+      opt.value = typeof it === 'string' ? it : it.n;
+      listEl.appendChild(opt);
+    });
+  }
+
+  function loadGeo(src, cb) {
+    if (geoCache) return cb(geoCache);
+    fetch(src).then(function (r) { return r.json(); }).then(function (data) {
+      geoCache = data;
+      cb(data);
+    }).catch(function () {});
+  }
+
+  function loadBarangays(brgySrc, cityCode, cb) {
+    if (!cityCode) return cb([]);
+    if (brgyCache[cityCode]) return cb(brgyCache[cityCode]);
+    fetch(brgySrc + '?code=' + encodeURIComponent(cityCode))
+      .then(function (r) { return r.json(); })
+      .then(function (names) {
+        var list = Array.isArray(names) ? names : [];
+        brgyCache[cityCode] = list;
+        cb(list);
+      })
+      .catch(function () { cb([]); });
+  }
+
+  groups.forEach(function (box) {
+    var src     = box.getAttribute('data-ph-src') || 'assets/ph-geo.json';
+    var brgySrc = box.getAttribute('data-ph-brgy') || 'ph_barangays.php';
+    var islInp  = box.querySelector('[data-ph-level="island"]');
+    var provInp = box.querySelector('[data-ph-level="province"]');
+    var cityInp = box.querySelector('[data-ph-level="city"]');
+    var brgyInp = box.querySelector('[data-ph-level="barangay"]');
+    if (!cityInp) return;
+
+    var provList = provInp ? document.getElementById(provInp.getAttribute('list') || '') : null;
+    var cityList = document.getElementById(cityInp.getAttribute('list') || '');
+    var brgyList = brgyInp ? document.getElementById(brgyInp.getAttribute('list') || '') : null;
+
+    loadGeo(src, function (geo) {
+      var allProvs = Object.keys(geo);
+
+      function updateProvinces() {
+        if (!provInp) return;
+        var islVal = islInp ? norm(islInp.value) : '';
+        var validIsl = (islVal === 'luzon' || islVal === 'visayas' || islVal === 'mindanao') ? islVal : '';
+        var filtered = validIsl
+          ? allProvs.filter(function (p) { return norm(geo[p].i) === validIsl; })
+          : allProvs;
+        fillList(provList, filtered);
+      }
+
+      function findProvKey(val) {
+        var nv = norm(val);
+        if (!nv) return '';
+        return allProvs.find(function (p) { return norm(p) === nv; }) || '';
+      }
+
+      function updateCities() {
+        var pk = provInp ? findProvKey(provInp.value) : '';
+        if (pk && islInp && norm(islInp.value) !== norm(geo[pk].i)) {
+          islInp.value = geo[pk].i;
+          updateProvinces();
+        }
+        var cities = pk ? (geo[pk].c || []) : [];
+        fillList(cityList, cities);
+        updateBarangays(cities);
+      }
+
+      function updateBarangays(citiesHint) {
+        if (!brgyList) return;
+        var pk = provInp ? findProvKey(provInp.value) : '';
+        var cities = citiesHint || (pk ? (geo[pk].c || []) : []);
+        var cv = norm(cityInp.value);
+        var match = cv ? cities.find(function (c) { return norm(c.n) === cv; }) : null;
+        if (!match) {
+          fillList(brgyList, []);
+          return;
+        }
+        loadBarangays(brgySrc, match.c, function (names) {
+          fillList(brgyList, names);
+        });
+      }
+
+      updateProvinces();
+      updateCities();
+
+      if (islInp) {
+        islInp.addEventListener('input', function () {
+          updateProvinces();
+          if (provInp) {
+            var pk = findProvKey(provInp.value);
+            if (pk && norm(islInp.value) && norm(geo[pk].i) !== norm(islInp.value)) {
+              provInp.value = '';
+              cityInp.value = '';
+              if (brgyInp) brgyInp.value = '';
+              updateCities();
+            }
+          }
+        });
+        islInp.addEventListener('change', updateProvinces);
+      }
+
+      if (provInp) {
+        provInp.addEventListener('input', updateCities);
+        provInp.addEventListener('change', function () {
+          var pk = findProvKey(provInp.value);
+          if (pk) provInp.value = pk;
+          updateCities();
+        });
+      }
+
+      cityInp.addEventListener('input', function () { updateBarangays(); });
+      cityInp.addEventListener('change', function () { updateBarangays(); });
+    });
+  });
+})();
+
+// Customer service live chat (public widget + admin inbox)
+(function () {
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function fmtMsgBody(s) {
+    return escHtml(s).replace(/\r?\n/g, '<br>');
+  }
+
+  // 1. Public floating guest widget
+  var gw = document.querySelector('[data-guest-chat]');
+  if (gw) {
+    var rid     = gw.getAttribute('data-resort-id') || '';
+    var apiUrl  = gw.getAttribute('data-chat-api') || 'chat_api.php';
+    var fab     = gw.querySelector('[data-gc-toggle]');
+    var drawer  = gw.querySelector('[data-gc-drawer]');
+    var closeB  = gw.querySelector('[data-gc-close]');
+    var logEl   = gw.querySelector('[data-gc-log]');
+    var emptyEl = gw.querySelector('[data-gc-empty]');
+    var form    = gw.querySelector('[data-gc-form]');
+    var ident   = gw.querySelector('[data-gc-ident]');
+    var badge   = gw.querySelector('[data-gc-unread]');
+    var lastId  = 0;
+    var pollTmr = null;
+
+    function appendGuestMsg(m) {
+      if (!m || !m.message_id || logEl.querySelector('[data-msg-id="' + m.message_id + '"]')) return;
+      if (emptyEl) emptyEl.hidden = true;
+      var mine = m.sender_type === 'guest';
+      var div = document.createElement('div');
+      div.className = 'chat-msg ' + (mine ? 'is-me' : 'is-them');
+      div.setAttribute('data-msg-id', m.message_id);
+      div.innerHTML = '<div class="chat-bubble">' + fmtMsgBody(m.body) + '</div>'
+                    + '<small class="chat-meta">' + escHtml(m.sender_name) + '</small>';
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+      lastId = Math.max(lastId, parseInt(m.message_id, 10) || 0);
+    }
+
+    function pollGuest() {
+      var isOpen = drawer && !drawer.hidden ? '1' : '0';
+      fetch(apiUrl + '?action=poll&resort_id=' + encodeURIComponent(rid) + '&after=' + lastId + '&open=' + isOpen)
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.ok) return;
+          if (d.thread_id > 0 && ident) {
+            ident.hidden = true;
+            ident.querySelectorAll('input').forEach(function (i) { i.required = false; });
+          }
+          (d.messages || []).forEach(appendGuestMsg);
+          if (badge) {
+            if (d.unread > 0 && drawer.hidden) {
+              badge.textContent = '1';
+              badge.hidden = false;
+            } else {
+              badge.hidden = true;
+            }
+          }
+        }).catch(function () {});
+    }
+
+    function setOpen(open) {
+      drawer.hidden = !open;
+      fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        if (badge) badge.hidden = true;
+        pollGuest();
+        logEl.scrollTop = logEl.scrollHeight;
+        if (!pollTmr) pollTmr = setInterval(pollGuest, 4000);
+      } else if (pollTmr) {
+        clearInterval(pollTmr);
+        pollTmr = null;
+      }
+    }
+
+    if (fab && drawer) {
+      fab.addEventListener('click', function () { setOpen(drawer.hidden); });
+      if (closeB) closeB.addEventListener('click', function () { setOpen(false); });
+      pollGuest();
+    }
+
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var fd = new FormData(form);
+        fd.append('action', 'send');
+        fd.append('resort_id', rid);
+        var ta = form.querySelector('textarea[name="body"]');
+        var btn = form.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        fetch(apiUrl, { method: 'POST', body: fd })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d && d.ok && d.message) {
+              if (ident) {
+                ident.hidden = true;
+                ident.querySelectorAll('input').forEach(function (i) { i.required = false; });
+              }
+              appendGuestMsg(d.message);
+              if (ta) ta.value = '';
+            } else if (d && d.error) {
+              alert(d.error);
+            }
+          })
+          .catch(function () {})
+          .finally(function () { if (btn) btn.disabled = false; });
+      });
+    }
+  }
+
+  // 2. Admin / Staff customer service inbox
+  var ac = document.querySelector('[data-admin-chat]');
+  if (ac) {
+    var tid    = parseInt(ac.getAttribute('data-thread-id') || '0', 10);
+    var aLast  = parseInt(ac.getAttribute('data-last-id') || '0', 10);
+    var aLog   = ac.querySelector('[data-chat-log]');
+    var aForm  = ac.querySelector('[data-admin-chat-form]');
+
+    function appendAdminMsg(m) {
+      if (!m || !m.message_id || aLog.querySelector('[data-msg-id="' + m.message_id + '"]')) return;
+      var mine = m.sender_type === 'staff';
+      var div = document.createElement('div');
+      div.className = 'chat-msg ' + (mine ? 'is-me' : 'is-them');
+      div.setAttribute('data-msg-id', m.message_id);
+      div.innerHTML = '<div class="chat-bubble">' + fmtMsgBody(m.body) + '</div>'
+                    + '<small class="chat-meta">' + escHtml(m.sender_name) + '</small>';
+      aLog.appendChild(div);
+      aLog.scrollTop = aLog.scrollHeight;
+      aLast = Math.max(aLast, parseInt(m.message_id, 10) || 0);
+    }
+
+    if (aLog) aLog.scrollTop = aLog.scrollHeight;
+
+    if (tid > 0 && aLog) {
+      setInterval(function () {
+        fetch('messages.php?ajax=poll&thread=' + tid + '&after=' + aLast)
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d && d.ok) (d.messages || []).forEach(appendAdminMsg);
+          }).catch(function () {});
+      }, 4000);
+    }
+
+    if (aForm) {
+      aForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var fd = new FormData(aForm);
+        fd.append('ajax', '1');
+        var ta = aForm.querySelector('textarea[name="body"]');
+        var btn = aForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        fetch('messages.php', { method: 'POST', body: fd })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d && d.ok && d.message) {
+              appendAdminMsg(d.message);
+              if (ta) ta.value = '';
+            } else if (d && d.error) {
+              alert(d.error);
+            }
+          })
+          .catch(function () {})
+          .finally(function () { if (btn) btn.disabled = false; });
+      });
+    }
+  }
+})();
+
+// Guest notification bell: mark all read
+(function () {
+  var box = document.querySelector('[data-guest-notif]');
+  if (!box) return;
+  var btn = box.querySelector('[data-g-notif-read-all]');
+  var badge = box.querySelector('[data-g-notif-badge]');
+  if (btn) {
+    btn.addEventListener('click', function () {
+      var fd = new FormData();
+      fd.append('csrf', btn.getAttribute('data-csrf') || '');
+      fetch('guest_notif_read.php', { method: 'POST', body: fd })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.ok) {
+            if (badge) badge.hidden = true;
+            btn.hidden = true;
+            box.querySelectorAll('.notif-item.is-unread').forEach(function (li) { li.classList.remove('is-unread'); });
+          }
+        }).catch(function () {});
+    });
+  }
+  document.addEventListener('click', function (e) {
+    if (box.open && !box.contains(e.target)) box.open = false;
   });
 })();

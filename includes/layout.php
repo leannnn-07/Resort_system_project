@@ -15,7 +15,7 @@ function font_links(bool $public = false, bool $magazine = true): string
     } else {
         $family = $public
             ? 'family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700'
-            : 'family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700';
+            : 'family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700';
     }
     return '<link rel="preconnect" href="https://fonts.googleapis.com">'
          . '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
@@ -325,6 +325,52 @@ function auth_gate_popup(string $next): string
          . '</div></div></div>';
 }
 
+/** Notification bell dropdown for signed-in guests (messages, vouchers, bookings). */
+function guest_notif_html(PDO $pdo, int $guestId): string
+{
+    $notifs = guest_notifications_for($pdo, $guestId);
+    $unread = (int)($notifs['unread'] ?? 0);
+    $items  = $notifs['items'] ?? [];
+    $bellSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+
+    ob_start();
+    ?>
+    <details class="notif-menu g-notif-menu" data-guest-notif>
+      <summary class="notif-btn g-notif-btn" aria-label="Notifications<?= $unread > 0 ? ' (' . $unread . ' unread)' : '' ?>" title="Notifications">
+        <?= $bellSvg ?>
+        <span class="notif-badge" data-g-notif-badge<?= $unread > 0 ? '' : ' hidden' ?>><?= $unread > 99 ? '99+' : $unread ?></span>
+      </summary>
+      <div class="notif-panel g-notif-panel">
+        <div class="notif-head">
+          <strong>Notifications</strong>
+          <?php if ($unread > 0): ?>
+            <button type="button" class="notif-read-all" data-g-notif-read-all data-csrf="<?= h(csrf_token()) ?>">Mark all read</button>
+          <?php endif; ?>
+        </div>
+        <?php if (!$items): ?>
+          <p class="notif-empty">You’re all caught up.</p>
+        <?php else: ?>
+          <ul class="notif-list">
+            <?php foreach ($items as $n): ?>
+              <li class="notif-item<?= !empty($n['is_unread']) ? ' is-unread' : '' ?>">
+                <a href="<?= h($n['link']) ?>">
+                  <div class="notif-item-top">
+                    <span class="notif-kind is-<?= h($n['kind']) ?>"><?= h(ucfirst($n['kind'])) ?></span>
+                    <small class="notif-time"><?= h(notif_time_ago($n['created_at'])) ?></small>
+                  </div>
+                  <strong><?= h($n['title']) ?></strong>
+                  <span class="notif-body"><?= h($n['body']) ?></span>
+                </a>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        <?php endif; ?>
+      </div>
+    </details>
+    <?php
+    return trim((string)ob_get_clean());
+}
+
 /** Public site header. */
 function site_start(string $title, string $active = '', string $bodyClass = ''): void
 {
@@ -430,7 +476,9 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
 <title><?= h($title) ?> · <?= h($brandName) ?></title>
 <?= head_meta($title) ?>
 <?php $lpHero = $isHome ? platform_hero_url() : ''; if ($resort && resort_hero() !== '' && str_contains($bodyClass, 'landing')): ?><link rel="preload" as="image" href="<?= h(resort_hero()) ?>"><?php elseif ($lpHero !== ''): ?><link rel="preload" as="image" href="<?= h($lpHero) ?>"><?php endif; ?>
-<?= font_links(true, $isHome || $isRoomsPage || $isExclPage || $isPricePage || $isPhotosPage || $isRevPage || $isSearchPage || $isBookPage || $isBookingPage || $isCheckoutPage || $isPaymentPage || $isTripPage || $isTripBookedPage || $isTripCheckoutPage || $isLoginPage || $isRegisterPage || $isForgotPage || $isAccountPage || str_contains(' ' . $bodyClass . ' ', ' landing ') || str_contains(' ' . $bodyClass . ' ', ' platform ') || str_contains(' ' . $bodyClass . ' ', ' room-detail ')) ?>
+<?= str_contains(' ' . $bodyClass . ' ', ' apply-page ')
+    ? font_links(false, false)
+    : font_links(true, $isHome || $isRoomsPage || $isExclPage || $isPricePage || $isPhotosPage || $isRevPage || $isSearchPage || $isBookPage || $isBookingPage || $isCheckoutPage || $isPaymentPage || $isTripPage || $isTripBookedPage || $isTripCheckoutPage || $isLoginPage || $isRegisterPage || $isForgotPage || $isAccountPage || str_contains(' ' . $bodyClass . ' ', ' landing ') || str_contains(' ' . $bodyClass . ' ', ' platform ') || str_contains(' ' . $bodyClass . ' ', ' room-detail ')) ?>
 <link rel="stylesheet" href="<?= h(asset_url('style.css')) ?>">
 <style><?= theme_css() ?></style>
 <script src="<?= h(asset_url('app.js')) ?>" defer></script>
@@ -473,6 +521,9 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
       <?php endforeach; ?>
     </nav>
     <div class="bar-end push">
+      <?php if ($signedIn && isset($GLOBALS['pdo'])): ?>
+        <?= guest_notif_html($GLOBALS['pdo'], (int)$_SESSION['guest_id']) ?>
+      <?php endif; ?>
       <?php if ($signedIn && isset($GLOBALS['pdo']) && ($hdrStaff = link_to_staff($GLOBALS['pdo'], (int)$_SESSION['guest_id']))):
           $hdrLbl = $hdrStaff['resort_id'] === null ? 'Admin' : (($hdrStaff['access'] ?? '') === 'Admin' ? 'Admin' : 'Staff');
       ?>
@@ -531,6 +582,7 @@ function site_end(): void
         <a href="<?= h(ru('pricelist.php')) ?>">Price list</a>
       <?php endif; ?>
       <a href="resorts.php">All resorts</a>
+      <a href="apply_resort.php">List your resort</a>
       <a href="<?= h(ru('booking.php')) ?>">Manage booking</a>
       <?php if (!empty($_SESSION['guest_id'])): ?><a href="<?= h(ru('account.php')) ?>">My account</a><?php else: ?><a href="<?= h(ru('login.php')) ?>">Log in</a> <a href="<?= h(ru('register.php')) ?>">Create account</a><?php endif; ?>
     </div>
@@ -555,11 +607,50 @@ function site_end(): void
     </div>
     <?php endif; ?>
   </div>
-  <div class="foot-bottom">
+  <div class="foot-bottom" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px">
     <span>© <?= date('Y') ?> <?= h($resort ? $config['resort'] : $config['platform']) ?></span>
+    <span style="display:flex;gap:16px;flex-wrap:wrap">
+      <a href="terms.php">Terms of Service</a>
+      <a href="privacy.php">Privacy Policy</a>
+      <a href="cancellation_policy.php">Cancellation Policy</a>
+    </span>
   </div>
 </footer>
 </div>
+<?php if ($resort && !in_array(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), ['login.php', 'register.php', 'forgot.php', 'reset.php'], true)): ?>
+<div class="gc-widget" data-guest-chat data-resort-id="<?= (int)$resort['resort_id'] ?>" data-chat-api="chat_api.php">
+  <button type="button" class="gc-fab" data-gc-toggle aria-expanded="false" aria-controls="gc-drawer">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Chat with <?= h($resort['name']) ?></span>
+    <span class="gc-unread" data-gc-unread hidden></span>
+  </button>
+  <section class="gc-drawer" id="gc-drawer" data-gc-drawer hidden aria-label="Customer service chat">
+    <header class="gc-head">
+      <div>
+        <strong><?= h($resort['name']) ?></strong>
+        <small>Customer service</small>
+      </div>
+      <button type="button" class="gc-close" data-gc-close aria-label="Close chat">&times;</button>
+    </header>
+    <div class="gc-log" data-gc-log>
+      <p class="gc-empty" data-gc-empty>Ask us about rooms, cottages, availability, or your booking.</p>
+    </div>
+    <form class="gc-form" data-gc-form>
+      <?= csrf_field() ?>
+      <?php if (empty($_SESSION['guest_id'])): ?>
+        <div class="gc-ident" data-gc-ident>
+          <input type="text" name="visitor_name" placeholder="Your name" maxlength="120" required>
+          <input type="email" name="visitor_email" placeholder="Email (optional)" maxlength="120">
+        </div>
+      <?php endif; ?>
+      <div class="gc-send-row">
+        <textarea name="body" rows="2" maxlength="1000" required placeholder="Type a message…"></textarea>
+        <button type="submit" class="btn primary sm">Send</button>
+      </div>
+    </form>
+  </section>
+</div>
+<?php endif; ?>
 </body>
 </html>
 <?php
@@ -588,22 +679,67 @@ function require_login(PDO $pdo, bool $platformOnly = false, string $need = 'sta
     global $resort;
     $id = (int)($_SESSION['staff_id'] ?? 0);
     if ($id > 0) {
-        $stmt = $pdo->prepare('SELECT staff_id, full_name, role, access, resort_id FROM staff WHERE staff_id = ? AND ' . STAFF_CAN_LOGIN);
+        $stmt = $pdo->prepare('SELECT staff_id, full_name, role, access, island_scope, resort_id FROM staff WHERE staff_id = ? AND ' . STAFF_CAN_LOGIN);
         $stmt->execute([$id]);
         $staff = $stmt->fetch();
         if ($staff) {
             $staff['is_platform'] = $staff['resort_id'] === null;
+            $staff['island_scope'] = $staff['is_platform'] ? (string)($staff['island_scope'] ?? 'All') : '';
             $staff['level'] = $staff['is_platform'] ? 'super' : ($staff['access'] === 'Admin' ? 'admin' : 'staff');
-            $staff['level_label'] = ['super' => 'Super admin', 'admin' => 'Resort admin', 'staff' => 'Staff'][$staff['level']];
+            $staff['level_label'] = ($staff['is_platform'] && $staff['island_scope'] !== 'All')
+                ? $staff['island_scope'] . ' Super admin'
+                : ['super' => 'Super admin', 'admin' => 'Resort admin', 'staff' => 'Staff'][$staff['level']];
             if ($staff['is_platform']) {
-                if (isset($_GET['resort']) && ctype_digit((string)$_GET['resort']) && resort_by_id($pdo, (int)$_GET['resort'])) {
-                    $_SESSION['admin_resort'] = (int)$_GET['resort'];
+                $isl = super_island_scope($staff);
+                if (!empty($_GET['exit_support'])) {
+                    if (!empty($_SESSION['admin_support_resort'])) {
+                        audit_log($pdo, $staff, 'support_exit', 'Exited support mode', 'resort', (int)$_SESSION['admin_support_resort'], (int)$_SESSION['admin_support_resort']);
+                    }
+                    unset($_SESSION['admin_support_resort']);
+                    if (!in_array(basename($_SERVER['SCRIPT_NAME']), ['resorts.php', 'platform.php'], true)) {
+                        redirect('resorts.php');
+                    }
                 }
-                $r = resort_by_id($pdo, (int)($_SESSION['admin_resort'] ?? 0))
-                    ?: ($pdo->query('SELECT * FROM resort WHERE archived_at IS NULL ORDER BY sort_order, resort_id LIMIT 1')->fetch() ?: null);
+                if (isset($_GET['resort']) && ctype_digit((string)$_GET['resort'])) {
+                    $reqR = resort_by_id($pdo, (int)$_GET['resort']);
+                    if ($reqR) {
+                        $rIsl = (string)($reqR['island_group'] ?? infer_island_group($reqR['region'] ?? null, $reqR['province'] ?? null, $reqR['location'] ?? null));
+                        if ($isl !== null && $rIsl !== $isl) {
+                            flash("You can only manage resorts in $isl.", 'error');
+                            redirect('platform.php');
+                        }
+                        $_SESSION['admin_resort'] = (int)$reqR['resort_id'];
+                    }
+                }
+                $r = resort_by_id($pdo, (int)($_SESSION['admin_resort'] ?? 0));
+                if ($r && $isl !== null) {
+                    $rIsl = (string)($r['island_group'] ?? infer_island_group($r['region'] ?? null, $r['province'] ?? null, $r['location'] ?? null));
+                    if ($rIsl !== $isl) {
+                        $r = null;
+                        unset($_SESSION['admin_resort'], $_SESSION['admin_support_resort']);
+                    }
+                }
+                if (!$r) {
+                    if ($isl !== null) {
+                        $stR = $pdo->prepare('SELECT * FROM resort WHERE archived_at IS NULL AND island_group = ? ORDER BY sort_order, resort_id LIMIT 1');
+                        $stR->execute([$isl]);
+                        $r = $stR->fetch() ?: null;
+                    } else {
+                        $r = $pdo->query('SELECT * FROM resort WHERE archived_at IS NULL ORDER BY sort_order, resort_id LIMIT 1')->fetch() ?: null;
+                    }
+                }
                 if ($r) {
                     resort_apply($r);
+                    $prevSup = (int)($_SESSION['admin_support_resort'] ?? 0);
+                    if (!empty($_GET['support']) || $prevSup > 0) {
+                        $_SESSION['admin_support_resort'] = (int)$r['resort_id'];
+                        if (!empty($_GET['support']) && $prevSup !== (int)$r['resort_id']) {
+                            $staff['in_support'] = true;
+                            audit_log($pdo, $staff, 'support_enter', 'Entered support mode for ' . $r['name'], 'resort', (int)$r['resort_id'], (int)$r['resort_id']);
+                        }
+                    }
                 }
+                $staff['in_support'] = !empty($_SESSION['admin_support_resort']);
             } else {
                 $r = resort_by_id($pdo, (int)$staff['resort_id']);
                 if (!$r) {
@@ -619,7 +755,11 @@ function require_login(PDO $pdo, bool $platformOnly = false, string $need = 'sta
                 flash($need === 'super' ? 'Only the super admin can open that page.' : 'Only resort admins can open that page.', 'error');
                 redirect('index.php');
             }
-            if (!$resort && !in_array(basename($_SERVER['SCRIPT_NAME']), ['resorts.php', 'resort_new.php', 'platform.php', 'platform_settings.php', 'analytics.php', 'platform_vouchers.php', 'accounts.php', 'users.php', 'search.php', 'archive.php', 'links.php'], true)) {
+            $platformScripts = ['resorts.php', 'resort_new.php', 'applications.php', 'platform.php', 'platform_settings.php', 'analytics.php', 'activity.php', 'platform_vouchers.php', 'accounts.php', 'users.php', 'search.php', 'archive.php', 'notifications.php', 'switch.php', 'logout.php'];
+            if ($staff['is_platform'] && empty($staff['in_support']) && !in_array(basename($_SERVER['SCRIPT_NAME']), $platformScripts, true)) {
+                redirect('platform.php');
+            }
+            if (!$resort && !in_array(basename($_SERVER['SCRIPT_NAME']), $platformScripts, true)) {
                 flash('Add your first resort to get started.');
                 redirect('resort_new.php');
             }
@@ -638,44 +778,66 @@ function require_login(PDO $pdo, bool $platformOnly = false, string $need = 'sta
 function admin_hubs(): array
 {
     return [
-        // One Dashboard entry. The super admin gets two tabs: all resorts at a glance, and the resort being managed.
         'dashboard' => ['title' => 'Dashboard', 'icon' => 'dashboard', 'pages' => [
             'platform' => ['platform.php', 'Platform', 'super'],
             'index'    => ['index.php',    'Resort',   'staff'],
         ]],
-        'management' => ['title' => 'Resort Management', 'icon' => 'buildings', 'pages' => [
+        'management' => ['title' => 'Bookings', 'icon' => 'reservations', 'pages' => [
             'reservations' => ['reservations.php', 'Reservations', 'staff'],
             'calendar'     => ['calendar.php',     'Calendar',     'staff'],
+            'records'      => ['records.php',      'Payments',     'staff'],
+            'messages'     => ['messages.php',     'Messages',     'staff'],
             'guests'       => ['guests.php',       'Guests',       'staff'],
             'rooms'        => ['rooms.php',        'Rooms',        'staff'],
-            'staff'        => ['staff.php',        'Staff',        'admin'],
         ]],
-        'services' => ['title' => 'Facilities & Services', 'icon' => 'services', 'pages' => [
-            'buildings' => ['buildings.php', 'Facilities & Services', 'admin'],
+        'services' => ['title' => 'Facilities', 'icon' => 'services', 'pages' => [
+            'buildings' => ['buildings.php', 'Facilities', 'admin'],
         ]],
-        // Super admin only. Staff sign-ins and guest (user) accounts are kept apart, as two tabs.
+        'promos' => ['title' => 'Reports & Promos', 'icon' => 'chart', 'pages' => [
+            'analytics'       => ['analytics.php',       'Reports',           'admin'],
+            'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers',   'admin'],
+            'discounts'       => ['discounts.php',       'Special discounts', 'admin'],
+            'reviews'         => ['reviews.php',         'Reviews',           'admin'],
+        ]],
+        'team' => ['title' => 'Team & Logs', 'icon' => 'staff', 'pages' => [
+            'staff'    => ['staff.php',    'Staff',        'admin'],
+            'activity' => ['activity.php', 'Activity log', 'admin'],
+            'archive'  => ['archive.php',  'Archive',      'admin'],
+        ]],
         'accounts' => ['title' => 'Accounts', 'icon' => 'shield', 'group' => 'Platform', 'pages' => [
             'admins' => ['accounts.php', 'Staff & admins', 'super'],
             'users'  => ['users.php',    'Guest accounts', 'super'],
-            'links'  => ['links.php',    'Linked accounts', 'admin'],
         ]],
     ];
 }
 
-/** Shared sub-navigation across all resort spaces, accommodations, pools, cottages, add-ons, vouchers, and discounts. */
+/** Shared sub-navigation across resort spaces, accommodations, pools, cottages, and add-ons. */
 function facilities_subnav(string $current): string
 {
     $tabs = [
-        'buildings'       => ['buildings.php',       'Buildings'],
-        'rooms'           => ['rooms.php',           'All rooms'],
-        'room_types'      => ['room_types.php',      'Room types'],
-        'pools'           => ['pools.php',           'Pools'],
-        'pricelist'       => ['pricelist.php',       'Cottages & Entrance'],
-        'services'        => ['services.php',        'Add-ons'],
+        'buildings'  => ['buildings.php',  'Buildings'],
+        'rooms'      => ['rooms.php',      'All rooms'],
+        'room_types' => ['room_types.php', 'Room types'],
+        'pools'      => ['pools.php',      'Pools'],
+        'pricelist'  => ['pricelist.php',  'Cottages & Entrance'],
+        'services'   => ['services.php',   'Add-ons'],
+    ];
+    $html = '<nav class="seg" aria-label="Facilities and services">';
+    foreach ($tabs as $k => [$href, $lbl]) {
+        $cur = $k === $current ? ' aria-current="page"' : '';
+        $html .= '<a href="' . h($href) . '"' . $cur . '>' . h($lbl) . '</a>';
+    }
+    return $html . '</nav>';
+}
+
+/** Shared sub-navigation for resort vouchers and special discounts. */
+function promos_subnav(string $current): string
+{
+    $tabs = [
         'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers'],
         'discounts'       => ['discounts.php',       'Special discounts'],
     ];
-    $html = '<nav class="seg" aria-label="Facilities and services">';
+    $html = '<nav class="seg" aria-label="Vouchers and discounts">';
     foreach ($tabs as $k => [$href, $lbl]) {
         $cur = $k === $current ? ' aria-current="page"' : '';
         $html .= '<a href="' . h($href) . '"' . $cur . '>' . h($lbl) . '</a>';
@@ -692,18 +854,20 @@ function admin_start(string $title, string $active = ''): void
     $hubs = admin_hubs();
     $tabActive = $active;
     $subMap = [
-        'room_types'      => 'buildings',
-        'pools'           => 'buildings',
-        'pricelist'       => 'buildings',
-        'services'        => 'buildings',
-        'resort_vouchers' => 'buildings',
-        'discounts'       => 'buildings',
-        'photos'          => 'buildings',
-        'gallery'         => 'settings',
+        'room_types' => 'buildings',
+        'pools'      => 'buildings',
+        'pricelist'  => 'buildings',
+        'services'   => 'buildings',
+        'photos'     => 'buildings',
+        'gallery'    => 'settings',
     ];
-    // On Super Admin side, collapse all single-resort pages into one "Resort Workspace" hub.
+    if (!$isSuper && staff_can($staffMember, 'admin') && isset($hubs['management']['pages']['rooms'])) {
+        unset($hubs['management']['pages']['rooms']);
+        $subMap['rooms'] = 'buildings';
+    }
+    // On Super Admin side, collapse single-resort pages into Support mode workspace and consolidate platform hubs.
     if ($isSuper && isset($hubs['management'], $hubs['services'])) {
-        unset($hubs['dashboard'], $hubs['management'], $hubs['services'], $hubs['accounts']);
+        unset($hubs['dashboard'], $hubs['management'], $hubs['services'], $hubs['promos'], $hubs['team'], $hubs['accounts']);
         $hubs['workspace'] = [
             'title' => 'Resort Workspace',
             'icon'  => 'buildings',
@@ -712,6 +876,7 @@ function admin_start(string $title, string $active = ''): void
                 'calendar'     => ['calendar.php',     'Calendar',              'staff'],
                 'buildings'    => ['buildings.php',    'Facilities & Services', 'admin'],
                 'records'      => ['records.php',      'Payments',              'staff'],
+                'messages'     => ['messages.php',     'Messages',              'staff'],
                 'reviews'      => ['reviews.php',      'Reviews',               'admin'],
                 'guests'       => ['guests.php',       'Guests',                'staff'],
                 'staff'        => ['staff.php',        'Staff',                 'admin'],
@@ -719,13 +884,22 @@ function admin_start(string $title, string $active = ''): void
             ],
         ];
         $hubs['all_records'] = [
-            'title' => 'Resorts & Accounts',
+            'title' => 'Resorts & Onboarding',
             'icon'  => 'shield',
             'pages' => [
-                'resorts' => ['resorts.php',  'All resorts',    'super'],
-                'admins'  => ['accounts.php', 'Staff & admins', 'super'],
-                'users'   => ['users.php',    'Guest accounts', 'super'],
-                'archive' => ['archive.php',  'Archived',       'super'],
+                'resorts'      => ['resorts.php',      'All resorts',    'super'],
+                'applications' => ['applications.php', 'Applications',   'super'],
+                'admins'       => ['accounts.php',     'Staff & admins', 'super'],
+                'users'        => ['users.php',        'Guest accounts', 'super'],
+                'archive'      => ['archive.php',      'Archived',       'super'],
+            ],
+        ];
+        $hubs['platform_reports'] = [
+            'title' => 'Reports & Logs',
+            'icon'  => 'chart',
+            'pages' => [
+                'analytics' => ['analytics.php', 'Reports',      'super'],
+                'activity'  => ['activity.php',  'Activity log', 'super'],
             ],
         ];
         $subMap['rooms'] = 'buildings';
@@ -750,29 +924,32 @@ function admin_start(string $title, string $active = ''): void
     }
 
     if ($isSuper) {
-        $resortGroupKey = $resort ? 'Selected resort||' . $resort['name'] : 'Selected resort';
+        $isl = super_island_scope($staffMember);
+        $mainSuper = is_main_super($staffMember);
+        $platGroup = $isl ? "Platform · $isl" : 'Platform · All resorts';
         $nav = [
-            'Platform · All resorts' => array_filter([
+            $platGroup => array_filter([
                 'platform'          => ['platform.php',          'Platform overview', 'dashboard', 'super'],
-                'analytics'         => ['analytics.php',         'Analytics',         'chart',     'super'],
-                'platform_vouchers' => ['platform_vouchers.php', 'Platform vouchers', 'tag',       'super'],
                 'all_records'       => $hubFirst['all_records'] ?? null,
-                'platform_settings' => ['platform_settings.php', 'Settings',          'settings',  'super'],
-            ]),
-            $resortGroupKey => array_filter([
-                'workspace' => ['index.php', 'Resort Workspace', 'buildings', 'staff'],
+                'platform_reports'  => $hubFirst['platform_reports'] ?? null,
+                'platform_vouchers' => $mainSuper ? ['platform_vouchers.php', 'Platform vouchers', 'tag', 'super'] : null,
+                'platform_settings' => $mainSuper ? ['platform_settings.php', 'Settings', 'settings', 'super'] : null,
             ]),
         ];
+        if (!empty($staffMember['in_support'])) {
+            $resortGroupKey = $resort ? 'Selected resort||' . $resort['name'] : 'Selected resort';
+            $nav[$resortGroupKey] = array_filter([
+                'workspace' => ['index.php', 'Resort Workspace', 'buildings', 'staff'],
+            ]);
+        }
     } else {
         $nav = [
             '' => array_filter([
                 'dashboard'  => $hubFirst['dashboard']  ?? null,
                 'management' => $hubFirst['management'] ?? null,
                 'services'   => $hubFirst['services']   ?? null,
-                'accounts'   => $hubFirst['accounts']   ?? null,
-                'records'    => ['records.php',  'Payments', 'receipt',  'staff'],
-                'reviews'    => ['reviews.php',  'Reviews',  'star',     'admin'],
-                'archive'    => ['archive.php',  'Archive',  'archive',  'admin'],
+                'promos'     => $hubFirst['promos']     ?? null,
+                'team'       => $hubFirst['team']       ?? null,
                 'settings'   => ['settings.php', 'Settings', 'settings', 'admin'],
             ]),
         ];
@@ -785,10 +962,10 @@ function admin_start(string $title, string $active = ''): void
             $groups[$gName] = $items;
         }
     }
-    $platformPage = in_array($active, ['platform', 'platform_settings', 'analytics', 'platform_vouchers', 'resorts', 'admins', 'users', 'search'], true)
-                 || ($isSuper && $active === 'archive')
-                 || (in_array($active, ['archive', 'links'], true) && !$resort);
-    $resortName = $resort ? $config['resort'] : $config['platform'];
+    $platformPage = in_array($active, ['platform', 'applications', 'platform_settings', 'platform_vouchers', 'resorts', 'admins', 'users', 'search'], true)
+                 || ($isSuper && in_array($active, ['analytics', 'activity', 'archive'], true))
+                 || ($active === 'archive' && !$resort);
+    $resortName = ($platformPage || !$resort) ? $config['platform'] : $config['resort'];
     $name = (string)($staffMember['full_name'] ?? '');
     $adminScript = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     $isAdminDash = ($adminScript === 'index.php' || $active === 'index');
@@ -797,6 +974,7 @@ function admin_start(string $title, string $active = ''): void
     $isAdminResNew = ($adminScript === 'reservation_new.php');
     $isAdminResView = ($adminScript === 'reservation_view.php');
     $isAdminRecords = ($adminScript === 'records.php' || $active === 'records');
+    $isAdminMessages = ($adminScript === 'messages.php' || $active === 'messages');
     $isAdminArchive = ($adminScript === 'archive.php' || $active === 'archive');
     $isAdminResortNew = ($adminScript === 'resort_new.php');
     $isAdminResorts = ($adminScript === 'resorts.php' || ($active === 'resorts' && !$isAdminResortNew));
@@ -809,7 +987,8 @@ function admin_start(string $title, string $active = ''): void
     $isAdminGallery = ($adminScript === 'gallery.php' || $active === 'gallery');
     $isAdminPhotos = ($adminScript === 'photos.php' || $active === 'photos');
     $isAdminReviews = ($adminScript === 'reviews.php' || $active === 'reviews');
-    $isAdminLinks = ($adminScript === 'links.php' || $active === 'links');
+    $isAdminActivity = ($adminScript === 'activity.php' || $active === 'activity');
+    $isAdminApplications = ($adminScript === 'applications.php' || $active === 'applications');
     $isAdminAccounts = ($adminScript === 'accounts.php' || $adminScript === 'admins.php' || $active === 'admins');
     $isAdminStaff = ($adminScript === 'staff.php' || $active === 'staff');
     $isAdminGuests = ($adminScript === 'guests.php' || $active === 'guests');
@@ -837,6 +1016,15 @@ function admin_start(string $title, string $active = ''): void
     } elseif ($isAdminRecords) {
         $adminClasses[] = 'admin-folio';
         $adminClasses[] = 'admin-records';
+    } elseif ($isAdminMessages) {
+        $adminClasses[] = 'admin-folio';
+        $adminClasses[] = 'admin-messages';
+    } elseif ($isAdminActivity) {
+        $adminClasses[] = 'admin-folio';
+        $adminClasses[] = 'admin-activity';
+    } elseif ($isAdminApplications) {
+        $adminClasses[] = 'admin-folio';
+        $adminClasses[] = 'admin-applications';
     } elseif ($isAdminArchive) {
         $adminClasses[] = 'admin-folio';
         $adminClasses[] = 'admin-archive';
@@ -873,9 +1061,6 @@ function admin_start(string $title, string $active = ''): void
     } elseif ($isAdminReviews) {
         $adminClasses[] = 'admin-folio';
         $adminClasses[] = 'admin-reviews';
-    } elseif ($isAdminLinks) {
-        $adminClasses[] = 'admin-folio';
-        $adminClasses[] = 'admin-links';
     } elseif ($isAdminAccounts) {
         $adminClasses[] = 'admin-folio';
         $adminClasses[] = 'admin-accounts';
@@ -911,7 +1096,7 @@ function admin_start(string $title, string $active = ''): void
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light">
 <title><?= h($title) ?> · Staff · <?= h($resortName) ?></title>
-<?= font_links(false, $isAdminFolio) ?>
+<?= font_links(false, false) ?>
 <link rel="stylesheet" href="<?= h(asset_url('style.css', '../')) ?>">
 <script src="<?= h(asset_url('app.js', '../')) ?>" defer></script>
 </head>
@@ -976,9 +1161,17 @@ if (!$platformPage && $resort): ?>
     if (in_array($switchTo, ['reservation_view.php', 'reservation_new.php'], true)) {
         $switchTo = 'reservations.php';   // a booking belongs to one resort, so go to the list of the other one
     }
-    $switchList = $pdo->query('SELECT resort_id, name, location, is_active FROM resort WHERE archived_at IS NULL ORDER BY sort_order, name')->fetchAll();
+    $islSwitch = super_island_scope($staffMember);
+    if ($islSwitch !== null) {
+        $stSw = $pdo->prepare('SELECT resort_id, name, location, is_active FROM resort WHERE archived_at IS NULL AND island_group = ? ORDER BY sort_order, name');
+        $stSw->execute([$islSwitch]);
+        $switchList = $stSw->fetchAll();
+    } else {
+        $switchList = $pdo->query('SELECT resort_id, name, location, is_active FROM resort WHERE archived_at IS NULL ORDER BY sort_order, name')->fetchAll();
+    }
   ?>
   <div class="resort-switch" data-resort-switch>
+    <span class="badge pending">Support mode</span>
     <span class="rs-label" id="rs-label">Managing</span>
     <details class="rs-menu">
       <summary aria-labelledby="rs-label rs-current"><span class="rs-name" id="rs-current"><?= h($resort['name']) ?></span></summary>
@@ -999,6 +1192,7 @@ if (!$platformPage && $resort): ?>
       </div>
     </details>
   </div>
+  <a class="btn sm" href="resorts.php?exit_support=1">Exit support mode</a>
 <?php else: ?>
   <p class="resort-badge"><span>Managing</span> <strong><?= h($resort['name']) ?></strong></p>
 <?php endif; ?>

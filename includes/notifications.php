@@ -190,3 +190,105 @@ function staff_notification_mark_reservation_read(PDO $pdo, int $staffId, int $r
     } catch (Throwable $e) {
     }
 }
+
+/** Build live notifications for a signed-in guest (unread chat replies, active public vouchers, recent bookings). */
+function guest_notifications_for(PDO $pdo, int $guestId): array
+{
+    if ($guestId <= 0) {
+        return ['items' => [], 'unread' => 0];
+    }
+    $seenAt = (string)($_SESSION['guest_notif_seen_at'] ?? '');
+    $items  = [];
+
+    // 1. Customer service chat replies
+    try {
+        $st = $pdo->prepare(
+            "SELECT t.thread_id, t.unread_for_guest, t.last_message_at, r.name AS resort_name, r.slug,
+                    (SELECT m.body FROM chat_message m WHERE m.thread_id = t.thread_id AND m.sender_type = 'staff' ORDER BY m.message_id DESC LIMIT 1) AS reply_body
+               FROM chat_thread t
+               JOIN resort r ON r.resort_id = t.resort_id
+              WHERE t.guest_id = ?
+              ORDER BY t.unread_for_guest DESC, t.last_message_at DESC
+              LIMIT 4"
+        );
+        $st->execute([$guestId]);
+        foreach ($st->fetchAll() as $row) {
+            if (empty($row['reply_body']) && !(int)$row['unread_for_guest']) {
+                continue;
+            }
+            $isUnread = (int)$row['unread_for_guest'] === 1;
+            $items[] = [
+                'kind'       => 'message',
+                'title'      => 'Reply from ' . $row['resort_name'],
+                'body'       => mb_strimwidth((string)($row['reply_body'] ?? 'New message from customer service'), 0, 80, '…'),
+                'link'       => 'landing.php?r=' . rawurlencode((string)$row['slug']),
+                'created_at' => (string)$row['last_message_at'],
+                'is_unread'  => $isUnread,
+            ];
+        }
+    } catch (Throwable $e) {
+    }
+
+    // 2. Active public vouchers
+    try {
+        $vSt = $pdo->query(
+            "SELECT v.voucher_id, v.code, v.title, v.discount_kind, v.discount_value, v.created_at,
+                    r.name AS resort_name, r.slug
+               FROM voucher v
+               LEFT JOIN resort r ON r.resort_id = v.resort_id
+              WHERE v.archived_at IS NULL
+                AND v.is_active = 1
+                AND v.is_public = 1
+                AND (v.start_date IS NULL OR v.start_date <= CURDATE())
+                AND (v.end_date IS NULL OR v.end_date >= CURDATE())
+              ORDER BY v.voucher_id DESC
+              LIMIT 4"
+        );
+        foreach ($vSt->fetchAll() as $v) {
+            $disc = $v['discount_kind'] === 'fixed'
+                ? '₱' . number_format((float)$v['discount_value'], 0) . ' off'
+                : rtrim(rtrim(number_format((float)$v['discount_value'], 2), '0'), '.') . '% off';
+            $where = $v['resort_name'] ? $v['resort_name'] : 'All resorts';
+            $isUnread = $seenAt === '' || strtotime((string)$v['created_at']) > strtotime($seenAt);
+            $items[] = [
+                'kind'       => 'voucher',
+                'title'      => 'Voucher: ' . $v['code'] . ' (' . $disc . ')',
+                'body'       => $v['title'] . ' · Valid at ' . $where,
+                'link'       => $v['slug'] ? 'landing.php?r=' . rawurlencode((string)$v['slug']) : 'resorts.php',
+                'created_at' => (string)$v['created_at'],
+                'is_unread'  => $isUnread,
+            ];
+        }
+    } catch (Throwable $e) {
+    }
+
+    // 3. Recent booking status updates
+    try {
+        $bSt = $pdo->prepare(
+            "SELECT v.booking_ref, v.status, v.created_at, r.name AS resort_name
+               FROM reservation v
+               JOIN resort r ON r.resort_id = v.resort_id
+              WHERE v.guest_id = ?
+              ORDER BY v.reservation_id DESC
+              LIMIT 4"
+        );
+        $bSt->execute([$guestId]);
+        foreach ($bSt->fetchAll() as $b) {
+            $isUnread = $seenAt === '' || strtotime((string)$b['created_at']) > strtotime($seenAt);
+            $items[] = [
+                'kind'       => 'booking',
+                'title'      => 'Booking ' . $b['booking_ref'] . ' · ' . $b['status'],
+                'body'       => $b['resort_name'],
+                'link'       => 'account.php',
+                'created_at' => (string)$b['created_at'],
+                'is_unread'  => $isUnread,
+            ];
+        }
+    } catch (Throwable $e) {
+    }
+
+    usort($items, fn($a, $b) => strcmp($b['created_at'], $a['created_at']));
+    $items  = array_slice($items, 0, 10);
+    $unread = count(array_filter($items, fn($it) => !empty($it['is_unread'])));
+    return ['items' => $items, 'unread' => $unread];
+}

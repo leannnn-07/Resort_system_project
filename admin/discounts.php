@@ -133,7 +133,6 @@ admin_head(
     '<button type="button" class="btn primary" data-form-open="crud-modal">Add special discount</button>'
 );
 ?>
-<?= facilities_subnav('discounts') ?>
 
 <section class="panel" style="margin-bottom:16px">
   <h2 style="margin:0 0 6px;font-size:16px">How discounts &amp; vouchers work</h2>

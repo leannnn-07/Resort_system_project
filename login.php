@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Too many attempts. Please wait a few minutes and try again.';
     } else {
         // 1. Check staff / admin / super admin accounts first (so staff who also have a linked guest email land in their desk).
-        $stStaff = $pdo->prepare('SELECT staff_id, resort_id, password_hash, login_enabled FROM staff WHERE LOWER(email) = ? AND password_hash IS NOT NULL AND archived_at IS NULL');
+        $stStaff = $pdo->prepare('SELECT staff_id, resort_id, full_name, first_name, middle_name, last_name, email, password_hash, login_enabled FROM staff WHERE LOWER(email) = ? AND password_hash IS NOT NULL AND archived_at IS NULL');
         $stStaff->execute([$email]);
         $staffRow = $stStaff->fetch();
 
@@ -36,24 +36,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stGuest->execute([$email]);
         $guestRow = $stGuest->fetch();
 
-        if ($staffRow && password_verify($pass, $staffRow['password_hash'])) {
-            if (!(int)$staffRow['login_enabled']) {
-                $error = 'Login is turned off for this account. Ask your administrator to turn it back on.';
-            } else {
-                if (password_needs_rehash($staffRow['password_hash'], PASSWORD_DEFAULT)) {
-                    $pdo->prepare('UPDATE staff SET password_hash = ? WHERE staff_id = ?')
-                        ->execute([password_hash($pass, PASSWORD_DEFAULT), $staffRow['staff_id']]);
-                }
-                session_regenerate_id(true);
-                unset($_SESSION['guest_id'], $_SESSION['guest_name'], $_SESSION['glogin_fail'], $_SESSION['glogin_block'], $_SESSION['login_fail'], $_SESSION['login_block']);
-                $_SESSION['staff_id'] = (int)$staffRow['staff_id'];
-                throttle_clear($pdo, 'guest_login');
-                throttle_clear($pdo, 'login');
-                $dest = str_starts_with($next, 'admin/')
-                    ? $next
-                    : ($staffRow['resort_id'] === null ? 'admin/platform.php' : 'admin/index.php');
-                redirect($dest);
+        if ($staffRow && (int)$staffRow['login_enabled'] && password_verify($pass, $staffRow['password_hash'])) {
+            if (password_needs_rehash($staffRow['password_hash'], PASSWORD_DEFAULT)) {
+                $pdo->prepare('UPDATE staff SET password_hash = ? WHERE staff_id = ?')
+                    ->execute([password_hash($pass, PASSWORD_DEFAULT), $staffRow['staff_id']]);
             }
+            session_regenerate_id(true);
+            unset($_SESSION['guest_id'], $_SESSION['guest_name'], $_SESSION['glogin_fail'], $_SESSION['glogin_block'], $_SESSION['login_fail'], $_SESSION['login_block']);
+            $_SESSION['staff_id'] = (int)$staffRow['staff_id'];
+            throttle_clear($pdo, 'guest_login');
+            throttle_clear($pdo, 'login');
+            $dest = str_starts_with($next, 'admin/')
+                ? $next
+                : ($staffRow['resort_id'] === null ? 'admin/platform.php' : 'admin/index.php');
+            redirect($dest);
         } elseif ($guestRow && password_verify($pass, $guestRow['password_hash'])) {
             if (!(int)$guestRow['login_enabled']) {
                 $error = 'Login is turned off for this account. Please contact the resort.';
@@ -65,6 +61,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($_SESSION['staff_id'], $_SESSION['default_password'], $_SESSION['glogin_fail'], $_SESSION['glogin_block']);
                 throttle_clear($pdo, 'guest_login');
                 log_in_guest($pdo, (int)$guestRow['guest_id']);
+                redirect($next);
+            }
+        } elseif ($staffRow && !(int)$staffRow['login_enabled'] && password_verify($pass, $staffRow['password_hash'])) {
+            // Staff/admin access is disabled, so sign them into their user/guest side instead.
+            $gCheck = $pdo->prepare('SELECT guest_id, login_enabled, password_hash, email_verified_at FROM guest WHERE LOWER(email) = LOWER(?) AND archived_at IS NULL ORDER BY (password_hash IS NOT NULL) DESC, guest_id ASC LIMIT 1');
+            $gCheck->execute([$staffRow['email']]);
+            $gAny = $gCheck->fetch();
+            if ($gAny && !(int)($gAny['login_enabled'] ?? 1)) {
+                $error = 'Login is turned off for this account. Please contact the resort.';
+            } else {
+                if ($gAny) {
+                    $gid = (int)$gAny['guest_id'];
+                    if (empty($gAny['password_hash'])) {
+                        $pdo->prepare('UPDATE guest SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE guest_id = ?')
+                            ->execute([$staffRow['password_hash'], $gid]);
+                    } elseif (empty($gAny['email_verified_at'])) {
+                        $pdo->prepare('UPDATE guest SET email_verified_at = NOW() WHERE guest_id = ?')->execute([$gid]);
+                    }
+                } else {
+                    $gFirst = trim((string)($staffRow['first_name'] ?? ''));
+                    $gMid   = trim((string)($staffRow['middle_name'] ?? ''));
+                    $gLast  = trim((string)($staffRow['last_name'] ?? ''));
+                    if ($gFirst === '' || $gLast === '') {
+                        [$gFirst, $gLast] = split_staff_name((string)$staffRow['full_name']);
+                    }
+                    $pdo->prepare(
+                        'INSERT INTO guest (first_name, middle_name, last_name, email, password_hash, email_verified_at, login_enabled)
+                         VALUES (?, ?, ?, ?, ?, NOW(), 1)'
+                    )->execute([$gFirst, $gMid !== '' ? $gMid : null, $gLast, $staffRow['email'], $staffRow['password_hash']]);
+                    $gid = (int)$pdo->lastInsertId();
+                }
+                unset($_SESSION['staff_id'], $_SESSION['default_password'], $_SESSION['glogin_fail'], $_SESSION['glogin_block']);
+                throttle_clear($pdo, 'guest_login');
+                log_in_guest($pdo, $gid);
                 redirect($next);
             }
         }

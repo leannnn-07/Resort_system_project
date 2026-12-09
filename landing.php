@@ -46,13 +46,49 @@ site_start('Welcome', '', 'landing bleed');
 ?>
 <section class="landing-hero">
   <div class="lh-copy">
+    <?php
+      $heroClosures = resort_upcoming_closures($pdo, $RID);
+      $heroClosedToday = null;
+      foreach ($heroClosures as $hc) {
+          if ($hc['start_date'] <= today() && $hc['end_date'] >= today()) {
+              $heroClosedToday = $hc;
+              break;
+          }
+      }
+      if ($heroClosedToday): ?>
+        <p class="lh-closed-pill" role="status">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>Closed today · <?= h(resort_closure_label($heroClosedToday)) ?></span>
+        </p>
+      <?php elseif ($heroClosures): ?>
+        <p class="lh-closed-pill is-upcoming" role="status">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>Closed on <?= h(resort_closure_label($heroClosures[0])) ?></span>
+        </p>
+      <?php endif; ?>
     <h1><?= h($config['resort']) ?></h1>
     <p class="hero-rating"><?= rating_line($rStats, ru('reviews.php')) ?></p>
     <p class="lead"><?= h($config['tagline']) ?></p>
-    <?php if (!empty($resort['location'])): ?>
+    <?php if (!empty($resort['location'])):
+        $hasCoords = isset($resort['latitude'], $resort['longitude']) && $resort['latitude'] !== null && $resort['longitude'] !== null;
+        $lat       = $hasCoords ? (float)$resort['latitude'] : null;
+        $lng       = $hasCoords ? (float)$resort['longitude'] : null;
+        $mapQuery  = trim($config['resort'] . ', ' . (string)$resort['location'] . (!empty($resort['province']) ? ', ' . $resort['province'] : '') . ', Philippines');
+        $dirDest   = $hasCoords ? ($lat . ',' . $lng) : $mapQuery;
+        $dirUrl    = 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode($dirDest);
+        $gmapsPin  = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($dirDest);
+        if ($hasCoords) {
+            $osmEmbed = 'https://www.openstreetmap.org/export/embed.html?bbox=' . ($lng - 0.01) . '%2C' . ($lat - 0.008) . '%2C' . ($lng + 0.01) . '%2C' . ($lat + 0.008) . '&layer=mapnik&marker=' . $lat . '%2C' . $lng;
+            $osmUrl   = 'https://www.openstreetmap.org/?mlat=' . $lat . '&mlon=' . $lng . '#map=16/' . $lat . '/' . $lng;
+        } else {
+            $osmEmbed = 'https://maps.google.com/maps?q=' . rawurlencode($mapQuery) . '&t=&z=15&ie=UTF8&iwloc=&output=embed';
+            $osmUrl   = 'https://www.openstreetmap.org/search?query=' . rawurlencode($mapQuery);
+        }
+    ?>
     <p class="lh-address">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
       <span><?= h($resort['location']) ?></span>
+      <button type="button" class="lh-map-btn" data-map-open aria-haspopup="dialog">View in maps</button>
     </p>
     <?php endif; ?>
     <?php if ($strip): ?>
@@ -67,6 +103,8 @@ site_start('Welcome', '', 'landing bleed');
 
   <?php require __DIR__ . '/includes/search_form.php'; ?>
 </section>
+
+<?= resort_closure_banner_html($pdo, $RID) ?>
 
 <?= exclusive_cards($exclusive, null, 2) ?>
 
@@ -142,6 +180,54 @@ site_start('Welcome', '', 'landing bleed');
     <?php endforeach; ?>
   </div>
 </section>
+<?php endif; ?>
+
+<?php if (!empty($resort['location'])): ?>
+<div class="map-modal" id="resort-map-modal" role="dialog" aria-modal="true" aria-labelledby="map-modal-title" hidden>
+  <div class="map-modal-card">
+    <div class="map-modal-head">
+      <div>
+        <h2 id="map-modal-title"><?= h($config['resort']) ?></h2>
+        <p class="muted" style="margin:2px 0 0;font-size:13.5px"><?= h($resort['location']) ?><?= !empty($resort['province']) ? ', ' . h($resort['province']) : '' ?><?= $hasCoords ? ' · ' . number_format($lat, 5) . ', ' . number_format($lng, 5) : '' ?></p>
+      </div>
+      <button type="button" class="map-modal-close" data-map-close aria-label="Close map">&times;</button>
+    </div>
+    <div class="map-modal-frame">
+      <iframe data-src="<?= h($osmEmbed) ?>" title="Map of <?= h($config['resort']) ?>" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+    </div>
+    <div class="map-modal-foot">
+      <a class="btn primary" href="<?= h($dirUrl) ?>" target="_blank" rel="noopener">Get directions &rarr;</a>
+      <a class="btn" href="<?= h($gmapsPin) ?>" target="_blank" rel="noopener">Open in Google Maps</a>
+      <a class="btn" href="<?= h($osmUrl) ?>" target="_blank" rel="noopener">Open in OpenStreetMap</a>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var modal = document.getElementById('resort-map-modal');
+  if (!modal) return;
+  var frame = modal.querySelector('iframe[data-src]');
+  var openBtns = document.querySelectorAll('[data-map-open]');
+  var closeBtns = modal.querySelectorAll('[data-map-close]');
+  function openMap() {
+    if (frame && !frame.getAttribute('src')) {
+      frame.setAttribute('src', frame.getAttribute('data-src') || '');
+    }
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    var closeBtn = modal.querySelector('[data-map-close]');
+    if (closeBtn) closeBtn.focus();
+  }
+  function closeMap() {
+    modal.hidden = true;
+    document.body.style.overflow = '';
+  }
+  openBtns.forEach(function (b) { b.addEventListener('click', openMap); });
+  closeBtns.forEach(function (b) { b.addEventListener('click', closeMap); });
+  modal.addEventListener('click', function (e) { if (e.target === modal) closeMap(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) closeMap(); });
+})();
+</script>
 <?php endif; ?>
 
 <?php site_end();

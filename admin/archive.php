@@ -195,11 +195,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (array_key_exists($pt, $types) && ($_POST['action'] ?? '') === 'restore' && $id > 0) {
         $t = $types[$pt];
         if ($pt === 'resorts') {
-            $activeCnt = (int)$pdo->query('SELECT COUNT(*) FROM resort WHERE archived_at IS NULL')->fetchColumn();
-            if ($activeCnt >= MAX_PLATFORM_RESORTS) {
-                flash('Maximum of ' . MAX_PLATFORM_RESORTS . ' active resorts reached. Archive another resort before restoring this one.', 'error');
-                redirect($self . '?type=' . urlencode($retType) . ($q !== '' ? '&q=' . urlencode($q) : ''));
-            }
             $hasRooms = $pdo->prepare('SELECT COUNT(*) FROM room WHERE resort_id = ? AND archived_at IS NULL');
             $hasRooms->execute([$id]);
             $openFlag = ((int)$hasRooms->fetchColumn() > 0) ? 1 : 0;

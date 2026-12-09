@@ -2,7 +2,9 @@
 require_once __DIR__ . '/../includes/layout.php';
 require_once __DIR__ . '/../includes/payments.php';
 
-$staffMember = require_login($pdo, true);   // super admin only
+$staffMember = require_login($pdo, false, 'admin');
+$isSuper = staff_can($staffMember, 'super');
+$isl     = $isSuper ? super_island_scope($staffMember) : null;
 
 $ranges = [
     'all'  => 'All time',
@@ -13,25 +15,31 @@ $ranges = [
 ];
 $range = array_key_exists((string)($_GET['range'] ?? ''), $ranges) ? (string)$_GET['range'] : 'all';
 
-$allResorts = $pdo->query(
-    "SELECT r.resort_id, r.name, r.slug, r.location, r.hero_image, r.is_active,
+$rSql = "SELECT r.resort_id, r.name, r.slug, r.location, r.hero_image, r.is_active,
             (SELECT COUNT(*) FROM room x WHERE x.resort_id = r.resort_id AND x.archived_at IS NULL) AS room_count,
             (SELECT COUNT(*) FROM building b WHERE b.resort_id = r.resort_id AND b.archived_at IS NULL) AS bldg_count,
             (SELECT COUNT(*) FROM pool p WHERE p.resort_id = r.resort_id AND p.archived_at IS NULL) AS pool_count
        FROM resort r
-      WHERE r.archived_at IS NULL
-      ORDER BY r.sort_order, r.name"
-)->fetchAll();
+      WHERE r.archived_at IS NULL" . ($isl !== null ? ' AND r.island_group = ?' : '') . "
+      ORDER BY r.sort_order, r.name";
+$rSt = $pdo->prepare($rSql);
+$rSt->execute($isl !== null ? [$isl] : []);
+$allResorts = $rSt->fetchAll();
 $resortsById = [];
 foreach ($allResorts as $ar) {
     $resortsById[(int)$ar['resort_id']] = $ar;
 }
 
-// Dropdown-driven mode: resort_id = 0 -> 'all' (platform-wide), resort_id > 0 -> 'resort' (single resort).
-$reqRid       = (int)($_GET['resort_id'] ?? 0);
-$resortFilter = ($reqRid > 0 && isset($resortsById[$reqRid])) ? $reqRid : 0;
-$activeResort = $resortFilter > 0 ? $resortsById[$resortFilter] : null;
-$view         = $activeResort ? 'resort' : 'all';
+// Super admin sees platform-wide metrics + resort health only; resort admins see only their own resort.
+if ($isSuper) {
+    $resortFilter = 0;
+    $activeResort = null;
+    $view         = 'all';
+} else {
+    $resortFilter = (int)($resort['resort_id'] ?? 0);
+    $activeResort = $resortsById[$resortFilter] ?? $resort;
+    $view         = 'resort';
+}
 
 $today = today();
 $sinceDate = match ($range) {
@@ -51,6 +59,9 @@ if ($sinceDate !== null) {
 if ($resortFilter > 0) {
     $resWhere[] = 'v.resort_id = :rid';
     $resParams['rid'] = $resortFilter;
+} elseif ($isl !== null) {
+    $resWhere[] = 'EXISTS (SELECT 1 FROM resort rx WHERE rx.resort_id = v.resort_id AND rx.island_group = :isl)';
+    $resParams['isl'] = $isl;
 }
 $resSqlWhere = $resWhere ? 'WHERE ' . implode(' AND ', $resWhere) : '';
 
@@ -63,6 +74,9 @@ if ($sinceDate !== null) {
 if ($resortFilter > 0) {
     $payWhere[] = 'v.resort_id = :rid';
     $payParams['rid'] = $resortFilter;
+} elseif ($isl !== null) {
+    $payWhere[] = 'EXISTS (SELECT 1 FROM resort rx WHERE rx.resort_id = v.resort_id AND rx.island_group = :isl)';
+    $payParams['isl'] = $isl;
 }
 $paySqlWhere = $payWhere ? 'WHERE ' . implode(' AND ', $payWhere) : '';
 
@@ -75,6 +89,9 @@ if ($sinceDate !== null) {
 if ($resortFilter > 0) {
     $revWhere[] = 'w.resort_id = :rid';
     $revParams['rid'] = $resortFilter;
+} elseif ($isl !== null) {
+    $revWhere[] = 'EXISTS (SELECT 1 FROM resort rx WHERE rx.resort_id = w.resort_id AND rx.island_group = :isl)';
+    $revParams['isl'] = $isl;
 }
 $revSqlWhere = 'WHERE ' . implode(' AND ', $revWhere);
 
@@ -324,39 +341,39 @@ $topUnits = [];
 $maxUnitAmt = 1.0;
 $recentBookings = [];
 
+$maxResortBookings = 1;
 if ($view === 'all') {
     $rpParams = [];
-    $condV1 = $condV2 = $condV3 = $condP1 = $condW1 = $condW2 = '';
+    $condV1 = $condV2 = $condVC = $condW1 = $condW2 = '';
     if ($sinceDate !== null) {
         $condV1 = ' AND DATE(v.created_at) >= :sv1';
         $condV2 = ' AND DATE(v.created_at) >= :sv2';
-        $condV3 = ' AND DATE(v.created_at) >= :sv3';
-        $condP1 = ' AND p.payment_date >= :sp1';
+        $condVC = ' AND DATE(v.created_at) >= :svc';
         $condW1 = ' AND DATE(w.created_at) >= :sw1';
         $condW2 = ' AND DATE(w.created_at) >= :sw2';
-        $rpParams += ['sv1' => $sinceDate, 'sv2' => $sinceDate, 'sv3' => $sinceDate, 'sp1' => $sinceDate, 'sw1' => $sinceDate, 'sw2' => $sinceDate];
+        $rpParams += ['sv1' => $sinceDate, 'sv2' => $sinceDate, 'svc' => $sinceDate, 'sw1' => $sinceDate, 'sw2' => $sinceDate];
+    }
+    $islCond = $isl !== null ? ' AND r.island_group = :isl' : '';
+    if ($isl !== null) {
+        $rpParams['isl'] = $isl;
     }
     $st = $pdo->prepare(
         "SELECT r.resort_id, r.name, r.slug, r.location, r.hero_image, r.is_active,
                 (SELECT COUNT(*) FROM reservation v WHERE v.resort_id = r.resort_id $condV1) AS bookings,
+                (SELECT COUNT(*) FROM reservation v WHERE v.resort_id = r.resort_id AND v.status = 'Cancelled' $condVC) AS cancelled_bookings,
                 (SELECT COALESCE(SUM(CASE WHEN v.status <> 'Cancelled' THEN v.num_guests ELSE 0 END), 0)
                    FROM reservation v WHERE v.resort_id = r.resort_id $condV2) AS guests,
-                (SELECT COALESCE(SUM(CASE WHEN v.status <> 'Cancelled' THEN v.total_amount ELSE 0 END), 0)
-                   FROM reservation v WHERE v.resort_id = r.resort_id $condV3) AS gross_amt,
-                (SELECT COALESCE(SUM(CASE p.payment_status WHEN 'Paid' THEN p.amount WHEN 'Refunded' THEN -p.amount ELSE 0 END), 0)
-                   FROM payment p JOIN reservation v ON v.reservation_id = p.reservation_id
-                  WHERE v.resort_id = r.resort_id $condP1) AS collected_amt,
                 (SELECT ROUND(AVG(w.rating), 1) FROM review w WHERE w.resort_id = r.resort_id AND w.status = 'Published' $condW1) AS avg_rating,
                 (SELECT COUNT(*) FROM review w WHERE w.resort_id = r.resort_id AND w.status = 'Published' $condW2) AS reviews
            FROM resort r
-          WHERE r.archived_at IS NULL
-          ORDER BY gross_amt DESC, collected_amt DESC, r.name ASC"
+          WHERE r.archived_at IS NULL$islCond
+          ORDER BY bookings DESC, r.name ASC"
     );
     $st->execute($rpParams);
     $resortPerf = $st->fetchAll();
     foreach ($resortPerf as $rp) {
-        $g = max((float)$rp['gross_amt'], (float)$rp['collected_amt']);
-        if ($g > $maxResortGross) $maxResortGross = $g;
+        $bCnt = (int)$rp['bookings'];
+        if ($bCnt > $maxResortBookings) $maxResortBookings = $bCnt;
     }
 } else {
     $st = $pdo->prepare(
@@ -435,7 +452,48 @@ function analytics_donut_svg(array $segments, string $centerBig, string $centerS
          . '</svg>';
 }
 
-admin_start('Analytics', 'analytics');
+if (($_GET['export'] ?? '') === 'csv') {
+    if ($view === 'all') {
+        $csvRows = [];
+        foreach ($resortPerf as $rp) {
+            $bCnt = (int)$rp['bookings'];
+            $cCnt = (int)$rp['cancelled_bookings'];
+            $cRate = $bCnt > 0 ? round(($cCnt / $bCnt) * 100, 1) : 0.0;
+            $csvRows[] = [
+                $rp['name'],
+                $rp['is_active'] ? 'Open' : 'Hidden',
+                $bCnt,
+                $cCnt,
+                $cRate . '%',
+                (int)$rp['guests'],
+                $rp['avg_rating'] !== null ? $rp['avg_rating'] : 'N/A',
+                (int)$rp['reviews'],
+            ];
+        }
+        send_csv('platform-reports-' . $range . '.csv', ['Resort', 'Status', 'Bookings', 'Cancelled', 'Cancellation Rate', 'Guests', 'Avg Rating', 'Reviews'], $csvRows);
+    } else {
+        $csvRows = [];
+        foreach ($recentBookings as $rb) {
+            $csvRows[] = [
+                $rb['booking_ref'],
+                $rb['guest_name'],
+                $rb['unit_label'] ?? $rb['booking_scope'],
+                $rb['check_in_date'],
+                $rb['check_out_date'],
+                $rb['status'],
+                number_format((float)$rb['total_amount'], 2, '.', ''),
+                number_format((float)$rb['paid'], 2, '.', ''),
+            ];
+        }
+        send_csv('resort-reports-' . $range . '.csv', ['Ref', 'Guest', 'Booked', 'Check-in', 'Check-out', 'Status', 'Total', 'Paid'], $csvRows);
+    }
+}
+
+admin_start('Reports', 'analytics');
+if (!empty($GLOBALS['pending_subnav'])) {
+    echo $GLOBALS['pending_subnav'];
+    $GLOBALS['pending_subnav'] = '';
+}
 ?>
 
 <section class="panel an-header">
@@ -450,46 +508,42 @@ admin_start('Analytics', 'analytics');
       </div>
     <?php else: ?>
       <div>
-        <h1>Analytics</h1>
+        <h1><?= $isl ? "Platform reports · $isl" : 'Platform reports' ?></h1>
       </div>
     <?php endif; ?>
   </div>
 
   <div class="an-header-right">
     <form method="get" class="an-range-form" role="search">
-      <select name="resort_id" aria-label="Resort scope" onchange="this.form.submit()">
-        <option value="0"<?= $resortFilter === 0 ? ' selected' : '' ?>>All resorts (<?= count($allResorts) ?>)</option>
-        <optgroup label="Each resort">
-          <?php foreach ($allResorts as $ar): ?>
-            <option value="<?= (int)$ar['resort_id'] ?>"<?= (int)$ar['resort_id'] === $resortFilter ? ' selected' : '' ?>><?= h($ar['name']) ?><?= !$ar['is_active'] ? ' (Hidden)' : '' ?></option>
-          <?php endforeach; ?>
-        </optgroup>
-      </select>
       <select name="range" aria-label="Time range" onchange="this.form.submit()">
         <?php foreach ($ranges as $k => $lbl): ?>
           <option value="<?= h($k) ?>"<?= $k === $range ? ' selected' : '' ?>><?= h($lbl) ?></option>
         <?php endforeach; ?>
       </select>
     </form>
-    <?php if ($activeResort): ?>
-      <a class="btn" href="index.php?resort=<?= (int)$activeResort['resort_id'] ?>">Manage</a>
-    <?php endif; ?>
+    <a class="btn" href="analytics.php?range=<?= h($range) ?>&amp;export=csv">Export CSV</a>
     <button type="button" class="btn primary" onclick="window.print()">Print report</button>
     <?= admin_pop_notif_bell() ?>
   </div>
 </section>
 
-<section class="metric-strip is-grid" aria-label="Key performance metrics">
-  <div class="metric"><b><?= h(money($grossValue)) ?></b><span>Gross booked value<?= $platformSharePct !== null ? ' (' . h($platformSharePct) . '% share)' : '' ?></span></div>
-  <div class="metric"><b><?= h(money($collectedTotal)) ?></b><span>Collected (<?= h($collectionPct) ?>%)</span></div>
-  <div class="metric"><b><?= $totalBookings ?></b><span>Total bookings</span></div>
-  <div class="metric"><b><?= h(money($avgBookingVal)) ?></b><span>Avg booking value</span></div>
-  <div class="metric"><b><?= $totalGuests ?></b><span>Guests booked</span></div>
-  <div class="metric"><b><?= $avgRating !== null ? h(number_format($avgRating, 1)) . ' ★' : '–' ?></b><span>Avg rating (<?= $reviewCount ?>)</span></div>
+<section class="metric-strip is-grid" aria-label="Key report metrics">
+  <?php if ($view === 'all'): ?>
+    <div class="metric"><b><?= $totalBookings ?></b><span>Total bookings</span></div>
+    <div class="metric"><b><?= h(money($grossValue)) ?></b><span>Gross booking volume</span></div>
+    <div class="metric"><b><?= $totalGuests ?></b><span>Guests booked</span></div>
+    <div class="metric"><b><?= $avgRating !== null ? h(number_format($avgRating, 1)) . ' ★' : '–' ?></b><span>Avg rating (<?= $reviewCount ?>)</span></div>
+  <?php else: ?>
+    <div class="metric"><b><?= h(money($grossValue)) ?></b><span>Gross booked value</span></div>
+    <div class="metric"><b><?= h(money($collectedTotal)) ?></b><span>Collected (<?= h($collectionPct) ?>%)</span></div>
+    <div class="metric"><b><?= $totalBookings ?></b><span>Total bookings</span></div>
+    <div class="metric"><b><?= $avgRating !== null ? h(number_format($avgRating, 1)) . ' ★' : '–' ?></b><span>Avg rating (<?= $reviewCount ?>)</span></div>
+  <?php endif; ?>
 </section>
 
 <!-- 1. Revenue & Bookings Trend Chart -->
 <?php
+$showCollected = ($view === 'resort');
 $W = 860; $H = 260;
 $padL = 64; $padR = 24; $padT = 20; $padB = 34;
 $plotW = $W - $padL - $padR;
@@ -498,7 +552,7 @@ $nPts = max(1, count($trendPoints));
 $maxVal = 100.0;
 $maxCnt = 1;
 foreach ($trendPoints as $tp) {
-    $maxVal = max($maxVal, $tp['booked'], $tp['collected']);
+    $maxVal = $showCollected ? max($maxVal, $tp['booked'], $tp['collected']) : max($maxVal, $tp['booked']);
     $maxCnt = max($maxCnt, $tp['bookings']);
 }
 $mag = pow(10, floor(log10($maxVal)));
@@ -528,9 +582,11 @@ foreach ($trendPoints as $i => $tp) {
                    . '" width="' . number_format($barW, 1, '.', '') . '" height="' . number_format($bh, 1, '.', '') . '" rx="3"/>';
     }
 
-    $tip = $tp['label'] . ' · Booked: ' . money($tp['booked']) . ' · Collected: ' . money($tp['collected']) . ' · ' . plural($tp['bookings'], 'booking');
+    $tip = $tp['label'] . ' · Booked: ' . money($tp['booked']) . ($showCollected ? ' · Collected: ' . money($tp['collected']) : '') . ' · ' . plural($tp['bookings'], 'booking');
     $dotElems .= '<circle class="an-dot is-booked" cx="' . number_format($x, 1, '.', '') . '" cy="' . number_format($yBooked, 1, '.', '') . '" r="4.5" data-chart-tip="' . h($tip) . '"/>';
-    $dotElems .= '<circle class="an-dot is-paid" cx="' . number_format($x, 1, '.', '') . '" cy="' . number_format($yPaid, 1, '.', '') . '" r="4" data-chart-tip="' . h($tip) . '"/>';
+    if ($showCollected) {
+        $dotElems .= '<circle class="an-dot is-paid" cx="' . number_format($x, 1, '.', '') . '" cy="' . number_format($yPaid, 1, '.', '') . '" r="4" data-chart-tip="' . h($tip) . '"/>';
+    }
     $bandW = $nPts > 1 ? $stepX : $plotW;
     $dotElems .= '<rect class="an-hit" x="' . number_format(max($padL, $x - $bandW / 2), 1, '.', '') . '" y="' . $padT
                . '" width="' . number_format($bandW, 1, '.', '') . '" height="' . $plotH . '" fill="transparent" data-chart-tip="' . h($tip) . '"/>';
@@ -549,12 +605,12 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
 <section class="panel an-panel">
   <div class="an-head">
     <div>
-      <h2>Revenue &amp; bookings trend<?= $activeResort ? ' · ' . h($activeResort['name']) : ' · All resorts' ?></h2>
-      <p class="muted">Booked value vs collected payments (<?= h($ranges[$range]) ?><?= $useMonthly ? ', monthly' : ', daily' ?>)</p>
+      <h2><?= $showCollected ? 'Revenue &amp; bookings trend' : 'Bookings &amp; volume trend' ?><?= $activeResort ? ' · ' . h($activeResort['name']) : ' · All resorts' ?></h2>
+      <p class="muted"><?= $showCollected ? 'Booked value vs collected payments' : 'Booking volume &amp; count' ?> (<?= h($ranges[$range]) ?><?= $useMonthly ? ', monthly' : ', daily' ?>)</p>
     </div>
     <div class="an-legend">
       <span><i style="background:#0f2e48"></i>Booked value</span>
-      <span><i style="background:#0b7f97"></i>Collected</span>
+      <?php if ($showCollected): ?><span><i style="background:#0b7f97"></i>Collected</span><?php endif; ?>
       <span><i style="background:#cbd5e1"></i>Bookings count</span>
     </div>
   </div>
@@ -578,7 +634,7 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
       <?php if ($nPts > 1): ?>
         <path d="<?= $areaPath ?>" fill="url(#anBookedGrad)"/>
         <polyline class="an-line is-booked" fill="none" points="<?= implode(' ', $bookedCoords) ?>"/>
-        <polyline class="an-line is-paid" fill="none" points="<?= implode(' ', $paidCoords) ?>"/>
+        <?php if ($showCollected): ?><polyline class="an-line is-paid" fill="none" points="<?= implode(' ', $paidCoords) ?>"/><?php endif; ?>
       <?php endif; ?>
       <?= $dotElems ?>
       <?= $xLabels ?>
@@ -592,7 +648,7 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
   <section class="panel an-panel">
     <div class="an-head">
       <div>
-        <h2>Revenue by resort</h2>
+        <h2>Booking volume by resort</h2>
       </div>
     </div>
     <?php if (!$resortPerf): ?>
@@ -600,20 +656,18 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
     <?php else: ?>
       <div class="an-bars">
         <?php foreach ($resortPerf as $rp):
-            $gAmt = (float)$rp['gross_amt'];
-            $cAmt = (float)$rp['collected_amt'];
-            $gPct = $maxResortGross > 0 ? round(($gAmt / $maxResortGross) * 100, 1) : 0;
-            $cPct = $maxResortGross > 0 ? round(($cAmt / $maxResortGross) * 100, 1) : 0;
-            $tip  = $rp['name'] . ' · Booked: ' . money($gAmt) . ' · Collected: ' . money($cAmt) . ' · ' . plural((int)$rp['bookings'], 'booking');
+            $bCnt = (int)$rp['bookings'];
+            $gCnt = (int)$rp['guests'];
+            $bPct = $maxResortBookings > 0 ? round(($bCnt / $maxResortBookings) * 100, 1) : 0;
+            $tip  = $rp['name'] . ' · ' . plural($bCnt, 'booking') . ' · ' . plural($gCnt, 'guest');
         ?>
         <div class="an-bar-row" data-chart-tip="<?= h($tip) ?>">
           <div class="an-bar-top">
-            <a class="an-bar-name" href="analytics.php?view=resort&amp;resort_id=<?= (int)$rp['resort_id'] ?>&amp;range=<?= h($range) ?>"><?= h($rp['name']) ?></a>
-            <span class="an-bar-val"><strong><?= h(money($gAmt)) ?></strong> <small class="muted">· <?= h(money($cAmt)) ?> paid</small></span>
+            <span class="an-bar-name"><?= h($rp['name']) ?></span>
+            <span class="an-bar-val"><strong><?= h(plural($bCnt, 'booking')) ?></strong> <small class="muted">· <?= h(plural($gCnt, 'guest')) ?></small></span>
           </div>
-          <div class="an-track-dual">
-            <div class="an-fill is-gross" style="width:<?= $gPct ?>%"></div>
-            <div class="an-fill is-collected" style="width:<?= $cPct ?>%"></div>
+          <div class="an-track">
+            <div class="an-fill" style="width:<?= $bPct ?>%;background:#0b7f97"></div>
           </div>
         </div>
         <?php endforeach; ?>
@@ -685,100 +739,14 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
   </section>
 </div>
 
-<!-- 3. Two-column grid: Bookings by Category + Payment Methods -->
-<div class="an-grid-2">
-  <section class="panel an-panel">
-    <div class="an-head">
-      <div>
-        <h2>Bookings by category</h2>
-      </div>
-    </div>
-    <div class="an-bars">
-      <?php foreach ($scopeSeries as $sc):
-          $pctBar = $maxScopeAmt > 0 ? round(($sc['amt'] / $maxScopeAmt) * 100, 1) : 0;
-          $share  = $totalBookings > 0 ? round(($sc['cnt'] / $totalBookings) * 100, 1) : 0;
-          $tip    = $sc['label'] . ': ' . plural($sc['cnt'], 'booking') . ' (' . $share . '%) · ' . money($sc['amt']);
-      ?>
-        <div class="an-bar-row" data-chart-tip="<?= h($tip) ?>">
-          <div class="an-bar-top">
-            <span class="an-bar-name"><?= h($sc['label']) ?></span>
-            <span class="an-bar-val"><strong><?= h(money($sc['amt'])) ?></strong> <small class="muted">· <?= plural($sc['cnt'], 'booking') ?> (<?= $share ?>%)</small></span>
-          </div>
-          <div class="an-track">
-            <div class="an-fill" style="width:<?= $pctBar ?>%;background:<?= h($sc['color']) ?>"></div>
-          </div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </section>
-
-  <section class="panel an-panel">
-    <div class="an-head">
-      <div>
-        <h2>Payment methods</h2>
-        <p class="muted"><?= $pendingPayCnt > 0 ? plural($pendingPayCnt, 'payment') . ' (' . money($pendingPayAmt) . ') pending verification' : 'All submitted payments verified' ?></p>
-      </div>
-    </div>
-    <?php
-    $paySegs = array_map(fn($m) => [
-        'label' => $m['label'],
-        'value' => $m['amt'],
-        'color' => $m['color'],
-        'tip'   => $m['label'] . ': ' . money($m['amt']) . ' (' . plural($m['cnt'], 'payment') . ')',
-    ], $methodSeries);
-    $compactPaid = $methodTotalNet >= 1000 ? '₱' . number_format($methodTotalNet / 1000, 1) . 'k' : money($methodTotalNet);
-    ?>
-    <?php if (!$methodSeries): ?>
-      <p class="muted">No verified payments in this period.</p>
-    <?php else: ?>
-    <div class="an-donut-layout">
-      <?= analytics_donut_svg($paySegs, $compactPaid, 'collected') ?>
-      <ul class="an-stat-list">
-        <?php foreach ($methodSeries as $m):
-            $pct = $methodTotalNet > 0 ? round(($m['amt'] / $methodTotalNet) * 100, 1) : 0;
-        ?>
-          <li>
-            <span class="an-sl-name"><i style="background:<?= h($m['color']) ?>"></i><?= h($m['label']) ?></span>
-            <span class="an-sl-num"><strong><?= $m['cnt'] ?></strong> <small class="muted">(<?= $pct ?>%)</small></span>
-            <span class="an-sl-amt"><?= h(money($m['amt'])) ?></span>
-          </li>
-        <?php endforeach; ?>
-      </ul>
-    </div>
-    <?php endif; ?>
-  </section>
-</div>
-
-<!-- 4. Guest Rating Distribution -->
-<section class="panel an-panel">
-  <div class="an-head">
-    <div>
-      <h2>Guest ratings breakdown</h2>
-      <p class="muted"><?= $reviewCount > 0 ? plural($reviewCount, 'published review') . ' · Average ' . number_format($avgRating, 2) . ' / 5.0' : 'No published reviews in this period.' ?></p>
-    </div>
-  </div>
-  <div class="an-rating-bars">
-    <?php for ($star = 5; $star >= 1; $star--):
-        $cnt = $ratingRaw[$star] ?? 0;
-        $pct = $reviewCount > 0 ? round(($cnt / $reviewCount) * 100, 1) : 0;
-    ?>
-      <div class="an-rb-row" data-chart-tip="<?= $star ?> stars: <?= plural($cnt, 'review') ?> (<?= $pct ?>%)">
-        <span class="an-rb-lbl"><?= $star ?> ★</span>
-        <div class="an-track"><div class="an-fill" style="width:<?= $pct ?>%;background:#d97706"></div></div>
-        <span class="an-rb-val"><strong><?= $cnt ?></strong> <small class="muted">(<?= $pct ?>%)</small></span>
-      </div>
-    <?php endfor; ?>
-  </div>
-</section>
-
 <?php if ($view === 'all'): ?>
 <section class="panel flush" data-dt-scope>
   <div class="list-head">
-    <h2>Resort performance comparison</h2>
+    <h2>Resort health &amp; activity</h2>
     <span class="muted"><?= h($ranges[$range]) ?></span>
   </div>
   <div class="dt-toolbar" data-dt-toolbar>
-    <input type="search" data-dt-q placeholder="Filter resorts or locations…" aria-label="Filter resort performance table" maxlength="80" autocomplete="off">
+    <input type="search" data-dt-q placeholder="Filter resorts or locations…" aria-label="Filter resort health table" maxlength="80" autocomplete="off">
     <span class="dt-count muted" data-dt-count></span>
     <button type="button" class="btn sm" data-dt-reset hidden>Reset</button>
   </div>
@@ -787,11 +755,10 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
       <thead>
         <tr>
           <th>Resort</th>
+          <th>Status</th>
           <th class="num">Bookings</th>
+          <th class="num">Cancellations</th>
           <th class="num">Guests</th>
-          <th class="num">Booked value</th>
-          <th class="num">Collected</th>
-          <th class="num">Collection %</th>
           <th class="num">Rating</th>
           <th class="right">Actions</th>
         </tr>
@@ -799,30 +766,28 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
       <tbody>
       <?php foreach ($resortPerf as $rp):
           $rid = (int)$rp['resort_id'];
-          $gAmt = (float)$rp['gross_amt'];
-          $cAmt = (float)$rp['collected_amt'];
-          $cPct = $gAmt > 0 ? min(100, round(($cAmt / $gAmt) * 100, 1)) : 0.0;
+          $bCnt = (int)$rp['bookings'];
+          $cCnt = (int)$rp['cancelled_bookings'];
+          $cancelPct = $bCnt > 0 ? round(($cCnt / $bCnt) * 100, 1) : 0.0;
       ?>
         <tr>
           <td class="col-primary">
             <div class="res-cell">
               <?= admin_thumb_html($rp['hero_image'] ?? null, (string)$rp['name']) ?>
               <div class="res-cell-body">
-                <strong><a href="analytics.php?view=resort&amp;resort_id=<?= $rid ?>&amp;range=<?= h($range) ?>"><?= h($rp['name']) ?></a></strong>
+                <strong><?= h($rp['name']) ?></strong>
                 <small class="muted-line" title="<?= h((string)$rp['location']) ?>"><?= h(address_short((string)$rp['location']) ?: (string)$rp['location']) ?></small>
               </div>
             </div>
           </td>
-          <td class="num"><?= (int)$rp['bookings'] ?></td>
+          <td><?= badge($rp['is_active'] ? 'Open' : 'Hidden') ?></td>
+          <td class="num"><strong><?= $bCnt ?></strong></td>
+          <td class="num"><?= $cCnt ?> <span class="badge <?= $cancelPct >= 25 ? 'no' : ($cancelPct > 0 ? 'pending' : 'open') ?>"><?= h($cancelPct) ?>%</span></td>
           <td class="num"><?= (int)$rp['guests'] ?></td>
-          <td class="num"><strong><?= h(money($gAmt)) ?></strong></td>
-          <td class="num"><?= h(money($cAmt)) ?></td>
-          <td class="num"><span class="badge <?= $cPct >= 80 ? 'open' : ($cPct >= 40 ? 'pending' : 'no') ?>"><?= h($cPct) ?>%</span></td>
           <td class="num"><?= $rp['avg_rating'] !== null ? '<strong>' . h($rp['avg_rating']) . '</strong> <small class="muted">(' . (int)$rp['reviews'] . ')</small>' : '<span class="muted">–</span>' ?></td>
           <td class="row-actions">
             <div class="act-group">
-              <a class="btn sm primary" href="analytics.php?view=resort&amp;resort_id=<?= $rid ?>&amp;range=<?= h($range) ?>">Analytics</a>
-              <a class="btn sm" href="index.php?resort=<?= $rid ?>">Manage</a>
+              <a class="btn sm" href="index.php?resort=<?= $rid ?>&amp;support=1">Manage</a>
             </div>
           </td>
         </tr>
