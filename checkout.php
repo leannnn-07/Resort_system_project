@@ -414,8 +414,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $estGross = round($roomTotal + $chosenAddonSum, 2);
             $resortVoucherCode   = normalize_voucher_code((string)($_POST['resort_voucher_code'] ?? ''));
             $platformVoucherCode = normalize_voucher_code((string)($_POST['platform_voucher_code'] ?? ''));
-            $resortVoucher   = validate_voucher_code($pdo, $resortVoucherCode, 'resort', resort_id(), $in, $estGross, $isEdit ? $editId : 0);
-            $platformVoucher = validate_voucher_code($pdo, $platformVoucherCode, 'platform', resort_id(), $in, $estGross, $isEdit ? $editId : 0);
+            $guestIdForVoucher = $acct ? (int)$acct['guest_id'] : 0;
+            $resortVoucher   = validate_voucher_code($pdo, $resortVoucherCode, 'resort', resort_id(), $in, $estGross, $isEdit ? $editId : 0, true, $guestIdForVoucher);
+            $platformVoucher = validate_voucher_code($pdo, $platformVoucherCode, 'platform', resort_id(), $in, $estGross, $isEdit ? $editId : 0, true, $guestIdForVoucher);
 
             $discountChoice = (string)($_POST['discount_choice'] ?? 'none');
             $claimedSeniors = max(1, min($guests, (int)($_POST['claimed_senior_count'] ?? 1)));
@@ -711,12 +712,16 @@ site_start('Your details', 'rooms', 'no-nav');
     </div>
 
     <?php
+      $guestIdForVoucher = $acct ? (int)$acct['guest_id'] : 0;
       $specialOffers   = active_special_discounts($pdo, resort_id(), $in);
-      $publicVouchers  = active_vouchers_for_checkout($pdo, resort_id(), $in, true);
-      $allLiveVouchers = active_vouchers_for_checkout($pdo, resort_id(), $in, false);
+      $publicVouchers  = active_vouchers_for_checkout($pdo, resort_id(), $in, true, $guestIdForVoucher);
+      $allLiveVouchers = active_vouchers_for_checkout($pdo, resort_id(), $in, false, $guestIdForVoucher);
       $voucherJsMap    = ['resort' => [], 'platform' => []];
       foreach (['resort', 'platform'] as $vScope) {
           foreach ($allLiveVouchers[$vScope] as $vv) {
+              if (isset($vv['req_met']) && !$vv['req_met']) {
+                  continue;
+              }
               $voucherJsMap[$vScope][$vv['code']] = [
                   'code'      => (string)$vv['code'],
                   'title'     => (string)$vv['title'],
@@ -743,9 +748,12 @@ site_start('Your details', 'rooms', 'no-nav');
           </label>
           <?php if ($publicVouchers['resort']): ?>
           <div class="voucher-chips" aria-label="Available resort vouchers">
-            <?php foreach ($publicVouchers['resort'] as $rv): ?>
-              <button type="button" class="voucher-chip" data-voucher-pick="resort-voucher-code" data-code="<?= h($rv['code']) ?>">
-                <strong><?= h($rv['code']) ?></strong> · <?= h(voucher_value_label($rv)) ?><?= (float)$rv['min_spend'] > 0.004 ? ' (min ' . h(money($rv['min_spend'])) . ')' : '' ?>
+            <?php foreach ($publicVouchers['resort'] as $rv):
+              $rvLocked = empty($rv['req_met']);
+              $rvReqLbl = (string)($rv['req_label'] ?? '');
+            ?>
+              <button type="button" class="voucher-chip<?= $rvLocked ? ' is-locked' : '' ?>" data-voucher-pick="resort-voucher-code" data-code="<?= h($rv['code']) ?>"<?= $rvLocked ? ' disabled title="' . h((string)($rv['req_message'] ?? '')) . '"' : '' ?>>
+                <strong><?= h($rv['code']) ?></strong> · <?= h(voucher_value_label($rv)) ?><?= (float)$rv['min_spend'] > 0.004 ? ' (min ' . h(money($rv['min_spend'])) . ')' : '' ?><?= $rvReqLbl !== '' ? ' · ' . h($rvReqLbl) : '' ?><?= $rvLocked ? ' (Not eligible)' : '' ?>
               </button>
             <?php endforeach; ?>
           </div>
@@ -757,9 +765,12 @@ site_start('Your details', 'rooms', 'no-nav');
           </label>
           <?php if ($publicVouchers['platform']): ?>
           <div class="voucher-chips" aria-label="Available platform vouchers">
-            <?php foreach ($publicVouchers['platform'] as $pv): ?>
-              <button type="button" class="voucher-chip is-platform" data-voucher-pick="platform-voucher-code" data-code="<?= h($pv['code']) ?>">
-                <strong><?= h($pv['code']) ?></strong> · <?= h(voucher_value_label($pv)) ?><?= (float)$pv['min_spend'] > 0.004 ? ' (min ' . h(money($pv['min_spend'])) . ')' : '' ?>
+            <?php foreach ($publicVouchers['platform'] as $pv):
+              $pvLocked = empty($pv['req_met']);
+              $pvReqLbl = (string)($pv['req_label'] ?? '');
+            ?>
+              <button type="button" class="voucher-chip is-platform<?= $pvLocked ? ' is-locked' : '' ?>" data-voucher-pick="platform-voucher-code" data-code="<?= h($pv['code']) ?>"<?= $pvLocked ? ' disabled title="' . h((string)($pv['req_message'] ?? '')) . '"' : '' ?>>
+                <strong><?= h($pv['code']) ?></strong> · <?= h(voucher_value_label($pv)) ?><?= (float)$pv['min_spend'] > 0.004 ? ' (min ' . h(money($pv['min_spend'])) . ')' : '' ?><?= $pvReqLbl !== '' ? ' · ' . h($pvReqLbl) : '' ?><?= $pvLocked ? ' (Not eligible)' : '' ?>
               </button>
             <?php endforeach; ?>
           </div>

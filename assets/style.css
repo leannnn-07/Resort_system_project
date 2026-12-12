@@ -19022,3 +19022,5 @@ body.admin.admin-folio .notif-resort {
   color: #425464;
   font-size: 12.5px;
 }
+
+.voucher-chip.is-locked, .voucher-chip.is-locked:hover { opacity: 0.55; cursor: not-allowed; border-style: dotted; background: rgba(15, 23, 42, 0.04); border-color: rgba(15, 23, 42, 0.22); color: #475569; }

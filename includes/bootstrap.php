@@ -509,6 +509,9 @@ try {
         discount_kind  VARCHAR(10) NOT NULL DEFAULT 'percent',
         discount_value DECIMAL(10,2) NOT NULL DEFAULT 10.00,
         min_spend      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+        req_type       VARCHAR(30) NOT NULL DEFAULT 'none',
+        req_operator   VARCHAR(4) NOT NULL DEFAULT '>=',
+        req_value      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         max_uses       INT NULL,
         start_date     DATE NULL,
         end_date       DATE NULL,
@@ -522,6 +525,22 @@ try {
         INDEX idx_voucher_resort (resort_id, is_active),
         CONSTRAINT fk_voucher_resort FOREIGN KEY (resort_id) REFERENCES resort(resort_id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $vCols = $pdo->query(
+        "SELECT column_name FROM information_schema.columns
+          WHERE table_schema = DATABASE() AND table_name = 'voucher'
+            AND column_name IN ('req_type','req_operator','req_value')"
+    )->fetchAll(PDO::FETCH_COLUMN);
+    $vHas = array_flip($vCols);
+    if (!isset($vHas['req_type'])) {
+        $pdo->exec("ALTER TABLE voucher ADD COLUMN req_type VARCHAR(30) NOT NULL DEFAULT 'none' AFTER min_spend");
+    }
+    if (!isset($vHas['req_operator'])) {
+        $pdo->exec("ALTER TABLE voucher ADD COLUMN req_operator VARCHAR(4) NOT NULL DEFAULT '>=' AFTER req_type");
+    }
+    if (!isset($vHas['req_value'])) {
+        $pdo->exec("ALTER TABLE voucher ADD COLUMN req_value DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER req_operator");
+    }
 
     $discCols = $pdo->query(
         "SELECT column_name FROM information_schema.columns

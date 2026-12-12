@@ -377,8 +377,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $grossForV = reservation_gross_subtotal($pdo, $id);
             $rvCodeIn  = normalize_voucher_code((string)($_POST['resort_voucher_code'] ?? ''));
             $pvCodeIn  = normalize_voucher_code((string)($_POST['platform_voucher_code'] ?? ''));
-            $rvObj     = validate_voucher_code($pdo, $rvCodeIn, 'resort', resort_id(), (string)$res['check_in_date'], $grossForV, $id);
-            $pvObj     = validate_voucher_code($pdo, $pvCodeIn, 'platform', resort_id(), (string)$res['check_in_date'], $grossForV, $id);
+            $resGuestId = (int)($res['guest_id'] ?? 0);
+            $rvObj      = validate_voucher_code($pdo, $rvCodeIn, 'resort', resort_id(), (string)$res['check_in_date'], $grossForV, $id, true, $resGuestId);
+            $pvObj      = validate_voucher_code($pdo, $pvCodeIn, 'platform', resort_id(), (string)$res['check_in_date'], $grossForV, $id, true, $resGuestId);
             apply_reservation_vouchers($pdo, $id, $rvObj, $pvObj);
 
             $choice = trim((string)($_POST['discount_choice'] ?? 'none'));
@@ -556,7 +557,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       $discPct      = rtrim(rtrim(number_format((float)($res['discount_percent'] ?? 0), 2, '.', ''), '0'), '.');
       $discAmt      = (float)($res['discount_amount'] ?? 0);
       $activeOffers = active_special_discounts($pdo, resort_id(), (string)$res['check_in_date']);
-      $staffVouchers = active_vouchers_for_checkout($pdo, resort_id(), (string)$res['check_in_date'], false);
+      $staffVouchers = active_vouchers_for_checkout($pdo, resort_id(), (string)$res['check_in_date'], false, (int)($res['guest_id'] ?? 0));
       $claimedSrCnt = max(1, min($totalPax, (int)($res['claimed_senior_count'] ?: 1)));
       $verifiedSrCnt = ($discSt === 'Approved' || $srVerSt === 'verified')
           ? max(1, min($totalPax, (int)($res['verified_senior_count'] ?: $claimedSrCnt)))

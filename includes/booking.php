@@ -1195,6 +1195,146 @@ function voucher_value_label(array $v): string
     return $pct . '% off';
 }
 
+/** Human-readable eligibility requirement label for a voucher row, or '' when none. */
+function voucher_requirement_label(array $v): string
+{
+    $type = (string)($v['req_type'] ?? 'none');
+    if ($type === '' || $type === 'none') {
+        return '';
+    }
+    $opMap = ['<' => '<', '<=' => '≤', '>' => '>', '>=' => '≥'];
+    $op    = $opMap[(string)($v['req_operator'] ?? '>=')] ?? '≥';
+    $val   = (float)($v['req_value'] ?? 0.0);
+    if ($type === 'booking_count') {
+        return 'Bookings ' . $op . ' ' . (int)round($val);
+    }
+    return 'Total spent ' . $op . ' ' . money($val);
+}
+
+/**
+ * Compute a guest's historical spend and non-cancelled booking count for voucher eligibility.
+ * Resort vouchers scope to $resortId; platform vouchers ($resortId === null) scope across all resorts.
+ */
+function guest_voucher_metrics(PDO $pdo, int $guestId, ?int $resortId = null, int $excludeReservationId = 0): array
+{
+    $out = ['total_spent' => 0.0, 'booking_count' => 0];
+    if ($guestId <= 0) {
+        return $out;
+    }
+    try {
+        $where = "r.guest_id = ? AND r.status <> 'Cancelled' AND r.reservation_id <> ?";
+        $params = [$guestId, $excludeReservationId];
+        if ($resortId !== null && $resortId > 0) {
+            $where .= ' AND r.resort_id = ?';
+            $params[] = $resortId;
+        }
+        $cntSt = $pdo->prepare("SELECT COUNT(*) FROM reservation r WHERE {$where}");
+        $cntSt->execute($params);
+        $out['booking_count'] = (int)$cntSt->fetchColumn();
+
+        $paySt = $pdo->prepare(
+            "SELECT COALESCE(SUM(CASE p.payment_status WHEN 'Paid' THEN p.amount WHEN 'Refunded' THEN -p.amount ELSE 0 END), 0)
+               FROM payment p
+               JOIN reservation r ON r.reservation_id = p.reservation_id
+              WHERE {$where}"
+        );
+        $paySt->execute($params);
+        $out['total_spent'] = round((float)$paySt->fetchColumn(), 2);
+    } catch (Throwable $e) {
+        // Ignore if tables not ready
+    }
+    return $out;
+}
+
+/**
+ * Evaluate whether $guestId satisfies a voucher's eligibility requirement (if any).
+ * Returns ['ok' => bool, 'message' => string, 'actual' => float|int].
+ */
+function voucher_meets_requirement(PDO $pdo, array $v, int $guestId, int $excludeReservationId = 0): array
+{
+    $type = (string)($v['req_type'] ?? 'none');
+    if ($type === '' || $type === 'none') {
+        return ['ok' => true, 'message' => '', 'actual' => 0.0];
+    }
+    $code = (string)($v['code'] ?? '');
+    if ($guestId <= 0) {
+        return [
+            'ok'      => false,
+            'message' => 'Sign in to an eligible guest account to use voucher "' . $code . '".',
+            'actual'  => 0.0,
+        ];
+    }
+    $scopeResortId = !empty($v['resort_id']) ? (int)$v['resort_id'] : null;
+    $metrics       = guest_voucher_metrics($pdo, $guestId, $scopeResortId, $excludeReservationId);
+    $op            = (string)($v['req_operator'] ?? '>=');
+    $target        = round((float)($v['req_value'] ?? 0.0), 2);
+    $actual        = $type === 'booking_count'
+        ? (float)$metrics['booking_count']
+        : round((float)$metrics['total_spent'], 2);
+
+    $ok = match ($op) {
+        '<'     => $actual < $target,
+        '<='    => $actual <= $target,
+        '>'     => $actual > $target,
+        '>='    => $actual >= $target,
+        default => $actual >= $target,
+    };
+    if ($ok) {
+        return ['ok' => true, 'message' => '', 'actual' => $actual];
+    }
+
+    $opWords = ['<' => 'less than', '<=' => 'at most', '>' => 'more than', '>=' => 'at least'];
+    $opPhrase = $opWords[$op] ?? 'at least';
+    $scopePhrase = $scopeResortId ? 'at this resort' : 'on the platform';
+    if ($type === 'booking_count') {
+        $msg = sprintf(
+            'Voucher "%s" requires %s %d booking(s) %s (your current count: %d).',
+            $code,
+            $opPhrase,
+            (int)round($target),
+            $scopePhrase,
+            (int)round($actual)
+        );
+    } else {
+        $msg = sprintf(
+            'Voucher "%s" requires your total amount spent %s to be %s %s (your current total: %s).',
+            $code,
+            $scopePhrase,
+            $opPhrase,
+            money($target),
+            money($actual)
+        );
+    }
+    return ['ok' => false, 'message' => $msg, 'actual' => $actual];
+}
+
+/** Parse and validate voucher eligibility requirement fields from an admin POST payload. */
+function parse_voucher_requirement_post(array $post): array
+{
+    $reqType = (string)($post['req_type'] ?? 'none');
+    if (!in_array($reqType, ['none', 'total_spent', 'booking_count'], true)) {
+        $reqType = 'none';
+    }
+    $reqOp = (string)($post['req_operator'] ?? '>=');
+    if (!in_array($reqOp, ['<', '<=', '>', '>='], true)) {
+        $reqOp = '>=';
+    }
+    $reqValRaw = trim((string)($post['req_value'] ?? ''));
+    if ($reqType === 'none') {
+        return ['req_type' => 'none', 'req_operator' => '>=', 'req_value' => 0.0];
+    }
+    if ($reqValRaw === '' || !is_numeric($reqValRaw) || (float)$reqValRaw < 0) {
+        throw new RuntimeException('Enter a valid non-negative requirement threshold.');
+    }
+    $reqVal = $reqType === 'booking_count'
+        ? (float)max(0, (int)round((float)$reqValRaw))
+        : round(max(0.0, (float)$reqValRaw), 2);
+    if ($reqType === 'total_spent' && $reqVal > 10000000) {
+        throw new RuntimeException('Requirement amount cannot exceed ₱10,000,000.');
+    }
+    return ['req_type' => $reqType, 'req_operator' => $reqOp, 'req_value' => $reqVal];
+}
+
 /** Number of non-cancelled reservations that have redeemed $voucherId. */
 function voucher_used_count(PDO $pdo, int $voucherId, int $excludeReservationId = 0): int
 {
@@ -1216,7 +1356,7 @@ function voucher_used_count(PDO $pdo, int $voucherId, int $excludeReservationId 
  * Return active vouchers grouped into ['resort' => [...], 'platform' => [...]] for checkout display / staff pickers.
  * When $publicOnly = true, only vouchers marked is_public = 1 are returned (guests can still type secret codes manually).
  */
-function active_vouchers_for_checkout(PDO $pdo, ?int $resortId, ?string $stayDate = null, bool $publicOnly = true): array
+function active_vouchers_for_checkout(PDO $pdo, ?int $resortId, ?string $stayDate = null, bool $publicOnly = true, int $guestId = 0): array
 {
     $out = ['resort' => [], 'platform' => []];
     try {
@@ -1243,6 +1383,15 @@ function active_vouchers_for_checkout(PDO $pdo, ?int $resortId, ?string $stayDat
             if ($v['max_uses'] !== null && voucher_used_count($pdo, (int)$v['voucher_id']) >= (int)$v['max_uses']) {
                 continue;
             }
+            $v['req_label'] = voucher_requirement_label($v);
+            if ($v['req_label'] !== '' && $guestId > 0) {
+                $chk = voucher_meets_requirement($pdo, $v, $guestId);
+                $v['req_met']     = $chk['ok'];
+                $v['req_message'] = $chk['message'];
+            } else {
+                $v['req_met']     = $v['req_label'] === '' || $guestId <= 0;
+                $v['req_message'] = '';
+            }
             if ($v['resort_id'] === null) {
                 $out['platform'][] = $v;
             } else {
@@ -1267,7 +1416,8 @@ function validate_voucher_code(
     string $stayDate,
     float $grossSubtotal = 0.0,
     int $excludeReservationId = 0,
-    bool $enforceMinSpend = true
+    bool $enforceMinSpend = true,
+    int $guestId = 0
 ): ?array {
     $code = normalize_voucher_code($code);
     if ($code === '') {
@@ -1304,6 +1454,12 @@ function validate_voucher_code(
     }
     if ($enforceMinSpend && (float)$v['min_spend'] > 0.004 && $grossSubtotal + 0.004 < (float)$v['min_spend']) {
         throw new RuntimeException('Voucher "' . $code . '" requires a minimum booking subtotal of ' . money((float)$v['min_spend']) . '.');
+    }
+    if (($v['req_type'] ?? 'none') !== 'none' && ($v['req_type'] ?? '') !== '') {
+        $reqCheck = voucher_meets_requirement($pdo, $v, $guestId, $excludeReservationId);
+        if (!$reqCheck['ok']) {
+            throw new RuntimeException($reqCheck['message']);
+        }
     }
     return $v;
 }

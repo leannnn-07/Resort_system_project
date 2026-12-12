@@ -27,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $kind      = in_array($kind, ['percent', 'fixed'], true) ? $kind : 'percent';
             $val       = round((float)($_POST['discount_value'] ?? 0), 2);
             $minSpend  = round(max(0.0, (float)($_POST['min_spend'] ?? 0)), 2);
+            $req       = parse_voucher_requirement_post($_POST);
             $maxUsesIn = trim((string)($_POST['max_uses'] ?? ''));
             $maxUses   = $maxUsesIn !== '' ? max(1, (int)$maxUsesIn) : null;
             $start     = trim((string)($_POST['start_date'] ?? ''));
@@ -79,12 +80,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare(
                     'UPDATE voucher
                         SET code = ?, title = ?, discount_kind = ?, discount_value = ?,
-                            min_spend = ?, max_uses = ?, start_date = ?, end_date = ?,
+                            min_spend = ?, req_type = ?, req_operator = ?, req_value = ?,
+                            max_uses = ?, start_date = ?, end_date = ?,
                             is_public = ?, is_active = ?, note = ?
                       WHERE voucher_id = ? AND resort_id IS NULL'
                 )->execute([
                     $code, $title, $kind, $val,
-                    $minSpend, $maxUses,
+                    $minSpend, $req['req_type'], $req['req_operator'], $req['req_value'],
+                    $maxUses,
                     $start !== '' ? $start : null,
                     $end !== '' ? $end : null,
                     $isPublic, $isActive,
@@ -94,11 +97,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Platform voucher ' . $code . ' updated.');
             } else {
                 $pdo->prepare(
-                    'INSERT INTO voucher (resort_id, code, title, discount_kind, discount_value, min_spend, max_uses, start_date, end_date, is_public, is_active, note, created_by)
-                     VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO voucher (resort_id, code, title, discount_kind, discount_value, min_spend, req_type, req_operator, req_value, max_uses, start_date, end_date, is_public, is_active, note, created_by)
+                     VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 )->execute([
                     $code, $title, $kind, $val,
-                    $minSpend, $maxUses,
+                    $minSpend, $req['req_type'], $req['req_operator'], $req['req_value'],
+                    $maxUses,
                     $start !== '' ? $start : null,
                     $end !== '' ? $end : null,
                     $isPublic, $isActive,
@@ -151,6 +155,9 @@ foreach ($rows as $r) {
         'discount_kind'  => (string)$r['discount_kind'],
         'discount_value' => rtrim(rtrim(number_format((float)$r['discount_value'], 2, '.', ''), '0'), '.'),
         'min_spend'      => (float)$r['min_spend'] > 0 ? rtrim(rtrim(number_format((float)$r['min_spend'], 2, '.', ''), '0'), '.') : '',
+        'req_type'       => (string)($r['req_type'] ?? 'none'),
+        'req_operator'   => (string)($r['req_operator'] ?? '>='),
+        'req_value'      => (string)($r['req_type'] ?? 'none') !== 'none' ? rtrim(rtrim(number_format((float)($r['req_value'] ?? 0), 2, '.', ''), '0'), '.') : '',
         'max_uses'       => $r['max_uses'] !== null ? (string)(int)$r['max_uses'] : '',
         'start_date'     => (string)($r['start_date'] ?? ''),
         'end_date'       => (string)($r['end_date'] ?? ''),
@@ -201,7 +208,7 @@ admin_head(
           <th>Code</th>
           <th>Title</th>
           <th class="num">Discount</th>
-          <th class="num">Min. spend</th>
+          <th class="num">Conditions</th>
           <th>Valid dates</th>
           <th class="num">Redemptions</th>
           <th>Checkout display</th>
@@ -224,7 +231,11 @@ admin_head(
             <?php if (!empty($r['note'])): ?><br><small class="muted"><?= h($r['note']) ?></small><?php endif; ?>
           </td>
           <td class="num"><strong><?= h(voucher_value_label($r)) ?></strong></td>
-          <td class="num"><?= (float)$r['min_spend'] > 0.004 ? h(money($r['min_spend'])) : '<span class="muted">None</span>' ?></td>
+          <td class="num">
+            <?php $reqLbl = voucher_requirement_label($r); ?>
+            <?= (float)$r['min_spend'] > 0.004 ? '<div>Min: ' . h(money($r['min_spend'])) . '</div>' : '' ?>
+            <?= $reqLbl !== '' ? '<small class="badge pending">' . h($reqLbl) . '</small>' : ((float)$r['min_spend'] <= 0.004 ? '<span class="muted">None</span>' : '') ?>
+          </td>
           <td class="nowrap"><?= h($datesLbl) ?></td>
           <td class="num">
             <?= h($usesLbl) ?>
@@ -331,12 +342,33 @@ admin_head(
         <input type="number" name="discount_value" value="10" min="0.5" max="100000" step="0.5" required>
       </label>
 
-      <label><span>Minimum spend <small class="muted">(optional, ₱)</small></span>
+      <label><span>Minimum booking spend <small class="muted">(optional, ₱)</small></span>
         <input type="number" name="min_spend" min="0" max="500000" step="1" placeholder="0 = no minimum">
       </label>
       <label><span>Max redemptions <small class="muted">(optional)</small></span>
         <input type="number" name="max_uses" min="1" max="100000" step="1" placeholder="Unlimited">
       </label>
+
+      <label><span>Guest requirement <small class="muted">(optional)</small></span>
+        <select name="req_type" id="v-req-type">
+          <option value="none">None (all guests)</option>
+          <option value="total_spent">User total amount spent (₱)</option>
+          <option value="booking_count">User total bookings count</option>
+        </select>
+      </label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="v-req-params">
+        <label><span>Condition</span>
+          <select name="req_operator" id="v-req-op">
+            <option value="<">Less than (&lt;)</option>
+            <option value="<=">At most (&le;)</option>
+            <option value=">">More than (&gt;)</option>
+            <option value=">=" selected>At least (&ge;)</option>
+          </select>
+        </label>
+        <label><span>Threshold</span>
+          <input type="number" name="req_value" id="v-req-val" min="0" max="10000000" step="0.01" placeholder="e.g. 1000">
+        </label>
+      </div>
 
       <label><span>Start date <small class="muted">(optional)</small></span>
         <input type="date" name="start_date">
@@ -370,4 +402,25 @@ admin_head(
   </div>
 </div>
 <script type="application/json" id="crud-records"><?= json_encode($records, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT) ?></script>
+<script>
+(function(){
+  const sel = document.getElementById('v-req-type');
+  const op  = document.getElementById('v-req-op');
+  const val = document.getElementById('v-req-val');
+  if (!sel || !op || !val) return;
+  function syncReq() {
+    const none = sel.value === 'none';
+    op.disabled = none;
+    val.disabled = none;
+    if (none) val.value = '';
+    else if (sel.value === 'booking_count') val.step = '1';
+    else val.step = '0.01';
+  }
+  sel.addEventListener('change', syncReq);
+  document.addEventListener('click', function(e){
+    if (e.target && e.target.closest('[data-form-open]')) setTimeout(syncReq, 20);
+  });
+  syncReq();
+})();
+</script>
 <?php admin_end();
