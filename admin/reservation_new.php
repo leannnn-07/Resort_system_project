@@ -426,7 +426,7 @@ admin_start('New reservation', 'reservations');
             <input type="email" name="ng_email" value="<?= h((string)($_POST['ng_email'] ?? '')) ?>" maxlength="120" placeholder="e.g. maria@example.com" data-ng-req<?= $guestMode === 'new' ? ' required' : '' ?>>
           </label>
           <label><span>Address <small class="muted">(optional)</small></span>
-            <input type="text" name="ng_address" value="<?= h((string)($_POST['ng_address'] ?? '')) ?>" maxlength="200" placeholder="e.g. Cebu City / Zamboanga City, Philippines">
+            <input type="text" name="ng_address" value="<?= h((string)($_POST['ng_address'] ?? '')) ?>" maxlength="200" placeholder="e.g. Baliwasan, Zamboanga City">
           </label>
         </div>
       </fieldset>

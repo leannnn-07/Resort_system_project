@@ -21,6 +21,6 @@ site_start('Terms of Service', 'terms');
   <p>Guests agree to provide accurate contact details, respect resort occupancy limits and house rules, and present any applicable Senior Citizen or PWD ID in person at check-in when claiming statutory discounts.</p>
 
   <h2>4. Resort Partners</h2>
-  <p>Resorts applying to list on <?= h($config['platform']) ?> must provide valid Philippine business registration or local government permits for review by our regional administrators.</p>
+  <p>Resorts applying to list on <?= h($config['platform']) ?> must provide valid Zamboanga City business registration or local government permits for review by our platform administrators.</p>
 </section>
 <?php site_end(); ?>

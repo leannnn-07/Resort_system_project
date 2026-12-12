@@ -80,7 +80,7 @@ $out      = add_days(today(), 3);
 $adults   = 2;
 $children = 0;
 
-site_start('Book a resort in the Philippines', 'all', 'platform');
+site_start('Book a resort in Zamboanga City', 'all', 'platform');
 
 // Build hero slideshow only on the unfiltered directory view; filtered searches jump straight to clean results.
 $heroSlides = [];
@@ -132,7 +132,7 @@ if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
     $heroSlides[] = [
         'url'      => 'assets/landing.jpg?v=' . filemtime(__DIR__ . '/assets/landing.jpg'),
         'name'     => $config['platform'],
-        'location' => 'Philippines',
+        'location' => 'Zamboanga City',
         'href'     => 'resorts.php#resorts',
     ];
 }

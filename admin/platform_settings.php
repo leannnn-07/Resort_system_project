@@ -214,7 +214,7 @@ admin_start('Platform settings', 'platform_settings');
       <input name="platform_name" value="<?= h((string)($config['platform'] ?? 'Vista')) ?>" maxlength="80" required placeholder="e.g. Vista">
     </label>
     <label><span>Platform tagline</span>
-      <input name="platform_tagline" value="<?= h((string)($config['platform_tagline'] ?? '')) ?>" maxlength="160" placeholder="e.g. Philippine beach resorts &amp; cottages in one place">
+      <input name="platform_tagline" value="<?= h((string)($config['platform_tagline'] ?? '')) ?>" maxlength="160" placeholder="e.g. Zamboanga City beach resorts &amp; cottages in one place">
     </label>
     <label class="wide"><span>About the platform</span>
       <textarea name="platform_description" rows="2" maxlength="1000" placeholder="Short description shown in the platform footer or directory"><?= h((string)($config['platform_description'] ?? '')) ?></textarea>
@@ -235,10 +235,10 @@ admin_start('Platform settings', 'platform_settings');
       <legend>Main landing page hero &amp; background photo</legend>
       <div class="grid-form">
         <label class="wide"><span>Hero headline <small class="muted">(leave blank to use default editorial headline)</small></span>
-          <input name="platform_hero_title" value="<?= h((string)($config['platform_hero_title'] ?? '')) ?>" maxlength="160" placeholder="The Philippines’ coast, open for your date.">
+          <input name="platform_hero_title" value="<?= h((string)($config['platform_hero_title'] ?? '')) ?>" maxlength="160" placeholder="Zamboanga City’s coast, open for your date.">
         </label>
         <label class="wide"><span>Hero subtitle <small class="muted">(leave blank to use live resort count subtitle)</small></span>
-          <input name="platform_hero_subtitle" value="<?= h((string)($config['platform_hero_subtitle'] ?? '')) ?>" maxlength="280" placeholder="Compare live day-use cottages and overnight rooms across Philippine resorts—pay direct with GCash or Maya.">
+          <input name="platform_hero_subtitle" value="<?= h((string)($config['platform_hero_subtitle'] ?? '')) ?>" maxlength="280" placeholder="Compare live day-use cottages and overnight rooms across Zamboanga City resorts—pay direct with GCash or Maya.">
         </label>
         <label class="wide"><span>Landing page background photo (JPG, PNG or WebP, under 8 MB)</span>
           <input type="file" name="landing_photo" accept="image/jpeg,image/png,image/webp" id="landing-photo-input">
