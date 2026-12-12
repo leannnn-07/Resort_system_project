@@ -1171,8 +1171,7 @@ function address_fields_html(array $parts, string $prefix = 'addr_', bool $requi
     $houseLbl = $requireComplete ? 'House / Lot / Bldg. no. <small class="muted">(optional)</small>' : 'House / Bldg. no. <small class="muted">(optional)</small>';
     $html = '<div class="grid-form two-col" data-ph-addr data-ph-prefix="' . $px . '" data-ph-src="' . h($geoSrc) . '" data-ph-brgy="' . h($brgySrc) . '">';
     if ($withProvince) {
-        $html .= '<label><span>Island group</span><input name="' . $px . 'island_group" list="' . $px . 'island_list" data-ph-level="island" value="' . $ig . '" maxlength="20" placeholder="Luzon, Visayas, or Mindanao" autocomplete="off"><datalist id="' . $px . 'island_list"><option value="Luzon"><option value="Visayas"><option value="Mindanao"></datalist></label>'
-              . '<label><span>Province</span><input name="' . $px . 'province" list="' . $px . 'prov_list" data-ph-level="province" value="' . $p . '" maxlength="80" placeholder="Type or pick province…" autocomplete="address-level1"' . $req . '><datalist id="' . $px . 'prov_list"></datalist></label>';
+        $html .= '<label><span>Province</span><input name="' . $px . 'province" list="' . $px . 'prov_list" data-ph-level="province" value="' . $p . '" maxlength="80" placeholder="Type or pick province…" autocomplete="address-level1"' . $req . '><datalist id="' . $px . 'prov_list"></datalist></label>';
     }
     $html .= '<label><span>City / Municipality</span><input name="' . $px . 'city" list="' . $px . 'city_list" data-ph-level="city" value="' . $c . '" maxlength="60" placeholder="Type or pick city / municipality…" autocomplete="address-level2"' . $req . '><datalist id="' . $px . 'city_list"></datalist></label>'
           . '<label><span>Barangay</span><input name="' . $px . 'barangay" list="' . $px . 'brgy_list" data-ph-level="barangay" value="' . $b . '" maxlength="60" placeholder="Type or pick barangay…" autocomplete="address-level3"' . $req . '><datalist id="' . $px . 'brgy_list"></datalist></label>'
@@ -1339,12 +1338,12 @@ function destination_combo_html(array $destOpts, string $value = '', array $opts
     $nearLabel  = trim((string)($opts['near_label'] ?? ''));
     $displayVal = $value === '__near__' ? $nearLabel : $value;
     $html = '<div class="dest-combo" data-dest-combo data-auto-submit="' . $autoSubmit . '">'
-          . '<input type="search" name="loc" value="' . h($displayVal) . '" placeholder="All Philippines" aria-label="Destination (type or choose)" maxlength="80" autocomplete="off" data-dest-input>'
+          . '<input type="search" name="loc" value="' . h($displayVal) . '" placeholder="All Zamboanga City" aria-label="Destination (type or choose)" maxlength="80" autocomplete="off" data-dest-input>'
           . '<button type="button" class="dest-combo-btn" data-dest-toggle aria-label="Show destinations" aria-expanded="false">'
           . '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
           . '</button>'
           . '<div class="dest-combo-menu" role="listbox" hidden>'
-          . '<button type="button" class="dest-combo-opt' . ($value === '' ? ' is-selected' : '') . '" role="option" data-val="">All Philippines</button>';
+          . '<button type="button" class="dest-combo-opt' . ($value === '' ? ' is-selected' : '') . '" role="option" data-val="">All Zamboanga City</button>';
     if ($nearLabel !== '') {
         $html .= '<button type="button" class="dest-combo-opt' . ($value === '__near__' ? ' is-selected' : '') . '" role="option" data-val="' . h($nearLabel) . '">My location (' . h($nearLabel) . ')</button>';
     }
@@ -1540,18 +1539,14 @@ function infer_island_group(?string $region, ?string $province = null, ?string $
     return 'Luzon';
 }
 
-/** True only for a national Super admin with island_scope === 'All'. */
+/** True for any Super admin (single Zamboanga City platform scope). */
 function is_main_super(array $staff): bool
 {
-    return !empty($staff['is_platform']) && ($staff['island_scope'] ?? 'All') === 'All';
+    return !empty($staff['is_platform']);
 }
 
-/** Returns 'Luzon'|'Visayas'|'Mindanao' for a regional Super admin, or null for main Super admin ('All'). */
+/** No regional split: platform is scoped to Zamboanga City. */
 function super_island_scope(array $staff): ?string
 {
-    if (empty($staff['is_platform'])) {
-        return null;
-    }
-    $s = (string)($staff['island_scope'] ?? 'All');
-    return in_array($s, ['Luzon', 'Visayas', 'Mindanao'], true) ? $s : null;
+    return null;
 }

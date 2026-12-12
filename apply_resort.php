@@ -24,9 +24,9 @@ if ($guestId > 0) {
 
 $old = [
     'resort_name'         => '',
-    'island_group'        => 'Luzon',
-    'region'              => '',
-    'province'            => '',
+    'island_group'        => 'Mindanao',
+    'region'              => 'Region IX (Zamboanga Peninsula)',
+    'province'            => 'Zamboanga Del Sur',
     'location'            => '',
     'description'         => '',
     'contact_last_name'   => $prefillLast,
@@ -43,7 +43,7 @@ $permitTypes = [
     'SEC Registration',
     'DOT Accreditation',
 ];
-$locParts = address_parse('', '');
+$locParts = address_parse('Zamboanga City', 'Zamboanga Del Sur');
 $submittedId     = 0;
 $submittedIsland = '';
 
@@ -54,15 +54,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $old['location'] = address_compose($_POST, 'loc_', 'location');
     $old['province'] = trim((string)($_POST['loc_province'] ?? $old['province']));
-    $igPost = trim((string)($_POST['loc_island_group'] ?? $old['island_group'] ?? ''));
-    $old['island_group'] = $igPost !== '' ? ucfirst(strtolower($igPost)) : infer_island_group($old['region'], $old['province'], $old['location']);
+    $old['island_group'] = 'Mindanao';
+    $old['region']       = 'Region IX (Zamboanga Peninsula)';
     $locParts = [
-        'island_group' => $old['island_group'],
-        'province'     => $old['province'],
-        'city'         => trim((string)($_POST['loc_city'] ?? '')),
-        'barangay'     => trim((string)($_POST['loc_barangay'] ?? '')),
-        'street'       => trim((string)($_POST['loc_street'] ?? '')),
-        'house'        => trim((string)($_POST['loc_house'] ?? '')),
+        'province' => $old['province'],
+        'city'     => trim((string)($_POST['loc_city'] ?? '')),
+        'barangay' => trim((string)($_POST['loc_barangay'] ?? '')),
+        'street'   => trim((string)($_POST['loc_street'] ?? '')),
+        'house'    => trim((string)($_POST['loc_house'] ?? '')),
     ];
     $password = (string)($_POST['password'] ?? '');
 
@@ -70,8 +69,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($old['resort_name'] === '' || mb_strlen($old['resort_name']) > 100) {
             throw new RuntimeException('Enter your resort name (under 100 characters).');
         }
-        if (!in_array($old['island_group'], ['Luzon', 'Visayas', 'Mindanao'], true)) {
-            throw new RuntimeException('Choose an island group (Luzon, Visayas, or Mindanao).');
+        if (stripos($locParts['city'], 'Zamboanga') === false) {
+            throw new RuntimeException('Only resorts located in Zamboanga City can apply right now.');
         }
         if ($old['province'] === '' || mb_strlen($old['province']) > 80) {
             throw new RuntimeException('Choose or enter the province where your resort is located.');
@@ -175,7 +174,7 @@ site_start('List your resort', 'apply', 'apply-page');
 <section class="page-head apply-head">
   <div>
     <h1>List your resort</h1>
-    <p class="page-sub">Apply to list your property on <?= h($config['platform']) ?>. Our regional team reviews and approves new resorts across Luzon, Visayas, and Mindanao.</p>
+    <p class="page-sub">Apply to list your Zamboanga City resort on <?= h($config['platform']) ?>. Our team reviews your business permit before activating your listing.</p>
   </div>
 </section>
 
@@ -185,7 +184,7 @@ site_start('List your resort', 'apply', 'apply-page');
   <h2>We received your resort application</h2>
   <p class="muted">
     Thank you, <strong><?= h(format_full_name($old['contact_first_name'], $old['contact_middle_name'], $old['contact_last_name'])) ?></strong>. Your application for <strong><?= h($old['resort_name']) ?></strong>
-    has been routed to our <strong><?= h($submittedIsland) ?></strong> regional admin team for review.
+    has been submitted to our Zamboanga City admin team for review.
   </p>
   <p class="muted">
     Once approved, your Resort Admin account (<strong><?= h($old['contact_email']) ?></strong>) will be activated automatically and you can sign in to set up your rooms, photos, and pricing.
@@ -205,7 +204,7 @@ site_start('List your resort', 'apply', 'apply-page');
     </label>
 
     <fieldset class="cancel-terms wide">
-      <legend>Complete resort address <small class="muted">(Island group, Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
+      <legend>Complete resort address <small class="muted">(Zamboanga City · Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
       <?= address_fields_html($locParts, 'loc_', true, true) ?>
     </fieldset>
 

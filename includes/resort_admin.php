@@ -156,7 +156,7 @@ function resort_form_fields(array $r = []): void
     ?>
     <label class="wide"><span>Resort name</span><input placeholder="e.g. Hannah’s Nature Camp" name="name" value="<?= $v('name') ?>" maxlength="80" required></label>
     <fieldset class="cancel-terms wide">
-      <legend>Complete resort address <small class="muted">(Island group, Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
+      <legend>Complete resort address <small class="muted">(Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
       <?= address_fields_html($locParts, 'loc_', true, true) ?>
       <div class="grid-form two-col" style="margin-top:8px">
         <label><span>Latitude <small class="muted">(optional, for exact map pin)</small></span><input type="number" step="0.000001" min="-90" max="90" name="latitude" value="<?= $v('latitude') ?>" placeholder="e.g. 6.915420"></label>

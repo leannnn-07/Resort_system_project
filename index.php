@@ -205,7 +205,7 @@ site_start('Book Philippine Beach Resorts & Cottages', 'home', 'home-lp bleed');
   <div class="mg-band-inner">
     <div class="mg-masthead">
       <div class="mg-mh-left">
-        <h2><?= $nearOnly ? ('Where to stay in ' . h($guestLoc['label'])) : 'Where to stay across the Philippines' ?></h2>
+        <h2><?= $nearOnly ? ('Where to stay in ' . h($guestLoc['label'])) : 'Where to stay in Zamboanga City' ?></h2>
       </div>
       <div class="mg-mh-right">
         <div class="mg-tabs" role="tablist" aria-label="Browse resorts or cottages" data-mg-tabs>
@@ -215,7 +215,7 @@ site_start('Book Philippine Beach Resorts & Cottages', 'home', 'home-lp bleed');
           <?php endif; ?>
         </div>
         <?php if ($guestLoc['label'] !== ''): ?>
-          <a class="mg-all-link" href="<?= $nearOnly ? 'index.php#discover' : 'index.php?near=1#discover' ?>"><?= $nearOnly ? 'All Philippines' : ('My location (' . h($guestLoc['label']) . ')') ?></a>
+          <a class="mg-all-link" href="<?= $nearOnly ? 'index.php#discover' : 'index.php?near=1#discover' ?>"><?= $nearOnly ? 'All Zamboanga City' : ('My location (' . h($guestLoc['label']) . ')') ?></a>
         <?php endif; ?>
         <a class="mg-all-link" href="resorts.php">All resorts &rarr;</a>
       </div>

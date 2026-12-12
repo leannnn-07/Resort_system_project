@@ -12,7 +12,7 @@ site_start('Terms of Service', 'terms');
 </section>
 <section class="panel" style="max-width:820px;margin:0 auto 44px;padding:28px;line-height:1.65">
   <h2>1. Platform Role</h2>
-  <p><?= h($config['platform']) ?> connects travelers with independent resorts across the Philippines. Each resort sets its own room rates, cottage fees, house rules, check-in/check-out schedules, and cancellation terms.</p>
+  <p><?= h($config['platform']) ?> connects travelers with independent resorts in Zamboanga City. Each resort sets its own room rates, cottage fees, house rules, check-in/check-out schedules, and cancellation terms.</p>
 
   <h2>2. Bookings &amp; Direct Payments</h2>
   <p>Online bookings are confirmed once the resort verifies your submitted GCash or Maya payment reference. Unpaid pending online bookings with no payment proof submitted may expire automatically after 24 hours so rooms remain available for other guests.</p>

@@ -127,7 +127,7 @@ $backUrl = auth_back_url();
     <div class="auth-v-body">
       <h2>Plan your resort day in minutes.</h2>
       <ul class="auth-perks">
-        <li>Book cottages &amp; rooms across the Philippines</li>
+        <li>Book cottages &amp; rooms in Zamboanga City</li>
         <li>Combine stays into a single trip</li>
         <li>Track payment status &amp; confirmations</li>
       </ul>

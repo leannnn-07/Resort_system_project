@@ -26,7 +26,7 @@ function font_links(bool $public = false, bool $magazine = true): string
 function head_meta(string $title, string $description = ''): string
 {
     global $config, $resort;
-    $desc = $description !== '' ? $description : ($resort ? $config['resort'] . '. ' . $config['tagline'] : $config['platform'] . '. Book beach resorts and day-use cottages across the Philippines.');
+    $desc = $description !== '' ? $description : ($resort ? $config['resort'] . '. ' . $config['tagline'] : $config['platform'] . '. Book beach resorts and day-use cottages in Zamboanga City.');
     return '<meta name="description" content="' . h($desc) . '">'
          . '<meta name="theme-color" content="#061220">'
          . '<meta property="og:title" content="' . h($title . ' · ' . ($resort ? $config['resort'] : $config['platform'])) . '">'
@@ -684,13 +684,10 @@ function require_login(PDO $pdo, bool $platformOnly = false, string $need = 'sta
         $staff = $stmt->fetch();
         if ($staff) {
             $staff['is_platform'] = $staff['resort_id'] === null;
-            $staff['island_scope'] = $staff['is_platform'] ? (string)($staff['island_scope'] ?? 'All') : '';
+            $staff['island_scope'] = $staff['is_platform'] ? 'All' : '';
             $staff['level'] = $staff['is_platform'] ? 'super' : ($staff['access'] === 'Admin' ? 'admin' : 'staff');
-            $staff['level_label'] = ($staff['is_platform'] && $staff['island_scope'] !== 'All')
-                ? $staff['island_scope'] . ' Super admin'
-                : ['super' => 'Super admin', 'admin' => 'Resort admin', 'staff' => 'Staff'][$staff['level']];
+            $staff['level_label'] = ['super' => 'Super admin', 'admin' => 'Resort admin', 'staff' => 'Staff'][$staff['level']];
             if ($staff['is_platform']) {
-                $isl = super_island_scope($staff);
                 if (!empty($_GET['exit_support'])) {
                     if (!empty($_SESSION['admin_support_resort'])) {
                         audit_log($pdo, $staff, 'support_exit', 'Exited support mode', 'resort', (int)$_SESSION['admin_support_resort'], (int)$_SESSION['admin_support_resort']);
@@ -700,34 +697,11 @@ function require_login(PDO $pdo, bool $platformOnly = false, string $need = 'sta
                         redirect('resorts.php');
                     }
                 }
-                if (isset($_GET['resort']) && ctype_digit((string)$_GET['resort'])) {
-                    $reqR = resort_by_id($pdo, (int)$_GET['resort']);
-                    if ($reqR) {
-                        $rIsl = (string)($reqR['island_group'] ?? infer_island_group($reqR['region'] ?? null, $reqR['province'] ?? null, $reqR['location'] ?? null));
-                        if ($isl !== null && $rIsl !== $isl) {
-                            flash("You can only manage resorts in $isl.", 'error');
-                            redirect('platform.php');
-                        }
-                        $_SESSION['admin_resort'] = (int)$reqR['resort_id'];
-                    }
+                if (isset($_GET['resort']) && ctype_digit((string)$_GET['resort']) && resort_by_id($pdo, (int)$_GET['resort'])) {
+                    $_SESSION['admin_resort'] = (int)$_GET['resort'];
                 }
-                $r = resort_by_id($pdo, (int)($_SESSION['admin_resort'] ?? 0));
-                if ($r && $isl !== null) {
-                    $rIsl = (string)($r['island_group'] ?? infer_island_group($r['region'] ?? null, $r['province'] ?? null, $r['location'] ?? null));
-                    if ($rIsl !== $isl) {
-                        $r = null;
-                        unset($_SESSION['admin_resort'], $_SESSION['admin_support_resort']);
-                    }
-                }
-                if (!$r) {
-                    if ($isl !== null) {
-                        $stR = $pdo->prepare('SELECT * FROM resort WHERE archived_at IS NULL AND island_group = ? ORDER BY sort_order, resort_id LIMIT 1');
-                        $stR->execute([$isl]);
-                        $r = $stR->fetch() ?: null;
-                    } else {
-                        $r = $pdo->query('SELECT * FROM resort WHERE archived_at IS NULL ORDER BY sort_order, resort_id LIMIT 1')->fetch() ?: null;
-                    }
-                }
+                $r = resort_by_id($pdo, (int)($_SESSION['admin_resort'] ?? 0))
+                    ?: ($pdo->query('SELECT * FROM resort WHERE archived_at IS NULL ORDER BY sort_order, resort_id LIMIT 1')->fetch() ?: null);
                 if ($r) {
                     resort_apply($r);
                     $prevSup = (int)($_SESSION['admin_support_resort'] ?? 0);
@@ -924,16 +898,13 @@ function admin_start(string $title, string $active = ''): void
     }
 
     if ($isSuper) {
-        $isl = super_island_scope($staffMember);
-        $mainSuper = is_main_super($staffMember);
-        $platGroup = $isl ? "Platform · $isl" : 'Platform · All resorts';
         $nav = [
-            $platGroup => array_filter([
+            'Platform · Zamboanga City' => array_filter([
                 'platform'          => ['platform.php',          'Platform overview', 'dashboard', 'super'],
                 'all_records'       => $hubFirst['all_records'] ?? null,
                 'platform_reports'  => $hubFirst['platform_reports'] ?? null,
-                'platform_vouchers' => $mainSuper ? ['platform_vouchers.php', 'Platform vouchers', 'tag', 'super'] : null,
-                'platform_settings' => $mainSuper ? ['platform_settings.php', 'Settings', 'settings', 'super'] : null,
+                'platform_vouchers' => ['platform_vouchers.php', 'Platform vouchers', 'tag',       'super'],
+                'platform_settings' => ['platform_settings.php', 'Settings',          'settings',  'super'],
             ]),
         ];
         if (!empty($staffMember['in_support'])) {

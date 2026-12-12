@@ -53,8 +53,8 @@ $platRevCount  = (int)($platRatingRow['cnt'] ?? 0);
 
 admin_start('Platform overview', 'platform');
 admin_head(
-    $isl ? "Platform overview · $isl" : 'Platform overview',
-    $isl ? "Marketplace supply, booking activity, and resort quality across $isl resorts." : 'Marketplace supply, booking activity, and resort quality across all listed resorts.',
+    'Platform overview',
+    'Marketplace supply, booking activity, and resort quality across Zamboanga City.',
     '<div class="act-group"><a class="btn" href="applications.php">Applications</a><a class="btn primary" href="resort_new.php">Add a resort</a></div>'
 );
 ?>

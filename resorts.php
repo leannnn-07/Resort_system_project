@@ -165,7 +165,7 @@ endif;
     <div class="hs-head">
       <div>
         <h1>Find a resort cottage</h1>
-        <p class="hs-sub">Pick a date and group size to see available cottages and rooms across the Philippines.</p>
+        <p class="hs-sub">Pick a date and group size to see available cottages and rooms in Zamboanga City.</p>
       </div>
       <?php if ($heroSlides): ?>
         <a class="hs-credit" data-hs-credit href="<?= h($heroSlides[0]['href']) ?>">
@@ -203,7 +203,7 @@ endif;
         } elseif ($q !== '') {
             echo ($isFuzzy ? 'Closest matches for “' : 'Resorts matching “') . h($q) . '”';
         } else {
-            echo 'Explore resorts across the Philippines';
+            echo 'Explore resorts in Zamboanga City';
         }
       ?></h2>
       <?php if ($isFiltered): ?>
@@ -231,7 +231,7 @@ endif;
     <noscript><button class="btn sm" type="submit">Apply</button></noscript>
   </form>
   <?php if (!$resorts): ?>
-    <p class="empty"><?= $near && $activeLoc !== '' ? 'No resorts listed in ' . h($activeLoc) . ' yet. ' : 'No resorts match. ' ?><a href="resorts.php#resorts">Show all Philippine resorts</a></p>
+    <p class="empty"><?= $near && $activeLoc !== '' ? 'No resorts listed in ' . h($activeLoc) . ' yet. ' : 'No resorts match. ' ?><a href="resorts.php#resorts">Show all Zamboanga City resorts</a></p>
   <?php endif; ?>
   <div class="type-list">
     <?php foreach ($resorts as $r):

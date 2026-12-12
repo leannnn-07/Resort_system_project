@@ -175,8 +175,8 @@ foreach ($statSt->fetchAll() as $sc) {
 
 admin_start('Resort applications', 'applications');
 admin_head(
-    $isl ? "Resort applications · $isl" : 'Resort applications',
-    $isl ? "Review and approve new resort onboarding requests in $isl." : 'Review and approve new resort onboarding requests across Luzon, Visayas, and Mindanao.'
+    'Resort applications',
+    'Review and approve new Zamboanga City resort onboarding requests.'
 );
 ?>
 
