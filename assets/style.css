@@ -18933,3 +18933,92 @@ body.admin.admin-folio.admin-messages .chat-compose textarea:focus {
   outline: 2px solid rgba(6, 90, 107, 0.22);
   outline-offset: 0;
 }
+
+/* Admin Notification Bell Dropdown Polish (DESIGN.md tokens) */
+body.admin.admin-folio .notif-panel {
+  border-radius: 3px;
+  border: 1px solid rgba(9, 27, 40, 0.24);
+  background: #ffffff;
+  box-shadow: 0 22px 48px rgba(4, 14, 22, 0.22);
+}
+body.admin.admin-folio .notif-head {
+  padding: 12px 16px;
+  background: #faf8f4;
+  border-bottom: 1px solid rgba(9, 27, 40, 0.13);
+}
+body.admin.admin-folio .notif-head strong {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #425464;
+}
+body.admin.admin-folio .notif-clear {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #065a6b;
+  border-radius: 3px;
+  padding: 3px 8px;
+}
+body.admin.admin-folio .notif-clear:hover {
+  background: #efe9de;
+  color: #044452;
+}
+body.admin.admin-folio .notif-item + .notif-item {
+  border-top: 1px solid rgba(9, 27, 40, 0.09);
+}
+body.admin.admin-folio .notif-item a {
+  padding: 12px 16px;
+  gap: 4px;
+}
+body.admin.admin-folio .notif-item a:hover {
+  background: #faf8f4;
+}
+body.admin.admin-folio .notif-item.is-unread a {
+  background: #faf6ef;
+  box-shadow: none;
+  border-left: 0;
+}
+body.admin.admin-folio .notif-item.is-unread .notif-top::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #a84217;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+body.admin.admin-folio .notif-kind {
+  border-radius: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: #e6f2f4;
+  color: #065a6b;
+}
+body.admin.admin-folio .notif-kind.is-payment {
+  background: #eaf6ef;
+  color: #0f5946;
+}
+body.admin.admin-folio .notif-kind.is-cancelled {
+  background: #fdf2f0;
+  color: #9e2a1f;
+}
+body.admin.admin-folio .notif-time {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: #425464;
+}
+body.admin.admin-folio .notif-item strong {
+  color: #091b28;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+body.admin.admin-folio .notif-body,
+body.admin.admin-folio .notif-resort {
+  color: #425464;
+  font-size: 12.5px;
+}

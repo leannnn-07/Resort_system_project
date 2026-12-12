@@ -1182,12 +1182,12 @@ function address_fields_html(array $parts, string $prefix = 'addr_', bool $requi
 }
 
 
-/** Short address label for cards: "City, Barangay" or "City, Province" when province is set. */
+/** Exact street-to-city address label for cards: e.g. "5 Gov. Avenue, Baliwasan, Zamboanga City" (no province/region). */
 function address_short(?string $address, ?string $province = null): string
 {
     $p = address_parse($address, $province);
-    $second = $p['province'] !== '' && strcasecmp($p['province'], $p['city']) !== 0 ? $p['province'] : $p['barangay'];
-    $parts = array_values(array_filter([$p['city'], $second], fn($v) => $v !== ''));
+    $streetLine = trim(implode(' ', array_filter([$p['house'], $p['street']], fn($v) => $v !== '')));
+    $parts = array_values(array_filter([$streetLine, $p['barangay'], $p['city']], fn($v) => $v !== ''));
     return $parts ? implode(', ', $parts) : trim((string)$address);
 }
 
