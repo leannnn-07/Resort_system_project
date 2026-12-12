@@ -19024,3 +19024,58 @@ body.admin.admin-folio .notif-resort {
 }
 
 .voucher-chip.is-locked, .voucher-chip.is-locked:hover { opacity: 0.55; cursor: not-allowed; border-style: dotted; background: rgba(15, 23, 42, 0.04); border-color: rgba(15, 23, 42, 0.22); color: #475569; }
+
+.proof-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.file-pending-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.file-pending-list[hidden] {
+  display: none !important;
+}
+.file-pending-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.02);
+}
+.file-pending-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  flex-shrink: 0;
+}
+.file-pending-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.file-pending-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-pending-rm {
+  flex-shrink: 0;
+}
+.file-pending-clear-row {
+  display: flex;
+  justify-content: flex-end;
+}

@@ -2087,3 +2087,137 @@ document.addEventListener('click', function (e) {
     if (box.open && !box.contains(e.target)) box.open = false;
   });
 })();
+
+// Universal pending-file preview & undo/remove for all <input type="file"> without custom UI
+(function () {
+  var listMap = new WeakMap();
+  var urlMap = new WeakMap();
+
+  function formatSize(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(2) + ' MB';
+    return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  }
+
+  function revokeUrls(input) {
+    var urls = urlMap.get(input);
+    if (urls && urls.length) {
+      urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+    }
+    urlMap.set(input, []);
+  }
+
+  function getListEl(input) {
+    var el = listMap.get(input);
+    if (el && el.isConnected) return el;
+    el = document.createElement('div');
+    el.className = 'file-pending-list';
+    el.hidden = true;
+    var anchor = input.closest('label') || input;
+    anchor.insertAdjacentElement('afterend', el);
+    listMap.set(input, el);
+    return el;
+  }
+
+  function removeFileAt(input, idx) {
+    var files = input.files;
+    if (!files || !files.length) return;
+    if (files.length === 1 || typeof DataTransfer === 'undefined') {
+      input.value = '';
+    } else {
+      var dt = new DataTransfer();
+      for (var i = 0; i < files.length; i++) {
+        if (i !== idx) dt.items.add(files[i]);
+      }
+      input.files = dt.files;
+    }
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function renderPending(input) {
+    if (!input || input.hasAttribute('data-custom-file-ui')) return;
+    revokeUrls(input);
+    var box = getListEl(input);
+    var files = input.files;
+    box.innerHTML = '';
+    if (!files || !files.length) {
+      box.hidden = true;
+      return;
+    }
+    var urls = [];
+    for (var i = 0; i < files.length; i++) {
+      (function (file, idx) {
+        var item = document.createElement('div');
+        item.className = 'file-pending-item';
+
+        if (file.type && file.type.indexOf('image/') === 0) {
+          var img = document.createElement('img');
+          img.className = 'file-pending-thumb';
+          var u = URL.createObjectURL(file);
+          urls.push(u);
+          img.src = u;
+          img.alt = file.name;
+          item.appendChild(img);
+        }
+
+        var meta = document.createElement('span');
+        meta.className = 'file-pending-meta';
+        var nameEl = document.createElement('strong');
+        nameEl.textContent = file.name;
+        var sizeEl = document.createElement('small');
+        sizeEl.className = 'muted';
+        sizeEl.textContent = formatSize(file.size);
+        meta.appendChild(nameEl);
+        meta.appendChild(sizeEl);
+        item.appendChild(meta);
+
+        var rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn sm danger file-pending-rm';
+        rmBtn.textContent = 'Remove';
+        rmBtn.setAttribute('aria-label', 'Remove ' + file.name);
+        rmBtn.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          removeFileAt(input, idx);
+        });
+        item.appendChild(rmBtn);
+        box.appendChild(item);
+      })(files[i], i);
+    }
+
+    if (files.length > 1) {
+      var bar = document.createElement('div');
+      bar.className = 'file-pending-clear-row';
+      var clrBtn = document.createElement('button');
+      clrBtn.type = 'button';
+      clrBtn.className = 'btn sm';
+      clrBtn.textContent = 'Clear all (' + files.length + ')';
+      clrBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = '';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      bar.appendChild(clrBtn);
+      box.appendChild(bar);
+    }
+
+    urlMap.set(input, urls);
+    box.hidden = false;
+  }
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'INPUT' && t.type === 'file' && !t.hasAttribute('data-custom-file-ui')) {
+      renderPending(t);
+    }
+  });
+
+  document.addEventListener('reset', function (e) {
+    var form = e.target;
+    if (!form || !form.querySelectorAll) return;
+    setTimeout(function () {
+      form.querySelectorAll('input[type="file"]:not([data-custom-file-ui])').forEach(renderPending);
+    }, 0);
+  });
+})();

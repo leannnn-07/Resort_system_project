@@ -339,7 +339,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
       </div>
 
       <label class="proof-dropzone" for="proof-input">
-        <input type="file" name="proof_image" id="proof-input" accept="image/jpeg,image/png,image/webp" required>
+        <input type="file" name="proof_image" id="proof-input" accept="image/jpeg,image/png,image/webp" data-custom-file-ui required>
         <span class="proof-dz-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         </span>
@@ -351,7 +351,10 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
 
       <div id="proof-preview-wrap" class="proof-preview" hidden>
         <img id="proof-preview-img" src="" alt="Payment screenshot preview">
-        <small class="muted">Make sure the reference number and amount are readable.</small>
+        <div class="proof-preview-bar">
+          <small class="muted">Make sure the reference number and amount are readable.</small>
+          <button type="button" class="btn sm danger" id="proof-clear-btn">Remove photo</button>
+        </div>
       </div>
     </div>
 
@@ -458,14 +461,18 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
   var img = document.getElementById('proof-preview-img');
   var dzTitle = document.getElementById('proof-dz-title');
   var dzSub = document.getElementById('proof-dz-sub');
+  var clearBtn = document.getElementById('proof-clear-btn');
+  function resetProofPreview() {
+    wrap.hidden = true;
+    img.src = '';
+    if (dzTitle) dzTitle.textContent = 'Upload payment screenshot';
+    if (dzSub) dzSub.textContent = 'JPG, PNG or WebP · max 8 MB';
+  }
   if (input && wrap && img) {
     input.addEventListener('change', function () {
       var file = input.files && input.files[0];
       if (!file || !file.type.startsWith('image/')) {
-        wrap.hidden = true;
-        img.src = '';
-        if (dzTitle) dzTitle.textContent = 'Upload payment screenshot';
-        if (dzSub) dzSub.textContent = 'JPG, PNG or WebP · max 8 MB';
+        resetProofPreview();
         return;
       }
       if (dzTitle) dzTitle.textContent = file.name;
@@ -477,6 +484,12 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
       };
       reader.readAsDataURL(file);
     });
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        input.value = '';
+        resetProofPreview();
+      });
+    }
   }
 })();
 </script>
