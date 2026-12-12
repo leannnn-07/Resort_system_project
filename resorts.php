@@ -213,9 +213,6 @@ endif;
   </div>
   <form class="list-tools" method="get" action="resorts.php#resorts">
     <?php if ($q !== ''): ?><input type="hidden" name="q" value="<?= h($q) ?>"><?php endif; ?>
-    <div class="sort-pick"><span>Destination</span>
-      <?= destination_combo_html($destOpts, $near ? '' : $loc, ['auto_submit' => true]) ?>
-    </div>
     <?php if ($guestLoc['label'] !== ''): ?>
       <label class="check" style="margin:0 4px">
         <input type="checkbox" name="near" value="1" onchange="this.form.submit()"<?= $near ? ' checked' : '' ?>>
