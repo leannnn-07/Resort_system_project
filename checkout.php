@@ -144,12 +144,8 @@ if ($editRef !== '') {
     $claimedSeniors = max(1, (int)($editRes['claimed_senior_count'] ?: 1));
     $resortVoucherCode = (string)($editRes['resort_voucher_code'] ?? '');
     $platformVoucherCode = (string)($editRes['platform_voucher_code'] ?? '');
-    if (!empty($editRes['discount_type'])) {
-        if ($editRes['discount_type'] === 'Special' && !empty($editRes['discount_offer_id'])) {
-            $discountChoice = 'Special:' . (int)$editRes['discount_offer_id'];
-        } elseif (in_array($editRes['discount_type'], ['Senior', 'PWD'], true)) {
-            $discountChoice = (string)$editRes['discount_type'];
-        }
+    if (!empty($editRes['discount_type']) && in_array($editRes['discount_type'], ['Senior', 'PWD'], true)) {
+        $discountChoice = (string)$editRes['discount_type'];
     }
     $existingSvcs = $pdo->prepare('SELECT service_id, quantity FROM reservation_service WHERE reservation_id = ?');
     $existingSvcs->execute([$editId]);
@@ -713,7 +709,6 @@ site_start('Your details', 'rooms', 'no-nav');
 
     <?php
       $guestIdForVoucher = $acct ? (int)$acct['guest_id'] : 0;
-      $specialOffers   = active_special_discounts($pdo, resort_id(), $in);
       $publicVouchers  = active_vouchers_for_checkout($pdo, resort_id(), $in, true, $guestIdForVoucher);
       $allLiveVouchers = active_vouchers_for_checkout($pdo, resort_id(), $in, false, $guestIdForVoucher);
       $voucherJsMap    = ['resort' => [], 'platform' => []];
@@ -738,7 +733,7 @@ site_start('Your details', 'rooms', 'no-nav');
         <span class="pay-sec-num">3</span>
         <div>
           <h2 class="pay-sec-title">Vouchers &amp; Over-the-Counter Discounts <small class="muted">(optional)</small></h2>
-          <p class="pay-sec-sub">Redeem a <strong>Resort Voucher</strong> (from <?= h($config['resort']) ?>) and/or a <strong>Platform Voucher</strong> (from <?= h($config['platform']) ?>), or declare an over-the-counter Senior Citizen (RA 9994), PWD, or Special Offer discount.</p>
+          <p class="pay-sec-sub">Redeem a <strong>Resort Voucher</strong> (from <?= h($config['resort']) ?>) and/or a <strong>Platform Voucher</strong> (from <?= h($config['platform']) ?>), or declare an over-the-counter Senior Citizen (RA 9994) or PWD discount.</p>
         </div>
       </div>
 
@@ -784,14 +779,6 @@ site_start('Your details', 'rooms', 'no-nav');
           <option value="none" data-pct="0" data-is-statutory="0"<?= $discountChoice === 'none' ? ' selected' : '' ?>>No discount (regular rate)</option>
           <option value="Senior" data-pct="<?= h((string)STATUTORY_DISCOUNT_PERCENT) ?>" data-is-statutory="1"<?= $discountChoice === 'Senior' ? ' selected' : '' ?>>Senior Citizen Discount — RA 9994 (20% off + 12% VAT-exempt pro-rated share · verified over the counter)</option>
           <option value="PWD" data-pct="<?= h((string)STATUTORY_DISCOUNT_PERCENT) ?>" data-is-statutory="1"<?= $discountChoice === 'PWD' ? ' selected' : '' ?>>PWD Discount (20% off + 12% VAT-exempt pro-rated share · verified over the counter)</option>
-          <?php foreach ($specialOffers as $of):
-              $ofVal = 'Special:' . (int)$of['discount_id'];
-              $ofPct = rtrim(rtrim(number_format((float)$of['percent_off'], 2, '.', ''), '0'), '.');
-          ?>
-            <option value="<?= h($ofVal) ?>" data-pct="<?= h((string)$of['percent_off']) ?>" data-is-statutory="0"<?= $discountChoice === $ofVal ? ' selected' : '' ?>>
-              <?= h($of['title']) ?> (<?= h($ofPct) ?>% off original price<?= !empty($of['note']) ? ' · ' . h($of['note']) : '' ?>)
-            </option>
-          <?php endforeach; ?>
         </select>
       </label>
 

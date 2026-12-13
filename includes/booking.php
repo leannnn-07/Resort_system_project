@@ -1031,31 +1031,8 @@ function parse_discount_application(
         ];
     }
 
-    if (preg_match('/^Special:(\d+)$/', $choice, $m)) {
-        $offerId = (int)$m[1];
-        $offers  = active_special_discounts($pdo, $resortId, $stayDate);
-        $found   = null;
-        foreach ($offers as $of) {
-            if ((int)$of['discount_id'] === $offerId) {
-                $found = $of;
-                break;
-            }
-        }
-        if (!$found) {
-            throw new RuntimeException('That special discount offer is no longer available for your stay dates.');
-        }
-        $pct = max(1.0, min(90.0, (float)$found['percent_off']));
-        $pctStr = rtrim(rtrim(number_format($pct, 2, '.', ''), '0'), '.');
-        return [
-            'type'                       => 'Special',
-            'label'                      => $found['title'] . ' (' . $pctStr . '% off)',
-            'percent'                    => $pct,
-            'status'                     => 'Pending',
-            'offer_id'                   => $offerId,
-            'has_senior_claim'           => 0,
-            'claimed_senior_count'       => 0,
-            'senior_verification_status' => null,
-        ];
+    if (preg_match('/^Special:(\d+)$/', $choice)) {
+        throw new RuntimeException('Special discount offers have been replaced by promo vouchers. Please use a voucher code instead.');
     }
 
     throw new RuntimeException('Please choose a valid discount option.');

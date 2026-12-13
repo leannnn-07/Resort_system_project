@@ -557,7 +557,6 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       $srVerSt      = (string)($res['senior_verification_status'] ?? '');
       $discPct      = rtrim(rtrim(number_format((float)($res['discount_percent'] ?? 0), 2, '.', ''), '0'), '.');
       $discAmt      = (float)($res['discount_amount'] ?? 0);
-      $activeOffers = active_special_discounts($pdo, resort_id(), (string)$res['check_in_date']);
       $staffVouchers = active_vouchers_for_checkout($pdo, resort_id(), (string)$res['check_in_date'], false, (int)($res['guest_id'] ?? 0));
       $claimedSrCnt = max(1, min($totalPax, (int)($res['claimed_senior_count'] ?: 1)));
       $verifiedSrCnt = ($discSt === 'Approved' || $srVerSt === 'verified')
@@ -974,9 +973,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       <input type="hidden" name="action" value="apply_staff_discount">
       <?php
         $curChoice = 'none';
-        if (($res['discount_type'] ?? '') === 'Special' && !empty($res['discount_offer_id'])) {
-            $curChoice = 'Special:' . (int)$res['discount_offer_id'];
-        } elseif (in_array($res['discount_type'] ?? '', ['Senior', 'PWD'], true)) {
+        if (in_array($res['discount_type'] ?? '', ['Senior', 'PWD'], true)) {
             $curChoice = (string)$res['discount_type'];
         }
       ?>
@@ -1003,12 +1000,6 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
           <option value="none"<?= $curChoice === 'none' ? ' selected' : '' ?>>No discount (full regular price)</option>
           <option value="Senior"<?= $curChoice === 'Senior' ? ' selected' : '' ?>>RA 9994 Senior Citizen (20% off + 12% VAT-exempt pro-rated share)</option>
           <option value="PWD"<?= $curChoice === 'PWD' ? ' selected' : '' ?>>PWD Statutory Discount (20% off + 12% VAT-exempt pro-rated share)</option>
-          <?php foreach ($activeOffers as $of):
-              $ofVal = 'Special:' . (int)$of['discount_id'];
-              $ofPct = rtrim(rtrim(number_format((float)$of['percent_off'], 2, '.', ''), '0'), '.');
-          ?>
-            <option value="<?= h($ofVal) ?>"<?= $curChoice === $ofVal ? ' selected' : '' ?>><?= h($of['title']) ?> (<?= h($ofPct) ?>% off)</option>
-          <?php endforeach; ?>
         </select>
       </label>
       <div class="grid-form two-col">

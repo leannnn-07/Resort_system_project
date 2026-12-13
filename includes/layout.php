@@ -770,7 +770,6 @@ function admin_hubs(): array
         'promos' => ['title' => 'Reports & Promos', 'icon' => 'chart', 'pages' => [
             'analytics'       => ['analytics.php',       'Reports',           'admin'],
             'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers',   'admin'],
-            'discounts'       => ['discounts.php',       'Special discounts', 'admin'],
             'reviews'         => ['reviews.php',         'Reviews',           'admin'],
         ]],
         'team' => ['title' => 'Team & Logs', 'icon' => 'staff', 'pages' => [
@@ -804,12 +803,11 @@ function facilities_subnav(string $current): string
     return $html . '</nav>';
 }
 
-/** Shared sub-navigation for resort vouchers and special discounts. */
+/** Shared sub-navigation for resort vouchers. */
 function promos_subnav(string $current): string
 {
     $tabs = [
         'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers'],
-        'discounts'       => ['discounts.php',       'Special discounts'],
     ];
     $html = '<nav class="seg" aria-label="Vouchers and discounts">';
     foreach ($tabs as $k => [$href, $lbl]) {
@@ -954,7 +952,7 @@ function admin_start(string $title, string $active = ''): void
     $isAdminRooms = ($adminScript === 'rooms.php' || $active === 'rooms');
     $isAdminPools = ($adminScript === 'pools.php' || $active === 'pools');
     $isAdminServices = ($adminScript === 'services.php' || $active === 'services');
-    $isAdminPricelist = ($adminScript === 'pricelist.php' || $adminScript === 'resort_vouchers.php' || $adminScript === 'discounts.php' || $active === 'pricelist' || $active === 'resort_vouchers' || $active === 'discounts');
+    $isAdminPricelist = ($adminScript === 'pricelist.php' || $adminScript === 'resort_vouchers.php' || $active === 'pricelist' || $active === 'resort_vouchers');
     $isAdminGallery = ($adminScript === 'gallery.php' || $active === 'gallery');
     $isAdminPhotos = ($adminScript === 'photos.php' || $active === 'photos');
     $isAdminReviews = ($adminScript === 'reviews.php' || $active === 'reviews');
