@@ -490,10 +490,6 @@ if (($_GET['export'] ?? '') === 'csv') {
 }
 
 admin_start('Reports', 'analytics');
-if (!empty($GLOBALS['pending_subnav'])) {
-    echo $GLOBALS['pending_subnav'];
-    $GLOBALS['pending_subnav'] = '';
-}
 admin_head(
     $view === 'all' ? ($isl ? "Platform reports · $isl" : 'Platform reports') : 'Reports',
     $view === 'all'
