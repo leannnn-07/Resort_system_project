@@ -19169,3 +19169,43 @@ body.admin.admin-folio .notif-resort {
 .facts.totals.is-compact-bill dd.num.strong.due {
   color: #b45309;
 }
+
+.bill-actions-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+.bill-actions-wrap .detail-triggers {
+  margin-top: 0;
+}
+.bill-step-card {
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(180, 83, 9, 0.28);
+  background: rgba(180, 83, 9, 0.05);
+}
+.bill-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+}
+.bill-step-num {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #b45309;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.bill-step-note {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.4;
+}

@@ -629,27 +629,66 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
     </details>
     <?php endif; ?>
 
-    <?php if (!$closed): ?>
-    <div class="detail-triggers no-print">
-      <?php if ($hasDisc && $discSt !== 'Approved'): ?>
-        <?php if ($isSeniorClaim): ?>
-          <button type="button" class="btn sm primary" data-form-open="verify-senior-modal">Verify &amp; approve discount</button>
-        <?php else: ?>
-          <form method="post">
-            <?= csrf_field() ?>
-            <input type="hidden" name="id" value="<?= $id ?>">
-            <input type="hidden" name="action" value="approve_discount">
-            <button class="btn sm primary" type="submit" data-confirm="Approve this <?= h($res['discount_label'] ?: 'discount') ?> over the counter and deduct <?= h(money($discAmt)) ?>?" data-confirm-title="Approve discount" data-confirm-ok="Yes, approve">Approve discount</button>
-          </form>
-        <?php endif; ?>
-        <?php if ($discSt !== 'Rejected'): ?>
-          <button type="button" class="btn sm danger" data-form-open="reject-discount-modal">Reject</button>
-        <?php endif; ?>
+    <?php if (!$closed):
+      $needsDiscReview = ($hasDisc && $discSt !== 'Approved' && $discSt !== 'Rejected');
+      $needsPayVerify  = ($paySum['pending'] > 0.004);
+      $canCollect      = ($res['status'] !== 'Cancelled' && $balance > 0.004);
+    ?>
+    <div class="bill-actions-wrap no-print">
+      <?php if ($needsDiscReview): ?>
+        <div class="bill-step-card is-priority">
+          <div class="bill-step-head">
+            <span class="bill-step-num">Step 1</span>
+            <strong>Review discount first</strong>
+          </div>
+          <p class="bill-step-note">Verify or reject this discount before collecting payment so the final balance is accurate.</p>
+          <div class="detail-triggers">
+            <?php if ($isSeniorClaim): ?>
+              <button type="button" class="btn sm primary" data-form-open="verify-senior-modal">Verify &amp; approve discount</button>
+            <?php else: ?>
+              <form method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="id" value="<?= $id ?>">
+                <input type="hidden" name="action" value="approve_discount">
+                <button class="btn sm primary" type="submit" data-confirm="Approve this <?= h($res['discount_label'] ?: 'discount') ?> over the counter and deduct <?= h(money($discAmt)) ?>?" data-confirm-title="Approve discount" data-confirm-ok="Yes, approve">Approve discount</button>
+              </form>
+            <?php endif; ?>
+            <button type="button" class="btn sm danger" data-form-open="reject-discount-modal">Reject</button>
+          </div>
+        </div>
+      <?php elseif ($needsPayVerify): ?>
+        <div class="bill-step-card is-priority">
+          <div class="bill-step-head">
+            <span class="bill-step-num">Step 1</span>
+            <strong>Verify pending online payment (<?= h(money($paySum['pending'])) ?>)</strong>
+          </div>
+          <p class="bill-step-note">Check the uploaded payment proof in Payments below before collecting any remaining balance.</p>
+          <div class="detail-triggers">
+            <a class="btn sm primary" href="#payments">Review payment proof</a>
+          </div>
+        </div>
       <?php endif; ?>
-      <button type="button" class="btn sm" data-form-open="manage-discount-modal"><?= ($hasDisc || $hasVouchers) ? 'Edit vouchers / discount' : 'Add voucher / discount' ?></button>
-      <?php if ($res['status'] !== 'Cancelled' && $balance > 0.004): ?>
-        <button type="button" class="btn sm primary" data-form-open="collect-pay-modal">Collect balance</button>
-      <?php endif; ?>
+
+      <div class="detail-triggers">
+        <?php if ($canCollect): ?>
+          <button type="button" class="btn sm<?= (!$needsDiscReview && !$needsPayVerify) ? ' primary' : '' ?>" data-form-open="collect-pay-modal">
+            <?= $needsDiscReview ? 'Step 2 · Collect balance' : 'Collect balance' ?>
+          </button>
+        <?php endif; ?>
+        <button type="button" class="btn sm" data-form-open="manage-discount-modal"><?= ($hasDisc || $hasVouchers) ? 'Edit vouchers / discount' : 'Add voucher / discount' ?></button>
+        <?php if ($hasDisc && $discSt === 'Rejected'): ?>
+          <?php if ($isSeniorClaim): ?>
+            <button type="button" class="btn sm" data-form-open="verify-senior-modal">Re-verify discount</button>
+          <?php else: ?>
+            <form method="post">
+              <?= csrf_field() ?>
+              <input type="hidden" name="id" value="<?= $id ?>">
+              <input type="hidden" name="action" value="approve_discount">
+              <button class="btn sm" type="submit" data-confirm="Approve this <?= h($res['discount_label'] ?: 'discount') ?> over the counter and deduct <?= h(money($discAmt)) ?>?" data-confirm-title="Approve discount" data-confirm-ok="Yes, approve">Approve discount</button>
+            </form>
+          <?php endif; ?>
+        <?php endif; ?>
+      </div>
     </div>
     <?php endif; ?>
   </section>
