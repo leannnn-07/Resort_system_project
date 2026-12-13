@@ -19134,3 +19134,38 @@ body.admin.admin-folio .notif-resort {
   border: 0;
   box-shadow: none;
 }
+
+.facts.totals.is-compact-bill,
+.facts.totals.is-sub-bill {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 18px;
+  align-items: baseline;
+}
+.facts.totals.is-compact-bill dt,
+.facts.totals.is-sub-bill dt {
+  width: auto;
+  min-width: 0;
+  color: #475569;
+  line-height: 1.45;
+  white-space: normal;
+}
+.facts.totals.is-compact-bill dt .badge,
+.facts.totals.is-sub-bill dt .badge {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.facts.totals.is-compact-bill dd.num,
+.facts.totals.is-sub-bill dd.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.facts.totals.is-compact-bill dd.num.strong {
+  font-weight: 700;
+  color: #0f172a;
+}
+.facts.totals.is-compact-bill dd.num.strong.due {
+  color: #b45309;
+}
