@@ -256,7 +256,7 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h($canEditStep1 ? $step1Url : back_url($topBackHref)) ?>"<?= $canEditStep1 ? ' data-no-history-back' : '' ?>>&larr; Back</a>
+    <a class="btn sm page-back" href="<?= h($canEditStep1 ? $step1Url : back_url($topBackHref, ['payment.php', 'checkout.php', 'trip_checkout.php'])) ?>"<?= $canEditStep1 ? ' data-no-history-back' : '' ?>>&larr; Back</a>
     <h1><?= $isTripPay ? 'Payment for ' . h($config['resort']) : 'Payment for <span class="ref">' . h($ref) . '</span>' ?></h1>
   </div>
 </div>

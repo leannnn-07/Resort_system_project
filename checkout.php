@@ -597,7 +597,7 @@ site_start('Your details', 'rooms', 'no-nav');
           $backLbl = 'Back to rooms';
       }
     ?>
-    <a class="btn sm page-back" href="<?= h(back_url($backUrl)) ?>">&larr; Back</a>
+    <a class="btn sm page-back" href="<?= h(back_url($backUrl, ['payment.php', 'checkout.php', 'trip_checkout.php', 'booking.php'])) ?>">&larr; Back</a>
     <h1>Your details</h1>
   </div>
 </div>

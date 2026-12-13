@@ -1479,33 +1479,46 @@ function platform_hero_url(string $prefix = ''): string
  */
 function back_url(string $fallback, array $skipScripts = []): string
 {
+    $curReq  = (string)($_SERVER['REQUEST_URI'] ?? '');
+    $curPath = (string)parse_url($curReq, PHP_URL_PATH);
+    $curBase = strtolower(basename($curPath));
+    $skip    = array_merge(['logout.php'], array_map('strtolower', $skipScripts));
+    $curKey  = $curReq !== '' ? $curReq : $curPath;
+
+    $cachedOrFallback = static function () use ($curKey, $fallback, $skip): string {
+        if (session_status() === PHP_SESSION_ACTIVE && $curKey !== '' && !empty($_SESSION['back_cache'][$curKey])) {
+            $saved     = (string)$_SESSION['back_cache'][$curKey];
+            $savedBase = strtolower(basename((string)parse_url($saved, PHP_URL_PATH)));
+            if (!in_array($savedBase, $skip, true)) {
+                return $saved;
+            }
+        }
+        return $fallback;
+    };
+
     $ref = (string)($_SERVER['HTTP_REFERER'] ?? '');
     if ($ref === '') {
-        return $fallback;
+        return $cachedOrFallback();
     }
     $host        = (string)($_SERVER['HTTP_HOST'] ?? '');
     $refHost     = (string)parse_url($ref, PHP_URL_HOST);
     $refPort     = parse_url($ref, PHP_URL_PORT);
     $refHostPort = $refHost . ($refPort ? ':' . $refPort : '');
     if ($refHost !== '' && strcasecmp($refHost, $host) !== 0 && strcasecmp($refHostPort, $host) !== 0) {
-        return $fallback;
+        return $cachedOrFallback();
     }
     $refPath = (string)parse_url($ref, PHP_URL_PATH);
-    $curPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
     if ($refPath === '') {
-        return $fallback;
+        return $cachedOrFallback();
     }
     $refBase = strtolower(basename($refPath));
-    $curBase = strtolower(basename($curPath));
-    $skip    = array_merge(['logout.php'], array_map('strtolower', $skipScripts));
     if (in_array($refBase, $skip, true)) {
-        return $fallback;
+        return $cachedOrFallback();
     }
     $refQuery = (string)parse_url($ref, PHP_URL_QUERY);
-    $curReq   = (string)($_SERVER['REQUEST_URI'] ?? '');
     $refReq   = $refPath . ($refQuery !== '' ? '?' . $refQuery : '');
     if ($refReq === $curReq) {
-        return $fallback;
+        return $cachedOrFallback();
     }
     if ($refBase === $curBase) {
         if ($curBase === 'room.php') {
@@ -1515,10 +1528,17 @@ function back_url(string $fallback, array $skipScripts = []): string
                      && ((string)($rq['id'] ?? '') === (string)($_GET['id'] ?? ''))
                      && ((string)($rq['cottage'] ?? '') === (string)($_GET['cottage'] ?? ''));
             if ($sameItem) {
-                return $fallback;
+                return $cachedOrFallback();
             }
         } else {
-            return $fallback;
+            return $cachedOrFallback();
+        }
+    }
+    if (session_status() === PHP_SESSION_ACTIVE && $curKey !== '') {
+        $_SESSION['back_cache'] = $_SESSION['back_cache'] ?? [];
+        $_SESSION['back_cache'][$curKey] = $refReq;
+        if (count($_SESSION['back_cache']) > 25) {
+            $_SESSION['back_cache'] = array_slice($_SESSION['back_cache'], -25, null, true);
         }
     }
     return $refReq;
