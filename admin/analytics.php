@@ -494,6 +494,12 @@ if (!empty($GLOBALS['pending_subnav'])) {
     echo $GLOBALS['pending_subnav'];
     $GLOBALS['pending_subnav'] = '';
 }
+admin_head(
+    $view === 'all' ? ($isl ? "Platform reports · $isl" : 'Platform reports') : 'Reports',
+    $view === 'all'
+        ? 'Marketplace booking volume, cancellations, and resort quality.'
+        : 'Booking volume, collections, and guest ratings for ' . $config['resort'] . '.'
+);
 ?>
 
 <section class="panel an-header">
@@ -502,13 +508,13 @@ if (!empty($GLOBALS['pending_subnav'])) {
       <div class="res-cell">
         <?= admin_thumb_html($activeResort['hero_image'] ?? null, (string)$activeResort['name']) ?>
         <div class="res-cell-body">
-          <h1><?= h($activeResort['name']) ?> <?= badge($activeResort['is_active'] ? 'Open' : 'Hidden') ?></h1>
+          <h2 style="margin:0;font-size:18px"><?= h($activeResort['name']) ?> <?= badge($activeResort['is_active'] ? 'Open' : 'Hidden') ?></h2>
           <p class="muted" title="<?= h((string)$activeResort['location']) ?>"><?= h(address_short((string)$activeResort['location']) ?: (string)$activeResort['location']) ?> · <?= h(plural((int)$activeResort['room_count'], 'room')) ?> · <?= h(plural((int)$activeResort['bldg_count'], 'building')) ?> · <?= h(plural((int)$activeResort['pool_count'], 'pool')) ?></p>
         </div>
       </div>
     <?php else: ?>
       <div>
-        <h1><?= $isl ? "Platform reports · $isl" : 'Platform reports' ?></h1>
+        <h2 style="margin:0;font-size:18px"><?= $isl ? "All resorts · $isl" : 'All resorts overview' ?></h2>
       </div>
     <?php endif; ?>
   </div>
@@ -523,7 +529,6 @@ if (!empty($GLOBALS['pending_subnav'])) {
     </form>
     <a class="btn" href="analytics.php?range=<?= h($range) ?>&amp;export=csv">Export CSV</a>
     <button type="button" class="btn primary" onclick="window.print()">Print report</button>
-    <?= admin_pop_notif_bell() ?>
   </div>
 </section>
 
