@@ -76,6 +76,66 @@ admin_head(
   <div class="metric"><b><?= $platAvgRating !== null ? h(number_format((float)$platAvgRating, 1)) . ' ★' : '–' ?></b><span>Platform rating (<?= $platRevCount ?>)</span></div>
 </section>
 
+<?php
+$appResortIds = array_filter(array_column($recentApps, 'created_resort_id'));
+$allModalIds  = array_merge(array_column($rows, 'resort_id'), $appResortIds);
+?>
+<section class="panel flush" style="margin-bottom:20px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 18px 12px;border-bottom:1px solid var(--mg-line,#e2e8f0)">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <h2 style="margin:0;font-size:16px">Resort applications</h2>
+      <?php if ($pendingAppsCnt > 0): ?>
+        <span class="badge pending"><?= $pendingAppsCnt ?> pending</span>
+      <?php endif; ?>
+    </div>
+    <a class="btn sm" href="applications.php">See all (<?= $totalAppsCnt ?>) &rarr;</a>
+  </div>
+  <?php if (!$recentApps): ?>
+    <p class="empty">No resort applications yet.</p>
+  <?php else: ?>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Resort</th>
+            <th>Applicant</th>
+            <th>Submitted</th>
+            <th>Status</th>
+            <th class="right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($recentApps as $ap):
+            $stCls = $ap['status'] === 'Approved' ? 'confirmed' : ($ap['status'] === 'Rejected' ? 'cancelled' : 'pending');
+        ?>
+          <tr>
+            <td>
+              <strong><?= h($ap['resort_name']) ?></strong>
+              <?php if (!empty($ap['location'])): ?><small class="muted-line"><?= h(address_short((string)$ap['location']) ?: (string)$ap['location']) ?></small><?php endif; ?>
+            </td>
+            <td>
+              <strong><?= h($ap['contact_name']) ?></strong>
+              <?php if (!empty($ap['contact_email'])): ?><small class="muted-line"><?= h($ap['contact_email']) ?></small><?php endif; ?>
+            </td>
+            <td class="nowrap"><?= h(fdate(substr((string)$ap['created_at'], 0, 10))) ?></td>
+            <td class="nowrap"><span class="badge <?= $stCls ?>"><?= h($ap['status']) ?></span></td>
+            <td class="row-actions">
+              <?php if ($ap['status'] === 'Pending'): ?>
+                <a class="btn sm primary" href="applications.php">Review</a>
+              <?php elseif (!empty($ap['created_resort_id'])): ?>
+                <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= (int)$ap['created_resort_id'] ?>">Details</button>
+              <?php else: ?>
+                <a class="btn sm" href="applications.php">View</a>
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</section>
+
 <section class="panel flush" data-dt-scope>
   <?php if (!$rows): ?>
     <p class="empty">No resorts yet. <a href="resort_new.php">Add the first resort</a>.</p>
@@ -138,66 +198,6 @@ admin_head(
       </tbody>
     </table>
   </div>
-  <?php endif; ?>
-</section>
-
-<?php
-$appResortIds = array_filter(array_column($recentApps, 'created_resort_id'));
-$allModalIds  = array_merge(array_column($rows, 'resort_id'), $appResortIds);
-?>
-<section class="panel flush" style="margin-top:20px">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 18px 12px;border-bottom:1px solid var(--mg-line,#e2e8f0)">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <h2 style="margin:0;font-size:16px">Resort applications</h2>
-      <?php if ($pendingAppsCnt > 0): ?>
-        <span class="badge pending"><?= $pendingAppsCnt ?> pending</span>
-      <?php endif; ?>
-    </div>
-    <a class="btn sm" href="applications.php">See all (<?= $totalAppsCnt ?>) &rarr;</a>
-  </div>
-  <?php if (!$recentApps): ?>
-    <p class="empty">No resort applications yet.</p>
-  <?php else: ?>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Resort</th>
-            <th>Applicant</th>
-            <th>Submitted</th>
-            <th>Status</th>
-            <th class="right">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-        <?php foreach ($recentApps as $ap):
-            $stCls = $ap['status'] === 'Approved' ? 'confirmed' : ($ap['status'] === 'Rejected' ? 'cancelled' : 'pending');
-        ?>
-          <tr>
-            <td>
-              <strong><?= h($ap['resort_name']) ?></strong>
-              <?php if (!empty($ap['location'])): ?><small class="muted-line"><?= h(address_short((string)$ap['location']) ?: (string)$ap['location']) ?></small><?php endif; ?>
-            </td>
-            <td>
-              <strong><?= h($ap['contact_name']) ?></strong>
-              <?php if (!empty($ap['contact_email'])): ?><small class="muted-line"><?= h($ap['contact_email']) ?></small><?php endif; ?>
-            </td>
-            <td class="nowrap"><?= h(fdate(substr((string)$ap['created_at'], 0, 10))) ?></td>
-            <td class="nowrap"><span class="badge <?= $stCls ?>"><?= h($ap['status']) ?></span></td>
-            <td class="row-actions">
-              <?php if ($ap['status'] === 'Pending'): ?>
-                <a class="btn sm primary" href="applications.php">Review</a>
-              <?php elseif (!empty($ap['created_resort_id'])): ?>
-                <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= (int)$ap['created_resort_id'] ?>">Details</button>
-              <?php else: ?>
-                <a class="btn sm" href="applications.php">View</a>
-              <?php endif; ?>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
   <?php endif; ?>
 </section>
 
