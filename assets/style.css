@@ -19348,3 +19348,22 @@ body.admin.admin-folio.admin-dashboard .page-head .actions .notif-btn {
   position: relative;
   overflow: visible;
 }
+
+.form-card .crud-gal-item {
+  position: relative;
+  overflow: visible;
+}
+.form-card .crud-gal-tag.is-saved {
+  background: #f1f5f9;
+  color: #475569;
+}
+.form-card .crud-gal-item.is-removing .crud-gal-tag.is-saved {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.file-pending-x.is-undo {
+  background: #475569;
+}
+.file-pending-x.is-undo:hover {
+  background: #334155;
+}

@@ -1609,10 +1609,17 @@ document.addEventListener('click', function (e) {
         img.alt = ph.file;
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'btn sm danger crud-gal-btn';
-        btn.textContent = 'Remove';
+        btn.className = 'file-pending-x';
+        btn.innerHTML = '&times;';
+        btn.title = 'Remove ' + ph.file;
+        btn.setAttribute('aria-label', 'Remove ' + ph.file);
+        var tag = document.createElement('span');
+        tag.className = 'crud-gal-tag is-saved';
+        tag.textContent = 'Saved';
         var hiddenIn = null;
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
           if (!hiddenIn) {
             hiddenIn = document.createElement('input');
             hiddenIn.type = 'hidden';
@@ -1620,18 +1627,23 @@ document.addEventListener('click', function (e) {
             hiddenIn.value = ph.file;
             delBox.appendChild(hiddenIn);
             item.classList.add('is-removing');
-            btn.textContent = 'Undo';
-            btn.classList.remove('danger');
+            btn.innerHTML = '&#8634;';
+            btn.title = 'Undo remove ' + ph.file;
+            btn.classList.add('is-undo');
+            tag.textContent = 'Will remove';
           } else {
             hiddenIn.remove();
             hiddenIn = null;
             item.classList.remove('is-removing');
-            btn.textContent = 'Remove';
-            btn.classList.add('danger');
+            btn.innerHTML = '&times;';
+            btn.title = 'Remove ' + ph.file;
+            btn.classList.remove('is-undo');
+            tag.textContent = 'Saved';
           }
         });
         item.appendChild(img);
         item.appendChild(btn);
+        item.appendChild(tag);
         listEl.appendChild(item);
       });
     });
