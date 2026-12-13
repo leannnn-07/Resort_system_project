@@ -19216,3 +19216,17 @@ body.admin.admin-folio .notice.warn {
   border-left: 3px solid #b45309;
   color: #92400e;
 }
+
+body.admin.admin-folio .page-head {
+  align-items: center;
+}
+body.admin.admin-folio .page-head .actions {
+  flex-shrink: 0;
+  margin-left: auto;
+  justify-content: flex-end;
+  align-items: center;
+}
+body.admin.admin-folio .page-head .actions .notif-btn {
+  width: 38px;
+  height: 38px;
+}
