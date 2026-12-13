@@ -155,24 +155,26 @@ site_start('Welcome', '', 'landing bleed');
 <?php if ($otherResorts): ?>
 <section class="block" id="more-resorts">
   <div class="block-head"><h2>You may also like</h2><a href="resorts.php">All resorts</a></div>
-  <div class="room-cards">
+  <div class="type-list">
     <?php foreach ($otherResorts as $r):
         $theme = RESORT_THEMES[$r['theme']] ?? RESORT_THEMES['ocean'];
         $hero  = (preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', (string)$r['hero_image']) && is_file(__DIR__ . '/assets/' . $r['hero_image'])) ? 'assets/' . $r['hero_image'] . '?v=' . filemtime(__DIR__ . '/assets/' . $r['hero_image']) : '';
         $url   = 'landing.php?r=' . rawurlencode($r['slug']);
         $shortLoc = address_short((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
     ?>
-    <article class="room-card">
-      <a class="rc-photo<?= $hero === '' ? ' no-photo' : '' ?>" href="<?= h($url) ?>" style="<?= $hero !== '' ? 'background-image:url(\'' . h($hero) . '\')' : 'background-image:' . h($theme[1]) . '!important' ?>" aria-label="Open <?= h($r['name']) ?>">
-        <?php if ($shortLoc !== ''): ?><span class="rc-tag"><?= h($shortLoc) ?></span><?php endif; ?>
-      </a>
-      <div class="rc-body">
-        <h3><a href="<?= h($url) ?>"><?= h($r['name']) ?></a></h3>
-        <p class="rc-desc"><?= h($r['tagline']) ?></p>
-        <p class="rc-rating"><?= rating_line($allStats[(int)$r['resort_id']] ?? [], ru('reviews.php', $r['slug'])) ?></p>
+    <article class="type-row has-photo">
+      <a class="tr-photo<?= $hero === '' ? ' no-photo' : '' ?>" href="<?= h($url) ?>" style="<?= $hero !== '' ? 'background-image:url(\'' . h($hero) . '\')' : 'background-image:' . h($theme[1]) ?>" aria-label="Open <?= h($r['name']) ?>"></a>
+      <div>
+        <p class="muted" style="margin:0 0 2px;font-size:13px">
+          <?= $shortLoc !== '' ? '<strong>' . h($shortLoc) . '</strong> · ' : '' ?><?= rating_line($allStats[(int)$r['resort_id']] ?? [], ru('reviews.php', $r['slug'])) ?>
+        </p>
+        <h2><a href="<?= h($url) ?>"><?= h($r['name']) ?></a></h2>
+        <?php if (!empty($r['tagline'])): ?><p><?= h($r['tagline']) ?></p><?php endif; ?>
         <p class="muted"><?= (int)$r['cottages'] > 0 ? h(plural((int)$r['cottages'], 'cottage type')) . ' · ' : '' ?><?= h(plural((int)$r['rooms'], 'room')) ?> · <?= h(plural((int)$r['pools'], 'pool')) ?></p>
-        <div class="rc-foot">
-          <p class="price"><?php if ($r['cottage_from'] !== null): ?>Cottages from <?= h(money($r['cottage_from'])) ?><?php elseif ($r['from_rate'] !== null): ?>From <?= h(money($r['from_rate'])) ?> <small>per night</small><?php endif; ?></p>
+      </div>
+      <div class="type-side">
+        <p class="price"><?php if ($r['cottage_from'] !== null): ?><small>Cottages from</small> <?= h(money($r['cottage_from'])) ?><?php elseif ($r['from_rate'] !== null): ?><small>From</small> <?= h(money($r['from_rate'])) ?> <small>per night</small><?php endif; ?></p>
+        <div class="reserve">
           <a class="btn primary" href="<?= h($url) ?>">View resort</a>
         </div>
       </div>
