@@ -628,7 +628,7 @@ function crud_page(PDO $pdo, array $c): void
         </form>
       </div>
     </div>
-    <script type="application/json" id="crud-records"><?= json_encode($records, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT) ?></script>
+    <script type="application/json" id="crud-records"><?= $records ? json_encode($records, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) : '{}' ?></script>
     <?php
     admin_end();
 }

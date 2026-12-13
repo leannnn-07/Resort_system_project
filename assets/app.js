@@ -1590,7 +1590,10 @@ document.addEventListener('click', function (e) {
 
     modal.addEventListener('crud:fill', function (e) {
       var vals = (e.detail && e.detail.values) || {};
-      var photos = Array.isArray(vals._room_photos) ? vals._room_photos : [];
+      var rawPhotos = vals._room_photos;
+      var photos = Array.isArray(rawPhotos)
+        ? rawPhotos
+        : (rawPhotos && typeof rawPhotos === 'object' ? Object.keys(rawPhotos).map(function (k) { return rawPhotos[k]; }) : []);
       listEl.innerHTML = '';
       delBox.innerHTML = '';
       newBox.innerHTML = '';
