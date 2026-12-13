@@ -19261,3 +19261,21 @@ body.admin.admin-folio .page-head .actions .admin-nav-search {
   width: 260px;
   max-width: 100%;
 }
+
+body.admin.admin-folio.admin-dashboard .page-head .actions {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-left: 0;
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .admin-nav-search {
+  margin: 0 auto;
+  width: 320px;
+  max-width: 100%;
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .notif-menu {
+  margin-left: 0;
+  flex-shrink: 0;
+}
