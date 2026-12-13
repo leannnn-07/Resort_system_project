@@ -787,7 +787,7 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
           <td class="num"><?= $rp['avg_rating'] !== null ? '<strong>' . h($rp['avg_rating']) . '</strong> <small class="muted">(' . (int)$rp['reviews'] . ')</small>' : '<span class="muted">–</span>' ?></td>
           <td class="row-actions">
             <div class="act-group">
-              <a class="btn sm" href="index.php?resort=<?= $rid ?>&amp;support=1">Manage</a>
+              <a class="btn sm" href="resort_details.php?id=<?= $rid ?>">Details</a>
             </div>
           </td>
         </tr>

@@ -268,7 +268,7 @@ admin_head(
                 </form>
               </div>
             <?php elseif (!empty($r['created_resort_id'])): ?>
-              <a class="btn sm" href="index.php?resort=<?= (int)$r['created_resort_id'] ?>&amp;support=1">Manage</a>
+              <a class="btn sm" href="resort_details.php?id=<?= (int)$r['created_resort_id'] ?>">Details</a>
             <?php else: ?>
               <span class="muted">–</span>
             <?php endif; ?>

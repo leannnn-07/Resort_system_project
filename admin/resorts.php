@@ -133,7 +133,7 @@ admin_start('All resorts', 'resorts');
             <div class="res-cell">
               <?= admin_thumb_html($r['hero_image'] ?? null, (string)$r['name']) ?>
               <div class="res-cell-body">
-                <strong><a href="index.php?resort=<?= (int)$r['resort_id'] ?>&amp;support=1"><?= h($r['name']) ?></a></strong>
+                <strong><a href="resort_details.php?id=<?= (int)$r['resort_id'] ?>"><?= h($r['name']) ?></a></strong>
                 <small class="muted-line" title="<?= h((string)$r['location']) ?>"><?= h(address_short((string)$r['location'], (string)($r['province'] ?? '')) ?: (string)$r['location']) ?> · <span class="res-slug"><?= h($r['slug']) ?></span></small>
               </div>
             </div>
@@ -148,7 +148,7 @@ admin_start('All resorts', 'resorts');
                 <a class="btn sm primary" href="resort_new.php?id=<?= (int)$r['resort_id'] ?>&amp;step=<?= (!$r['contact_email'] && !$r['contact_phone']) ? 2 : ((int)$r['buildings'] === 0 ? 3 : ((int)$r['types'] === 0 ? 4 : 5)) ?>">Continue setup</a>
               <?php endif; ?>
               <a class="btn sm" href="resort_new.php?id=<?= (int)$r['resort_id'] ?>&amp;step=1" title="Name, tagline, colour theme and background photo">Edit</a>
-              <a class="btn sm" href="index.php?resort=<?= (int)$r['resort_id'] ?>&amp;support=1">Manage</a>
+              <a class="btn sm" href="resort_details.php?id=<?= (int)$r['resort_id'] ?>">Details</a>
               <a class="btn sm" href="../landing.php?r=<?= h(rawurlencode($r['slug'])) ?>" target="_blank" rel="noopener">View site</a>
               <form method="post">
                 <?= csrf_field() ?>
