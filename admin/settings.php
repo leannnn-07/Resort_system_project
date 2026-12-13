@@ -34,6 +34,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st = $pdo->prepare('DELETE FROM resort_closure WHERE closure_id = ? AND resort_id = ?');
             $st->execute([$cid, $RID]);
             flash($st->rowCount() ? 'Closure removed. Those dates are open for bookings again.' : 'Closure not found.');
+        } elseif ($action === 'cover') {
+            $cover = resort_save_cover($resort['slug']);
+            if ($cover === null) {
+                throw new RuntimeException('Choose a photo first.');
+            }
+            $pdo->prepare('UPDATE resort SET hero_image = ? WHERE resort_id = ?')->execute([$cover, $RID]);
+            flash('Background photo saved.');
+        } elseif ($action === 'cover_remove') {
+            $old = (string)($resort['hero_image'] ?? '');
+            $pdo->prepare('UPDATE resort SET hero_image = NULL WHERE resort_id = ?')->execute([$RID]);
+            if (preg_match('#^resorts/[a-z0-9_\-]+\.(jpe?g|png|webp)$#i', $old) && is_file(__DIR__ . '/../assets/' . $old)) {
+                @unlink(__DIR__ . '/../assets/' . $old);
+            }
+            flash('Background photo removed. Guests now see the colour backdrop.');
         } elseif ($action === 'gallery_upload') {
             if (!gallery_available($pdo)) {
                 throw new RuntimeException('Resort photos are not set up yet.');
@@ -81,6 +95,8 @@ $closures = $pdo->prepare('SELECT closure_id, start_date, end_date, reason FROM 
 $closures->execute([$RID, today()]);
 $closures = $closures->fetchAll();
 $galleryPhotos = gallery_available($pdo) ? gallery_photos($pdo, $RID) : [];
+$coverRel      = (string)($resort['hero_image'] ?? '');
+$hasCover      = $coverRel !== '' && is_file(__DIR__ . '/../assets/' . $coverRel);
 
 admin_start('Resort settings', 'settings');
 ?>
@@ -97,39 +113,85 @@ admin_start('Resort settings', 'settings');
 
 <section class="panel" style="margin-top:1.5rem" id="resort-gallery">
   <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-    <h2 style="margin:0">Resort gallery (<?= count($galleryPhotos) ?>)</h2>
+    <h2 style="margin:0">Resort photos &amp; gallery</h2>
     <div class="act-group">
-      <button type="button" class="btn sm primary" data-form-open="settings-gallery-upload-modal">Upload photos</button>
       <a class="btn sm" href="../<?= h(ru('photos.php')) ?>" target="_blank" rel="noopener">View public gallery</a>
     </div>
   </div>
-  <p class="panel-note">These photos appear in the 3-photo strip and <strong>See all photos</strong> on your resort’s public page.</p>
-  <?php if (!$galleryPhotos): ?>
-    <p class="empty" style="margin:0">No gallery photos yet. <button type="button" class="link-btn" data-form-open="settings-gallery-upload-modal">Upload photos</button>.</p>
-  <?php else: ?>
-    <div class="gal-admin">
-      <?php foreach ($galleryPhotos as $i => $gp): ?>
-        <figure class="gal-card">
-          <a href="<?= h(gallery_url($gp, false, '../')) ?>" target="_blank" rel="noopener"><img src="<?= h(gallery_url($gp, true, '../')) ?>" alt="<?= h((string)($gp['caption'] ?: 'Photo ' . ($i + 1))) ?>" loading="lazy"></a>
-          <form method="post" class="gal-caption">
-            <?= csrf_field() ?><input type="hidden" name="action" value="gallery_caption"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>">
-            <input name="caption" value="<?= h((string)$gp['caption']) ?>" maxlength="120" placeholder="Caption (optional)" aria-label="Caption for photo <?= $i + 1 ?>">
-            <button class="btn sm" type="submit">Save</button>
+
+  <!-- 1. Background / Cover Photo -->
+  <div style="margin-top:12px;padding:14px 16px;border:1px solid var(--mg-line,#cbd5e1);border-radius:6px;background:var(--mg-paper,#f8fafc)">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+      <div>
+        <h3 style="margin:0;font-size:15px">Background photo</h3>
+        <small class="muted">The main hero backdrop behind your resort’s landing page (separate from gallery photos).</small>
+      </div>
+      <div class="act-group">
+        <button type="button" class="btn sm" data-form-open="settings-cover-modal"><?= $hasCover ? 'Change background photo' : 'Add background photo' ?></button>
+        <?php if ($hasCover): ?>
+          <form method="post" style="margin:0">
+            <?= csrf_field() ?><input type="hidden" name="action" value="cover_remove">
+            <button class="btn sm danger" type="submit" data-confirm="Remove the background photo?" data-confirm-title="Remove background photo" data-confirm-ok="Yes, remove" data-confirm-tone="danger">Remove</button>
           </form>
-          <div class="gal-tools">
-            <span class="muted"><?= $i + 1 ?> of <?= count($galleryPhotos) ?></span>
-            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_move"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>"><input type="hidden" name="dir" value="up">
-              <button class="btn sm" type="submit" aria-label="Move earlier" title="Move earlier"<?= $i === 0 ? ' disabled' : '' ?>>&larr;</button></form>
-            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_move"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>"><input type="hidden" name="dir" value="down">
-              <button class="btn sm" type="submit" aria-label="Move later" title="Move later"<?= $i === count($galleryPhotos) - 1 ? ' disabled' : '' ?>>&rarr;</button></form>
-            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_remove"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>">
-              <button class="btn sm danger" type="submit" data-confirm="Remove this gallery photo?" data-confirm-title="Remove photo" data-confirm-ok="Yes, remove it" data-confirm-tone="danger">Remove</button></form>
-          </div>
-        </figure>
-      <?php endforeach; ?>
+        <?php endif; ?>
+      </div>
     </div>
-  <?php endif; ?>
+    <?php if ($hasCover): ?>
+      <img src="../assets/<?= h($coverRel) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $coverRel) ?>" alt="Current background photo" style="width:100%;max-width:360px;height:140px;object-fit:cover;border-radius:4px;border:1px solid var(--mg-line-strong,#cbd5e1);display:block">
+    <?php else: ?>
+      <p class="muted" style="margin:0">No background photo set yet. Guests see your resort’s colour theme backdrop.</p>
+    <?php endif; ?>
+  </div>
+
+  <hr style="margin:20px 0;border:0;border-top:1px solid var(--mg-line-strong,#cbd5e1)">
+
+  <!-- 2. Resort Gallery Photos -->
+  <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+      <div>
+        <h3 style="margin:0;font-size:15px">Gallery photos (<?= count($galleryPhotos) ?>)</h3>
+        <small class="muted">Shown in the 3-photo strip and <strong>See all photos</strong> on your public resort page.</small>
+      </div>
+      <button type="button" class="btn sm primary" data-form-open="settings-gallery-upload-modal">Upload gallery photos</button>
+    </div>
+    <?php if (!$galleryPhotos): ?>
+      <p class="empty" style="margin:8px 0 0">No gallery photos yet. <button type="button" class="link-btn" data-form-open="settings-gallery-upload-modal">Upload photos</button>.</p>
+    <?php else: ?>
+      <div class="gal-admin">
+        <?php foreach ($galleryPhotos as $i => $gp): ?>
+          <figure class="gal-card">
+            <a href="<?= h(gallery_url($gp, false, '../')) ?>" target="_blank" rel="noopener"><img src="<?= h(gallery_url($gp, true, '../')) ?>" alt="<?= h((string)($gp['caption'] ?: 'Photo ' . ($i + 1))) ?>" loading="lazy"></a>
+            <form method="post" class="gal-caption">
+              <?= csrf_field() ?><input type="hidden" name="action" value="gallery_caption"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>">
+              <input name="caption" value="<?= h((string)$gp['caption']) ?>" maxlength="120" placeholder="Caption (optional)" aria-label="Caption for photo <?= $i + 1 ?>">
+              <button class="btn sm" type="submit">Save</button>
+            </form>
+            <div class="gal-tools">
+              <span class="muted"><?= $i + 1 ?> of <?= count($galleryPhotos) ?></span>
+              <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_move"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>"><input type="hidden" name="dir" value="up">
+                <button class="btn sm" type="submit" aria-label="Move earlier" title="Move earlier"<?= $i === 0 ? ' disabled' : '' ?>>&larr;</button></form>
+              <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_move"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>"><input type="hidden" name="dir" value="down">
+                <button class="btn sm" type="submit" aria-label="Move later" title="Move later"<?= $i === count($galleryPhotos) - 1 ? ' disabled' : '' ?>>&rarr;</button></form>
+              <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_remove"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>">
+                <button class="btn sm danger" type="submit" data-confirm="Remove this gallery photo?" data-confirm-title="Remove photo" data-confirm-ok="Yes, remove it" data-confirm-tone="danger">Remove</button></form>
+            </div>
+          </figure>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+  </div>
 </section>
+
+<div class="modal" id="settings-cover-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="scm-title">
+  <div class="modal-card form-card narrow-card">
+    <div class="modal-head"><h2 id="scm-title"><?= $hasCover ? 'Change background photo' : 'Add background photo' ?></h2><button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button></div>
+    <form method="post" enctype="multipart/form-data" class="stack">
+      <?= csrf_field() ?><input type="hidden" name="action" value="cover">
+      <label><span><?= $hasCover ? 'Replace with' : 'Choose a photo' ?> (JPG, PNG or WebP, under 8 MB)</span><input type="file" name="hero" accept="image/jpeg,image/png,image/webp" required></label>
+      <div class="modal-actions"><button class="btn" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Save background photo</button></div>
+    </form>
+  </div>
+</div>
 
 <div class="modal" id="settings-gallery-upload-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="sgu-title">
   <div class="modal-card form-card narrow-card">

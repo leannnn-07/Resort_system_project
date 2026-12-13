@@ -294,9 +294,11 @@ function resort_form_fields(array $r = []): void
         <?php foreach (RESORT_THEMES as $k => $_): ?><option value="<?= h($k) ?>"<?= ($r['theme'] ?? 'ocean') === $k ? ' selected' : '' ?>><?= h(ucfirst($k)) ?></option><?php endforeach; ?>
       </select>
     </label>
+    <?php if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'settings.php'): ?>
     <label><span>Cover photo (JPG, PNG or WebP, under 8 MB)</span><input type="file" name="hero" accept="image/jpeg,image/png,image/webp"></label>
     <?php $coverFile = (string)($r['hero_image'] ?? ''); if ($coverFile !== '' && is_file(__DIR__ . '/../assets/' . $coverFile)): ?>
       <p class="wide wiz-cover"><img src="../assets/<?= h($coverFile) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $coverFile) ?>" alt="Current cover photo"><span class="muted">Current cover photo. Choose a new file to replace it.</span></p>
+    <?php endif; ?>
     <?php endif; ?>
     <label class="check wide"><input type="checkbox" name="is_active" value="1"<?= ($r['is_active'] ?? 1) ? ' checked' : '' ?>><span>Open for bookings and listed on the resort directory</span></label>
     <?php
