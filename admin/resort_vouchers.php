@@ -169,6 +169,7 @@ admin_head(
     '<button type="button" class="btn primary" data-form-open="crud-modal">Add resort voucher</button>'
 );
 ?>
+<?= facilities_subnav('resort_vouchers') ?>
 
 <section class="panel" style="margin-bottom:16px">
   <h2 style="margin:0 0 6px;font-size:16px">Resort Vouchers for <?= h($config['resort']) ?></h2>

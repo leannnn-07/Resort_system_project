@@ -765,11 +765,11 @@ function admin_hubs(): array
             'rooms'        => ['rooms.php',        'Rooms',        'staff'],
         ]],
         'services' => ['title' => 'Facilities', 'icon' => 'services', 'pages' => [
-            'buildings' => ['buildings.php', 'Facilities', 'admin'],
+            'buildings'       => ['buildings.php',       'Facilities',      'admin'],
+            'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers', 'admin'],
         ]],
-        'promos' => ['title' => 'Reports & Promos', 'icon' => 'chart', 'pages' => [
+        'promos' => ['title' => 'Reports & Reviews', 'icon' => 'chart', 'pages' => [
             'analytics'       => ['analytics.php',       'Reports',           'admin'],
-            'resort_vouchers' => ['resort_vouchers.php', 'Resort vouchers',   'admin'],
             'reviews'         => ['reviews.php',         'Reviews',           'admin'],
         ]],
         'team' => ['title' => 'Team & Logs', 'icon' => 'staff', 'pages' => [
@@ -792,8 +792,9 @@ function facilities_subnav(string $current): string
         'rooms'      => ['rooms.php',      'All rooms'],
         'room_types' => ['room_types.php', 'Room types'],
         'pools'      => ['pools.php',      'Pools'],
-        'pricelist'  => ['pricelist.php',  'Cottages & Entrance'],
-        'services'   => ['services.php',   'Add-ons'],
+        'pricelist'       => ['pricelist.php',       'Cottages & Entrance'],
+        'services'        => ['services.php',        'Add-ons'],
+        'resort_vouchers' => ['resort_vouchers.php', 'Vouchers'],
     ];
     $html = '<nav class="seg" aria-label="Facilities and services">';
     foreach ($tabs as $k => [$href, $lbl]) {
