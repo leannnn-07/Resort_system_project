@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/../includes/resort_admin.php';
 require_once __DIR__ . '/../includes/payments.php';
+require_once __DIR__ . '/../includes/gallery.php';
 
 $staffMember = require_login($pdo, false, 'admin');
 $self = 'settings.php';
@@ -33,6 +34,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st = $pdo->prepare('DELETE FROM resort_closure WHERE closure_id = ? AND resort_id = ?');
             $st->execute([$cid, $RID]);
             flash($st->rowCount() ? 'Closure removed. Those dates are open for bookings again.' : 'Closure not found.');
+        } elseif ($action === 'gallery_upload') {
+            if (!gallery_available($pdo)) {
+                throw new RuntimeException('Resort photos are not set up yet.');
+            }
+            $have  = count(gallery_photos($pdo, $RID));
+            $items = gallery_check_uploads($_FILES, $have);
+            gallery_store($pdo, $RID, $items);
+            flash(plural(count($items), 'photo') . ' added to resort gallery.');
+        } elseif ($action === 'gallery_caption') {
+            gallery_set_caption($pdo, $RID, (int)($_POST['photo_id'] ?? 0), (string)($_POST['caption'] ?? ''));
+            flash('Photo caption saved.');
+        } elseif ($action === 'gallery_move') {
+            gallery_move($pdo, $RID, (int)($_POST['photo_id'] ?? 0), ($_POST['dir'] ?? '') === 'up' ? 'up' : 'down');
+        } elseif ($action === 'gallery_remove') {
+            flash(gallery_remove($pdo, $RID, (int)($_POST['photo_id'] ?? 0)) ? 'Gallery photo removed.' : 'That photo no longer exists.');
         } elseif ($action === 'toggle_resort_active') {
             $nextActive = !empty($resort['is_active']) ? 0 : 1;
             $pdo->prepare('UPDATE resort SET is_active = ? WHERE resort_id = ?')->execute([$nextActive, $RID]);
@@ -64,6 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $closures = $pdo->prepare('SELECT closure_id, start_date, end_date, reason FROM resort_closure WHERE resort_id = ? AND end_date >= ? ORDER BY start_date, closure_id');
 $closures->execute([$RID, today()]);
 $closures = $closures->fetchAll();
+$galleryPhotos = gallery_available($pdo) ? gallery_photos($pdo, $RID) : [];
 
 admin_start('Resort settings', 'settings');
 ?>
@@ -77,6 +94,53 @@ admin_start('Resort settings', 'settings');
     <div class="actions wide"><button class="btn primary" type="submit" data-confirm="Save these resort settings?" data-confirm-title="Save settings" data-confirm-ok="Yes, save">Save settings</button></div>
   </form>
 </section>
+
+<section class="panel" style="margin-top:1.5rem" id="resort-gallery">
+  <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <h2 style="margin:0">Resort gallery (<?= count($galleryPhotos) ?>)</h2>
+    <div class="act-group">
+      <button type="button" class="btn sm primary" data-form-open="settings-gallery-upload-modal">Upload photos</button>
+      <a class="btn sm" href="../<?= h(ru('photos.php')) ?>" target="_blank" rel="noopener">View public gallery</a>
+    </div>
+  </div>
+  <p class="panel-note">These photos appear in the 3-photo strip and <strong>See all photos</strong> on your resort’s public page.</p>
+  <?php if (!$galleryPhotos): ?>
+    <p class="empty" style="margin:0">No gallery photos yet. <button type="button" class="link-btn" data-form-open="settings-gallery-upload-modal">Upload photos</button>.</p>
+  <?php else: ?>
+    <div class="gal-admin">
+      <?php foreach ($galleryPhotos as $i => $gp): ?>
+        <figure class="gal-card">
+          <a href="<?= h(gallery_url($gp, false, '../')) ?>" target="_blank" rel="noopener"><img src="<?= h(gallery_url($gp, true, '../')) ?>" alt="<?= h((string)($gp['caption'] ?: 'Photo ' . ($i + 1))) ?>" loading="lazy"></a>
+          <form method="post" class="gal-caption">
+            <?= csrf_field() ?><input type="hidden" name="action" value="gallery_caption"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>">
+            <input name="caption" value="<?= h((string)$gp['caption']) ?>" maxlength="120" placeholder="Caption (optional)" aria-label="Caption for photo <?= $i + 1 ?>">
+            <button class="btn sm" type="submit">Save</button>
+          </form>
+          <div class="gal-tools">
+            <span class="muted"><?= $i + 1 ?> of <?= count($galleryPhotos) ?></span>
+            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_move"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>"><input type="hidden" name="dir" value="up">
+              <button class="btn sm" type="submit" aria-label="Move earlier" title="Move earlier"<?= $i === 0 ? ' disabled' : '' ?>>&larr;</button></form>
+            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_move"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>"><input type="hidden" name="dir" value="down">
+              <button class="btn sm" type="submit" aria-label="Move later" title="Move later"<?= $i === count($galleryPhotos) - 1 ? ' disabled' : '' ?>>&rarr;</button></form>
+            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="gallery_remove"><input type="hidden" name="photo_id" value="<?= (int)$gp['photo_id'] ?>">
+              <button class="btn sm danger" type="submit" data-confirm="Remove this gallery photo?" data-confirm-title="Remove photo" data-confirm-ok="Yes, remove it" data-confirm-tone="danger">Remove</button></form>
+          </div>
+        </figure>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+</section>
+
+<div class="modal" id="settings-gallery-upload-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="sgu-title">
+  <div class="modal-card form-card narrow-card">
+    <div class="modal-head"><h2 id="sgu-title">Upload gallery photos</h2><button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button></div>
+    <form method="post" enctype="multipart/form-data" class="stack">
+      <?= csrf_field() ?><input type="hidden" name="action" value="gallery_upload">
+      <label><span>Photos</span><input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple required></label>
+      <div class="modal-actions"><button class="btn" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Upload</button></div>
+    </form>
+  </div>
+</div>
 
 <section class="panel" style="margin-top:1.5rem" id="closures">
   <div class="panel-head"><h2>Closed dates (Non-operating days)</h2></div>
