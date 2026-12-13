@@ -238,7 +238,7 @@ $stayNights = $datesOk ? nights($in, $out) : 0;
 
 admin_start('New reservation', 'reservations');
 ?>
-<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('reservations.php')) ?>">&larr; Back</a></div>
+<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('reservations.php', ['reservation_new.php', 'reservation_view.php'])) ?>">&larr; Back</a></div>
 <?php admin_head('New reservation'); ?>
 
 <?php if ($error): ?><div class="notice error" role="alert"><?= h($error) ?></div><?php endif; ?>

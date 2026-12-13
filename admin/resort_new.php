@@ -356,7 +356,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $title = $res ? 'Set up ' . $res['name'] : 'Add a resort';
 admin_start($title, 'resorts');
 ?>
-<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('resorts.php')) ?>">&larr; Back</a></div>
+<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('resorts.php', ['resort_new.php'])) ?>">&larr; Back</a></div>
 <?php
 admin_head($title, 'Step ' . $step . ' of ' . count($STEPS) . ': ' . $STEPS[$step][1]);
 ?>

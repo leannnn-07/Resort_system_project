@@ -481,7 +481,7 @@ $closed  = in_array($res['status'], ['Cancelled', 'Checked-out'], true);
 
 admin_start('Reservation ' . $res['booking_ref'], 'reservations');
 ?>
-<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('reservations.php')) ?>">&larr; Back</a></div>
+<div class="ph-back-row"><a class="btn sm page-back" href="<?= h(back_url('reservations.php', ['reservation_new.php', 'reservation_view.php'])) ?>">&larr; Back</a></div>
 <header class="page-head">
   <div class="ph-text">
     <h1>Reservation <?= h($res['booking_ref']) ?> <?= reservation_status_badge($res, $paid) ?></h1>
