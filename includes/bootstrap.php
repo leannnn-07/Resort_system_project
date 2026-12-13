@@ -162,7 +162,7 @@ try {
     $payCols = $pdo->query(
         "SELECT CONCAT(table_name, '.', column_name) FROM information_schema.columns
           WHERE table_schema = DATABASE()
-            AND ((table_name = 'resort' AND column_name IN ('online_payment_enabled', 'downpayment_percent', 'gcash_name', 'gcash_number', 'maya_name', 'maya_number'))
+            AND ((table_name = 'resort' AND column_name IN ('online_payment_enabled', 'downpayment_percent', 'gcash_name', 'gcash_number', 'gcash_qr', 'maya_name', 'maya_number', 'maya_qr'))
               OR (table_name = 'reservation' AND column_name IN ('required_downpayment'))
               OR (table_name = 'payment' AND column_name IN ('reference_no', 'sender_name', 'proof_image', 'source', 'verified_at', 'verified_by_staff_id', 'approved_by_name', 'approved_by_email', 'verification_note', 'recorded_by_staff_id')))"
     )->fetchAll(PDO::FETCH_COLUMN);
@@ -178,11 +178,17 @@ try {
     if (!in_array('resort.gcash_number', $payCols, true)) {
         $pdo->exec('ALTER TABLE resort ADD COLUMN gcash_number VARCHAR(30) NULL AFTER gcash_name');
     }
+    if (!in_array('resort.gcash_qr', $payCols, true)) {
+        $pdo->exec('ALTER TABLE resort ADD COLUMN gcash_qr VARCHAR(255) NULL AFTER gcash_number');
+    }
     if (!in_array('resort.maya_name', $payCols, true)) {
-        $pdo->exec('ALTER TABLE resort ADD COLUMN maya_name VARCHAR(100) NULL AFTER gcash_number');
+        $pdo->exec('ALTER TABLE resort ADD COLUMN maya_name VARCHAR(100) NULL AFTER gcash_qr');
     }
     if (!in_array('resort.maya_number', $payCols, true)) {
         $pdo->exec('ALTER TABLE resort ADD COLUMN maya_number VARCHAR(30) NULL AFTER maya_name');
+    }
+    if (!in_array('resort.maya_qr', $payCols, true)) {
+        $pdo->exec('ALTER TABLE resort ADD COLUMN maya_qr VARCHAR(255) NULL AFTER maya_number');
     }
     if (!in_array('reservation.required_downpayment', $payCols, true)) {
         $pdo->exec('ALTER TABLE reservation ADD COLUMN required_downpayment DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER total_amount');
@@ -651,8 +657,10 @@ function resort_apply(array $r): void
     $config['downpayment_percent'] = max(0, min(100, (int)($r['downpayment_percent'] ?? 50)));
     $config['gcash_name']   = (string)($r['gcash_name'] ?? '');
     $config['gcash_number'] = (string)($r['gcash_number'] ?? '');
+    $config['gcash_qr']     = (string)($r['gcash_qr'] ?? '');
     $config['maya_name']    = (string)($r['maya_name'] ?? '');
     $config['maya_number']  = (string)($r['maya_number'] ?? '');
+    $config['maya_qr']      = (string)($r['maya_qr'] ?? '');
     $config['mail']['from_name'] = $r['name'];
 }
 

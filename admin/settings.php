@@ -76,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
         } else {
             $d = resort_read_post($_POST);
+            $d = array_merge($d, resort_qr_uploads((string)$resort['slug'], $_POST, $resort));
             $cover = resort_save_cover($resort['slug']);
             if ($cover !== null) {
                 $d['hero_image'] = $cover;

@@ -106,8 +106,10 @@ function resort_payment_rules(?array $r = null): array
         'raw_percent'         => $pct,
         'gcash_name'          => trim((string)($src['gcash_name'] ?? '')),
         'gcash_number'        => trim((string)($src['gcash_number'] ?? '')),
+        'gcash_qr'            => trim((string)($src['gcash_qr'] ?? '')),
         'maya_name'           => trim((string)($src['maya_name'] ?? '')),
         'maya_number'         => trim((string)($src['maya_number'] ?? '')),
+        'maya_qr'             => trim((string)($src['maya_qr'] ?? '')),
     ];
 }
 
@@ -769,11 +771,20 @@ function payment_accounts_box(?array $r = null, bool $singleToggle = false, stri
     $gcashNm  = $rules['gcash_name'] !== '' ? $rules['gcash_name'] : $resortNm;
     $mayaNum  = $rules['maya_number'];
     $mayaNm   = $rules['maya_name'] !== '' ? $rules['maya_name'] : $resortNm;
+    $qrUrl = static function (string $rel): string {
+        if ($rel === '' || !preg_match('#^resorts/qr/[a-z0-9_\-]+\.(jpe?g|png|webp)$#i', $rel)) {
+            return '';
+        }
+        $abs = __DIR__ . '/../assets/' . $rel;
+        return is_file($abs) ? ('assets/' . $rel . '?v=' . (int)filemtime($abs)) : '';
+    };
+    $gcashQrUrl = $qrUrl($rules['gcash_qr']);
+    $mayaQrUrl  = $qrUrl($rules['maya_qr']);
     $fallbackPhone = trim((string)($r['contact_phone'] ?? $config['contact_phone'] ?? ''));
 
     if (!$singleToggle) {
-        $hasGcash = $gcashNum !== '';
-        $hasMaya  = $mayaNum !== '';
+        $hasGcash = $gcashNum !== '' || $gcashQrUrl !== '';
+        $hasMaya  = $mayaNum !== '' || $mayaQrUrl !== '';
         if (!$hasGcash && !$hasMaya && $fallbackPhone !== '') {
             $gcashNum = $fallbackPhone;
             $hasGcash = true;
@@ -785,11 +796,13 @@ function payment_accounts_box(?array $r = null, bool $singleToggle = false, stri
                    . '<div class="pay-acct-body">'
                    . '<div class="pay-acct-main">'
                    . '<span class="pay-acct-tag">GCash</span>'
-                   . '<strong class="pay-acct-num">' . h($gcashNum) . '</strong>'
+                   . ($gcashNum !== '' ? '<strong class="pay-acct-num">' . h($gcashNum) . '</strong>' : '')
                    . '<small class="pay-acct-name">' . h($gcashNm) . '</small>'
                    . '</div>'
-                   . '<button type="button" class="btn sm copy-btn" data-copy="' . h($cleanCopy) . '">Copy</button>'
-                   . '</div></div>';
+                   . ($cleanCopy !== '' ? '<button type="button" class="btn sm copy-btn" data-copy="' . h($cleanCopy) . '">Copy</button>' : '')
+                   . '</div>'
+                   . ($gcashQrUrl !== '' ? '<div class="pay-acct-qr"><a href="' . h($gcashQrUrl) . '" target="_blank" rel="noopener" title="Open full-size GCash QR"><img src="' . h($gcashQrUrl) . '" alt="GCash QR code"></a><small class="muted">Scan GCash QR to pay</small></div>' : '')
+                   . '</div>';
         }
         if ($hasMaya) {
             $cleanCopy = preg_replace('/\s+/', '', $mayaNum);
@@ -797,11 +810,13 @@ function payment_accounts_box(?array $r = null, bool $singleToggle = false, stri
                    . '<div class="pay-acct-body">'
                    . '<div class="pay-acct-main">'
                    . '<span class="pay-acct-tag">Maya</span>'
-                   . '<strong class="pay-acct-num">' . h($mayaNum) . '</strong>'
+                   . ($mayaNum !== '' ? '<strong class="pay-acct-num">' . h($mayaNum) . '</strong>' : '')
                    . '<small class="pay-acct-name">' . h($mayaNm) . '</small>'
                    . '</div>'
-                   . '<button type="button" class="btn sm copy-btn" data-copy="' . h($cleanCopy) . '">Copy</button>'
-                   . '</div></div>';
+                   . ($cleanCopy !== '' ? '<button type="button" class="btn sm copy-btn" data-copy="' . h($cleanCopy) . '">Copy</button>' : '')
+                   . '</div>'
+                   . ($mayaQrUrl !== '' ? '<div class="pay-acct-qr"><a href="' . h($mayaQrUrl) . '" target="_blank" rel="noopener" title="Open full-size Maya QR"><img src="' . h($mayaQrUrl) . '" alt="Maya QR code"></a><small class="muted">Scan Maya QR to pay</small></div>' : '')
+                   . '</div>';
         }
         if (!$hasGcash && !$hasMaya) {
             $html .= '<div class="pay-acct is-gcash"><div class="pay-acct-body"><div class="pay-acct-main">'
@@ -814,8 +829,8 @@ function payment_accounts_box(?array $r = null, bool $singleToggle = false, stri
 
     // Single-method interactive transfer card for Step 2 (Payment).
     $cards = [
-        'gcash'   => ['label' => 'GCash', 'cls' => 'is-gcash', 'num' => $gcashNum ?: $fallbackPhone, 'name' => $gcashNm],
-        'paymaya' => ['label' => 'Maya',  'cls' => 'is-maya',  'num' => $mayaNum  ?: $fallbackPhone, 'name' => $mayaNm],
+        'gcash'   => ['label' => 'GCash', 'cls' => 'is-gcash', 'num' => $gcashNum ?: $fallbackPhone, 'name' => $gcashNm, 'qr' => $gcashQrUrl],
+        'paymaya' => ['label' => 'Maya',  'cls' => 'is-maya',  'num' => $mayaNum  ?: $fallbackPhone, 'name' => $mayaNm,  'qr' => $mayaQrUrl],
     ];
     $html = '<div class="pay-accounts is-single">';
     foreach (payment_enabled_methods() as $code) {
@@ -835,10 +850,21 @@ function payment_accounts_box(?array $r = null, bool $singleToggle = false, stri
                    . '<small class="pay-acct-name">' . h($c['name']) . '</small>'
                    . '</div>'
                    . '<button type="button" class="btn sm copy-btn" data-copy="' . h(preg_replace('/\s+/', '', $c['num'])) . '">Copy number</button>';
+        } elseif ($c['qr'] !== '') {
+            $html .= '<small class="pay-acct-name">' . h($c['name']) . '</small>';
         } else {
             $html .= '<small class="pay-acct-name">No ' . h($c['label']) . ' number configured yet. Contact the resort.</small>';
         }
-        $html .= '</div></div>';
+        $html .= '</div>';
+        if ($c['qr'] !== '') {
+            $html .= '<div class="pay-acct-qr">'
+                   . '<a href="' . h($c['qr']) . '" target="_blank" rel="noopener" title="Open full-size ' . h($c['label']) . ' QR">'
+                   . '<img src="' . h($c['qr']) . '" alt="' . h($c['label']) . ' QR code">'
+                   . '</a>'
+                   . '<small class="muted">Scan ' . h($c['label']) . ' QR to pay · click to enlarge</small>'
+                   . '</div>';
+        }
+        $html .= '</div>';
     }
     return $html . '</div>';
 }

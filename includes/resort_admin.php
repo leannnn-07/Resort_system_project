@@ -145,6 +145,60 @@ function resort_save_cover(string $slug): ?string
     return 'resorts/' . $name;
 }
 
+/** Save an uploaded GCash or Maya QR image for the resort; returns relative path under /assets or null. */
+function resort_save_qr(string $slug, string $fieldName, string $walletKey): ?string
+{
+    $f = $_FILES[$fieldName] ?? null;
+    if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $f['size'] > 8 * 1024 * 1024) {
+        throw new RuntimeException('That QR code image is too big. Use a picture under 8 MB.');
+    }
+    if ($f['error'] !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('The QR code image could not be uploaded. Please try again.');
+    }
+    $info = @getimagesize($f['tmp_name']);
+    $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
+    if (!$ext) {
+        throw new RuntimeException('Use a JPG, PNG or WebP picture for the QR code.');
+    }
+    $dir = __DIR__ . '/../assets/resorts/qr';
+    if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+        throw new RuntimeException('Could not save the QR code: the assets/resorts/qr folder is not writable.');
+    }
+    $name = $slug . '-' . $walletKey . '.' . $ext;
+    if (!move_uploaded_file($f['tmp_name'], $dir . '/' . $name)) {
+        throw new RuntimeException('Could not save the QR code: the assets/resorts/qr folder is not writable.');
+    }
+    foreach (glob($dir . '/' . $slug . '-' . $walletKey . '.*') ?: [] as $old) {
+        if (basename($old) !== $name) {
+            @unlink($old);
+        }
+    }
+    clearstatcache();
+    return 'resorts/qr/' . $name;
+}
+
+/** Process uploaded or removed GCash/Maya QR files for resort settings. */
+function resort_qr_uploads(string $slug, array $post, array $currentResort): array
+{
+    $out = [];
+    foreach (['gcash_qr' => 'gcash', 'maya_qr' => 'maya'] as $col => $wKey) {
+        $uploaded = resort_save_qr($slug, $col, $wKey);
+        if ($uploaded !== null) {
+            $out[$col] = $uploaded;
+        } elseif (!empty($post['remove_' . $col])) {
+            $old = (string)($currentResort[$col] ?? '');
+            if ($old !== '' && preg_match('#^resorts/qr/[a-z0-9_\-]+\.(jpe?g|png|webp)$#i', $old) && is_file(__DIR__ . '/../assets/' . $old)) {
+                @unlink(__DIR__ . '/../assets/' . $old);
+            }
+            $out[$col] = null;
+        }
+    }
+    return $out;
+}
+
 /** The fields shared by "add a resort" and "resort settings". */
 function resort_form_fields(array $r = []): void
 {
@@ -339,6 +393,37 @@ function resort_payment_fields(array $r, callable $v): void
         <label><span>Maya account name</span><input name="maya_name" value="<?= $v('maya_name') ?>" maxlength="100" placeholder="Account holder / Resort name"></label>
         <label><span>Maya number</span><input name="maya_number" value="<?= $v('maya_number') ?>" maxlength="30" placeholder="0918 765 4321"></label>
       </div>
+      <?php if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'settings.php'):
+          $gQr = (string)($r['gcash_qr'] ?? '');
+          $mQr = (string)($r['maya_qr'] ?? '');
+          $hasGqr = $gQr !== '' && is_file(__DIR__ . '/../assets/' . $gQr);
+          $hasMqr = $mQr !== '' && is_file(__DIR__ . '/../assets/' . $mQr);
+      ?>
+      <div class="grid-form" style="margin-top:10px">
+        <div>
+          <label><span>GCash QR code <small class="muted">(optional, JPG/PNG/WebP)</small></span>
+            <input type="file" name="gcash_qr" accept="image/jpeg,image/png,image/webp">
+          </label>
+          <?php if ($hasGqr): ?>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
+              <img src="../assets/<?= h($gQr) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $gQr) ?>" alt="Current GCash QR" style="width:58px;height:58px;object-fit:cover;border-radius:4px;border:1px solid var(--mg-line-strong,#cbd5e1)">
+              <label class="check" style="margin:0"><input type="checkbox" name="remove_gcash_qr" value="1"><span>Remove current GCash QR</span></label>
+            </div>
+          <?php endif; ?>
+        </div>
+        <div>
+          <label><span>Maya QR code <small class="muted">(optional, JPG/PNG/WebP)</small></span>
+            <input type="file" name="maya_qr" accept="image/jpeg,image/png,image/webp">
+          </label>
+          <?php if ($hasMqr): ?>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
+              <img src="../assets/<?= h($mQr) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $mQr) ?>" alt="Current Maya QR" style="width:58px;height:58px;object-fit:cover;border-radius:4px;border:1px solid var(--mg-line-strong,#cbd5e1)">
+              <label class="check" style="margin:0"><input type="checkbox" name="remove_maya_qr" value="1"><span>Remove current Maya QR</span></label>
+            </div>
+          <?php endif; ?>
+        </div>
+      </div>
+      <?php endif; ?>
     </fieldset>
     <?php
 }
