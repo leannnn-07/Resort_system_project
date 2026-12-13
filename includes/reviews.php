@@ -53,11 +53,15 @@ function review_author(string $first, string $last): string
 }
 
 /** One published review as a card. */
-function review_card(array $r, array $media = []): string
+function review_card(array $r, array $media = [], string $bookedLabel = ''): string
 {
+    $booked = trim((string)($bookedLabel !== '' ? $bookedLabel : ($r['booked_label'] ?? '')));
     $html = '<article class="review"><header><div>' . stars((float)$r['rating'])
           . ($r['title'] ? ' <strong class="rv-title">' . h($r['title']) . '</strong>' : '') . '</div>'
-          . '<p class="muted rv-meta">' . h($r['author']) . ' · ' . h(fdate(substr((string)$r['created_at'], 0, 10))) . ($r['reservation_id'] ? ' · Verified stay' : '') . '</p></header>';
+          . '<p class="muted rv-meta">' . h($r['author']) . ' · ' . h(fdate(substr((string)$r['created_at'], 0, 10)))
+          . ($r['reservation_id'] ? ' · Verified stay' : '')
+          . ($booked !== '' ? ' · <span class="rv-booked">Booked: ' . h($booked) . '</span>' : '')
+          . '</p></header>';
     if (trim((string)$r['comment']) !== '') {
         $html .= '<p class="rv-text">' . nl2br(h($r['comment'])) . '</p>';
     }
@@ -269,6 +273,51 @@ function review_media_map(PDO $pdo, array $reviews): array
         $map[(int)$m['review_id']][] = $m;
     }
     return $map;
+}
+
+/** Return [review_id => booked item label] (e.g. "Sea Casita", "Beach Cottage") for reviews linked to a stay. */
+function review_booked_map(PDO $pdo, array $reviews): array
+{
+    $resIds = [];
+    $revToRes = [];
+    foreach ($reviews as $r) {
+        $rid = (int)($r['reservation_id'] ?? 0);
+        if ($rid > 0) {
+            $resIds[$rid] = $rid;
+            $revToRes[(int)$r['review_id']] = $rid;
+        }
+    }
+    if (!$resIds) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($resIds), '?'));
+    $sql = "SELECT v.reservation_id,
+                   CASE v.booking_scope
+                     WHEN 'Cottage' THEN COALESCE((SELECT rc.cottage_name FROM reservation_cottage rc WHERE rc.reservation_id = v.reservation_id LIMIT 1), 'Cottage')
+                     WHEN 'Resort' THEN 'Entire resort'
+                     WHEN 'Building' THEN COALESCE((SELECT CONCAT('Entire building: ', b.name) FROM building b WHERE b.building_id = v.building_id), 'Entire building')
+                     WHEN 'Pool' THEN COALESCE((SELECT CONCAT('Entire pool: ', p.name) FROM reservation_pool rp JOIN pool p ON p.pool_id = rp.pool_id WHERE rp.reservation_id = v.reservation_id LIMIT 1), 'Entire pool')
+                     ELSE COALESCE((SELECT GROUP_CONCAT(DISTINCT t.type_name ORDER BY t.base_rate SEPARATOR ', ')
+                                      FROM reservation_room rr
+                                      JOIN room rm ON rm.room_id = rr.room_id
+                                      JOIN room_type t ON t.room_type_id = rm.room_type_id
+                                     WHERE rr.reservation_id = v.reservation_id), 'Room stay')
+                   END AS booked_label
+              FROM reservation v
+             WHERE v.reservation_id IN ($placeholders)";
+    $st = $pdo->prepare($sql);
+    $st->execute(array_values($resIds));
+    $byRes = [];
+    foreach ($st->fetchAll() as $row) {
+        $byRes[(int)$row['reservation_id']] = (string)($row['booked_label'] ?? '');
+    }
+    $out = [];
+    foreach ($revToRes as $revId => $resId) {
+        if (!empty($byRes[$resId])) {
+            $out[$revId] = $byRes[$resId];
+        }
+    }
+    return $out;
 }
 
 /** Photos as small pictures that open full size, then videos with a play button. */

@@ -41,7 +41,7 @@ site_start('Guest reviews', 'reviews');
 
 <?php if ($filter): ?><p class="muted">Showing <?= $filter ?>-star reviews. <a href="<?= h(ru('reviews.php')) ?>">Show all</a></p><?php endif; ?>
 <div class="review-list">
-  <?php $media = review_media_map($pdo, $reviews); foreach ($reviews as $r) { echo review_card($r, $media[(int)$r['review_id']] ?? []); } ?>
+  <?php $media = review_media_map($pdo, $reviews); $booked = review_booked_map($pdo, $reviews); foreach ($reviews as $r) { $ridKey = (int)$r['review_id']; echo review_card($r, $media[$ridKey] ?? [], $booked[$ridKey] ?? ''); } ?>
 </div>
 
 <?php if ($pages > 1): ?>

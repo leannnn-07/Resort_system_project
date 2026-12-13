@@ -148,7 +148,7 @@ site_start('Welcome', '', 'landing bleed');
 <?php if ($rLatest): ?>
 <section class="block" id="reviews">
   <div class="block-head"><h2>What guests say</h2><a href="<?= h(ru('reviews.php')) ?>">See all <?= h(plural($rStats['count'], 'review')) ?></a></div>
-  <div class="review-list"><?php $rMedia = review_media_map($pdo, $rLatest); foreach ($rLatest as $r) { echo review_card($r, $rMedia[(int)$r['review_id']] ?? []); } ?></div>
+  <div class="review-list"><?php $rMedia = review_media_map($pdo, $rLatest); $rBooked = review_booked_map($pdo, $rLatest); foreach ($rLatest as $r) { $ridKey = (int)$r['review_id']; echo review_card($r, $rMedia[$ridKey] ?? [], $rBooked[$ridKey] ?? ''); } ?></div>
 </section>
 <?php endif; ?>
 
