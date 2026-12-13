@@ -33,6 +33,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st = $pdo->prepare('DELETE FROM resort_closure WHERE closure_id = ? AND resort_id = ?');
             $st->execute([$cid, $RID]);
             flash($st->rowCount() ? 'Closure removed. Those dates are open for bookings again.' : 'Closure not found.');
+        } elseif ($action === 'toggle_resort_active') {
+            $nextActive = !empty($resort['is_active']) ? 0 : 1;
+            $pdo->prepare('UPDATE resort SET is_active = ? WHERE resort_id = ?')->execute([$nextActive, $RID]);
+            if (function_exists('log_activity')) {
+                log_activity($pdo, $staffMember, $nextActive ? 'resort.activate' : 'resort.deactivate', 'resort', $RID, ($nextActive ? 'Activated ' : 'Deactivated ') . (string)$resort['name'], $RID);
+            }
+            flash(
+                $nextActive
+                    ? 'Resort activated. Guests can now view and book it on the website.'
+                    : 'Resort deactivated. It is now hidden from guests and public listings; existing bookings and admin access remain intact.'
+            );
         } else {
             $d = resort_read_post($_POST);
             $cover = resort_save_cover($resort['slug']);
@@ -113,5 +124,36 @@ admin_start('Resort settings', 'settings');
   <?php else: ?>
     <p class="muted" style="margin:12px 0 0">No upcoming closed dates scheduled.</p>
   <?php endif; ?>
+</section>
+
+<?php $resortIsActive = !empty($resort['is_active']); ?>
+<section class="panel" style="margin-top:1.5rem" id="listing-status">
+  <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <h2 style="margin:0">Resort listing status</h2>
+    <span class="badge <?= $resortIsActive ? 'yes' : 'no' ?>"><?= $resortIsActive ? 'Active · Visible to guests' : 'Deactivated · Hidden from guests' ?></span>
+  </div>
+  <p class="panel-note">
+    <?php if ($resortIsActive): ?>
+      Deactivating hides <strong><?= h($resort['name']) ?></strong> from public listings and pauses new online bookings. Existing reservations, payments, and your admin access remain intact, and you can reactivate anytime.
+    <?php else: ?>
+      <strong><?= h($resort['name']) ?></strong> is currently deactivated and hidden from public listings. Reactivate it whenever you are ready to accept new bookings again.
+    <?php endif; ?>
+  </p>
+  <form method="post" style="margin-top:12px">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="toggle_resort_active">
+    <?php if ($resortIsActive): ?>
+      <button class="btn danger" type="submit"
+              data-confirm="Deactivate <?= h($resort['name']) ?>? Guests will no longer see it in public listings or make new bookings until you reactivate it. Existing bookings are kept."
+              data-confirm-title="Deactivate resort"
+              data-confirm-ok="Yes, deactivate"
+              data-confirm-tone="danger">Deactivate resort</button>
+    <?php else: ?>
+      <button class="btn primary" type="submit"
+              data-confirm="Reactivate <?= h($resort['name']) ?> so guests can see it and book online again?"
+              data-confirm-title="Activate resort"
+              data-confirm-ok="Yes, activate">Activate resort</button>
+    <?php endif; ?>
+  </form>
 </section>
 <?php admin_end();
