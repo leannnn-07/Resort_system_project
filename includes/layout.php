@@ -826,12 +826,13 @@ function admin_start(string $title, string $active = ''): void
     $hubs = admin_hubs();
     $tabActive = $active;
     $subMap = [
-        'room_types' => 'buildings',
-        'pools'      => 'buildings',
-        'pricelist'  => 'buildings',
-        'services'   => 'buildings',
-        'photos'     => 'buildings',
-        'gallery'    => 'settings',
+        'room_types'      => 'buildings',
+        'pools'           => 'buildings',
+        'pricelist'       => 'buildings',
+        'services'        => 'buildings',
+        'resort_vouchers' => 'buildings',
+        'photos'          => 'buildings',
+        'gallery'         => 'settings',
     ];
     if (!$isSuper && staff_can($staffMember, 'admin') && isset($hubs['management']['pages']['rooms'])) {
         unset($hubs['management']['pages']['rooms']);
