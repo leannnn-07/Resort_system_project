@@ -155,7 +155,7 @@ site_start('Welcome', '', 'landing bleed');
 <?php if ($otherResorts): ?>
 <section class="block" id="more-resorts">
   <div class="block-head"><h2>You may also like</h2><a href="resorts.php">All resorts</a></div>
-  <div class="room-cards is-vertical-list">
+  <div class="room-cards">
     <?php foreach ($otherResorts as $r):
         $theme = RESORT_THEMES[$r['theme']] ?? RESORT_THEMES['ocean'];
         $hero  = (preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', (string)$r['hero_image']) && is_file(__DIR__ . '/assets/' . $r['hero_image'])) ? 'assets/' . $r['hero_image'] . '?v=' . filemtime(__DIR__ . '/assets/' . $r['hero_image']) : '';
