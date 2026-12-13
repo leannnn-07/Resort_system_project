@@ -19279,3 +19279,67 @@ body.admin.admin-folio.admin-dashboard .page-head .actions .notif-menu {
   margin-left: 0;
   flex-shrink: 0;
 }
+
+body.admin.admin-folio.admin-dashboard .page-head {
+  gap: 24px;
+  align-items: center;
+}
+body.admin.admin-folio.admin-dashboard .page-head .ph-text {
+  flex: 0 0 auto;
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  min-width: 0;
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .admin-nav-search {
+  flex: 1 1 340px;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .admin-nav-search .ans-ico {
+  left: 14px;
+  color: var(--mg-ink-muted);
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .admin-nav-search input[type="search"] {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 14px 0 38px;
+  font-size: 13.5px;
+  border-radius: 6px;
+  background: var(--mg-surface);
+  border: 1px solid var(--mg-line-strong);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .admin-nav-search input[type="search"]:hover {
+  border-color: rgba(15, 23, 42, 0.28);
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .admin-nav-search input[type="search"]:focus {
+  border-color: var(--mg-reef);
+  box-shadow: 0 0 0 3px rgba(6, 90, 107, 0.12);
+}
+body.admin.admin-folio.admin-dashboard .page-head .actions .notif-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+@media (max-width: 780px) {
+  body.admin.admin-folio.admin-dashboard .page-head {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  body.admin.admin-folio.admin-dashboard .page-head .actions {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  body.admin.admin-folio.admin-dashboard .page-head .actions .admin-nav-search {
+    max-width: none;
+    margin: 0;
+  }
+}
