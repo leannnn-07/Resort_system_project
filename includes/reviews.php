@@ -60,7 +60,7 @@ function review_card(array $r, array $media = [], string $bookedLabel = ''): str
           . ($r['title'] ? ' <strong class="rv-title">' . h($r['title']) . '</strong>' : '') . '</div>'
           . '<p class="muted rv-meta">' . h($r['author']) . ' · ' . h(fdate(substr((string)$r['created_at'], 0, 10)))
           . ($r['reservation_id'] ? ' · Verified stay' : '')
-          . ($booked !== '' ? ' · <span class="rv-booked">Booked: ' . h($booked) . '</span>' : '')
+          . ($booked !== '' ? ' <span class="rv-sep" aria-hidden="true">|</span> <span class="rv-booked">Booked: ' . h($booked) . '</span>' : '')
           . '</p></header>';
     if (trim((string)$r['comment']) !== '') {
         $html .= '<p class="rv-text">' . nl2br(h($r['comment'])) . '</p>';

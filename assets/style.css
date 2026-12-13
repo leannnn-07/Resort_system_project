@@ -19390,3 +19390,12 @@ body.admin.admin-folio .badge.active { background: #e8f4f0; color: #0f5946; bord
   padding: 6px;
   display: block;
 }
+
+.rv-meta .rv-sep {
+  margin: 0 6px;
+  opacity: 0.45;
+}
+.rv-meta .rv-booked {
+  font-weight: 500;
+  color: var(--ink-muted, #475569);
+}
