@@ -13,7 +13,7 @@ uksort($groups, function (string $a, string $b): int {
     return ($order[$a] ?? 9) <=> ($order[$b] ?? 9) ?: strcmp($a, $b);
 });
 
-$stays = $pdo->query('SELECT room_type_id, type_name, max_occupancy, base_rate FROM room_type WHERE resort_id = ' . resort_id() . ' AND archived_at IS NULL ORDER BY base_rate')->fetchAll();
+$stays = $pdo->query("SELECT room_type_id, type_name, max_occupancy, base_rate FROM room_type WHERE resort_id = " . resort_id() . " AND status <> 'Maintenance' AND archived_at IS NULL ORDER BY base_rate")->fetchAll();
 $cottage = null;
 foreach ($stays as $t) {
     if (stripos($t['type_name'], 'cottage') !== false) { $cottage = $t; break; }

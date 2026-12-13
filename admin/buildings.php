@@ -8,6 +8,7 @@ crud_page($pdo, [
     'fields' => [
         ['name' => 'name',           'label' => 'Name',        'type' => 'text',   'required' => true, 'placeholder' => 'e.g. Lakeside Wing'],
         ['name' => 'exclusive_rate', 'label' => 'Whole-building price per night', 'type' => 'number', 'step' => '0.01', 'placeholder' => 'Optional, e.g. 12000'],
+        ['name' => 'status',         'label' => 'Status', 'type' => 'select', 'required' => true, 'default' => 'Active', 'options' => ['Active', 'Maintenance']],
         ['name' => 'description',    'label' => 'Description', 'type' => 'textarea', 'placeholder' => 'e.g. Two-storey wing facing the lake'],
         ['name' => 'photo',          'label' => 'Building photo', 'type' => 'image', 'dir' => 'buildings'],
     ],
@@ -18,6 +19,7 @@ crud_page($pdo, [
         ['label' => 'Name',  'key' => 'name'],
         ['label' => 'Rooms', 'key' => 'rooms'],
         ['label' => 'Whole building per night', 'key' => 'exclusive_rate', 'format' => 'money'],
+        ['label' => 'Status',      'key' => 'status',      'format' => 'badge'],
         ['label' => 'Description', 'key' => 'description', 'muted' => true],
     ],
     'row_actions' => function (array $r): string {

@@ -19367,3 +19367,5 @@ body.admin.admin-folio.admin-dashboard .page-head .actions .notif-btn {
 .file-pending-x.is-undo:hover {
   background: #334155;
 }
+
+body.admin.admin-folio .badge.active { background: #e8f4f0; color: #0f5946; border-color: rgba(15, 89, 70, 0.25); }

@@ -594,6 +594,21 @@ try {
     $addCol('platform_voucher_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER platform_voucher_code');
     // Ensure no ID image paths or ID numbers are ever stored in reservation rows.
     $pdo->exec('UPDATE reservation SET discount_id_image = NULL, id_image_path = NULL, osca_or_gov_id_number = NULL WHERE discount_id_image IS NOT NULL OR id_image_path IS NOT NULL OR osca_or_gov_id_number IS NOT NULL');
+
+    // Facility suspension / maintenance status across buildings, room types, pools, cottages/pricelist, and add-on services.
+    $facTables = ['building', 'room_type', 'pool', 'price_item', 'service'];
+    $facCols = $pdo->query(
+        "SELECT table_name FROM information_schema.columns
+          WHERE table_schema = DATABASE()
+            AND table_name IN ('building','room_type','pool','price_item','service')
+            AND column_name = 'status'"
+    )->fetchAll(PDO::FETCH_COLUMN);
+    $facHas = array_flip($facCols);
+    foreach ($facTables as $ft) {
+        if (!isset($facHas[$ft])) {
+            $pdo->exec("ALTER TABLE {$ft} ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'Active'");
+        }
+    }
 } catch (Throwable $e) {
     error_log('[resort] discount schema check failed: ' . $e->getMessage());
 }

@@ -36,7 +36,7 @@ function trip_stay_name(array $row): string
 $services = [];
 foreach ($rows as $r) {
     if (!isset($services[$r['slug']])) {
-        $st = $pdo->prepare('SELECT * FROM service WHERE resort_id = ? AND archived_at IS NULL ORDER BY category, service_name');
+        $st = $pdo->prepare("SELECT * FROM service WHERE resort_id = ? AND status <> 'Maintenance' AND archived_at IS NULL ORDER BY category, service_name");
         $st->execute([(int)$r['resort']['resort_id']]);
         $services[$r['slug']] = $st->fetchAll();
     }

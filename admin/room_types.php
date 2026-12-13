@@ -9,6 +9,7 @@ crud_page($pdo, [
         ['name' => 'type_name',     'label' => 'Name',              'type' => 'text',        'required' => true],
         ['name' => 'max_occupancy', 'label' => 'Max guests',        'type' => 'number',      'required' => true, 'step' => '1', 'default' => 2],
         ['name' => 'base_rate',     'label' => 'Rate per night',    'type' => 'number',      'required' => true, 'step' => '0.01'],
+        ['name' => 'status',        'label' => 'Status',            'type' => 'select',      'required' => true, 'default' => 'Active', 'options' => ['Active', 'Maintenance']],
         ['name' => 'description',   'label' => 'Short description', 'type' => 'textarea'],
         ['name' => 'details',       'label' => 'Full description',  'type' => 'textarea'],
         ['name' => 'room_photos',   'label' => 'Room photos',       'type' => 'room_photos', 'name_field' => 'type_name'],
@@ -21,6 +22,7 @@ crud_page($pdo, [
         ['label' => 'Rooms',             'key' => 'rooms'],
         ['label' => 'Max guests',        'key' => 'max_occupancy'],
         ['label' => 'Rate per night',    'key' => 'base_rate',     'format' => 'money'],
+        ['label' => 'Status',            'key' => 'status',        'format' => 'badge'],
         ['label' => 'Short description', 'key' => 'description',   'muted' => true],
     ],
     'row_actions' => function (array $r): string {

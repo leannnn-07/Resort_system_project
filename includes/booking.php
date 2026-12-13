@@ -199,8 +199,12 @@ function available_rooms(PDO $pdo, string $in, string $out, ?int $typeId = null)
 {
     expire_unpaid_bookings($pdo);
     $sql = "SELECT r.room_id, r.room_number, r.floor, t.type_name, t.max_occupancy, t.base_rate
-              FROM room r JOIN room_type t ON t.room_type_id = r.room_type_id
-             WHERE r.status <> 'Maintenance' AND r.archived_at IS NULL AND t.archived_at IS NULL AND r.resort_id = :rid
+              FROM room r
+              JOIN room_type t ON t.room_type_id = r.room_type_id
+              LEFT JOIN building b ON b.building_id = r.building_id
+             WHERE r.status <> 'Maintenance' AND t.status <> 'Maintenance'
+               AND (b.building_id IS NULL OR b.status <> 'Maintenance')
+               AND r.archived_at IS NULL AND t.archived_at IS NULL AND r.resort_id = :rid
                AND r.room_id NOT IN (" . OVERLAP_SQL . ")";
     $params = ['d_in' => $in, 'd_out' => $out, 'rid' => resort_id()];
     if ($typeId !== null) {
@@ -264,7 +268,7 @@ function cottage_entrance_total(PDO $pdo, int $resortId, int $adults, int $child
 function cottage_availability(PDO $pdo, string $visitDate, ?int $cottageId = null): array
 {
     $rid = resort_id();
-    $sql = "SELECT p.price_item_id, p.item_name, p.note, p.price, p.unit,
+    $sql = "SELECT p.price_item_id, p.item_name, p.note, p.price, p.unit, p.status,
                    COALESCE(p.max_guests, 15) AS max_guests,
                    COALESCE(p.quantity_available, 5) AS quantity_available,
                    COALESCE((
@@ -283,6 +287,8 @@ function cottage_availability(PDO $pdo, string $visitDate, ?int $cottageId = nul
     if ($cottageId !== null) {
         $sql .= ' AND p.price_item_id = :cid';
         $params['cid'] = $cottageId;
+    } else {
+        $sql .= " AND p.status <> 'Maintenance'";
     }
     $sql .= ' ORDER BY p.sort_order, p.price, p.item_name';
     $stmt = $pdo->prepare($sql);
@@ -292,7 +298,7 @@ function cottage_availability(PDO $pdo, string $visitDate, ?int $cottageId = nul
         $r['max_guests']         = max(1, (int)$r['max_guests']);
         $r['quantity_available'] = max(1, (int)$r['quantity_available']);
         $r['booked']             = (int)$r['booked'];
-        $r['free']               = max(0, $r['quantity_available'] - $r['booked']);
+        $r['free']               = (($r['status'] ?? 'Active') === 'Maintenance') ? 0 : max(0, $r['quantity_available'] - $r['booked']);
     }
     unset($r);
     return $rows;
@@ -315,8 +321,8 @@ function cottage_target(PDO $pdo, int $cottageId, string $visitDate): ?array
         'unit'     => (string)$c['unit'],
         'capacity' => (int)$c['max_guests'],
         'free_qty' => (int)$c['free'],
-        'free'     => (int)$c['free'] > 0,
-        'why'      => (int)$c['free'] > 0 ? '' : 'Fully booked for this date.',
+        'free'     => (int)$c['free'] > 0 && (($c['status'] ?? 'Active') !== 'Maintenance'),
+        'why'      => (($c['status'] ?? 'Active') === 'Maintenance') ? 'Currently suspended / under maintenance.' : ((int)$c['free'] > 0 ? '' : 'Fully booked for this date.'),
     ];
 }
 
@@ -349,7 +355,7 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
                                FROM room r
                                JOIN room_type t ON t.room_type_id = r.room_type_id
                                LEFT JOIN building b ON b.building_id = r.building_id
-                              WHERE r.resort_id = ? AND r.status <> 'Maintenance' AND r.archived_at IS NULL AND t.archived_at IS NULL $extra ORDER BY r.room_id");
+                              WHERE r.resort_id = ? AND r.status <> 'Maintenance' AND t.status <> 'Maintenance' AND (b.building_id IS NULL OR b.status <> 'Maintenance') AND r.archived_at IS NULL AND t.archived_at IS NULL $extra ORDER BY r.room_id");
         $st->execute(array_merge([$rid], $args));
         return $st->fetchAll();
     })();
@@ -371,6 +377,11 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
         $st->execute([$id, $rid]);
         $b = $st->fetch();
         if (!$b) { return null; }
+        if (($b['status'] ?? 'Active') === 'Maintenance') {
+            $t['name'] = $b['name'];
+            $t['why']  = 'This building is currently suspended / under maintenance.';
+            return $t;
+        }
         $t['name']  = $b['name'];
         $t['info']  = (string)$b['description'];
         $t['photo'] = exclusive_photo_url($b['photo'] ?? null);
@@ -381,6 +392,11 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
     } elseif ($scope === 'Pool') {
         $rows = $poolStmt('AND pool_id = ?', [$id]);
         if (!$rows || (float)($rows[0]['rate_per_day'] ?? 0) <= 0) { return null; }   // no price = the pool isn't offered whole
+        if (($rows[0]['status'] ?? 'Active') === 'Maintenance') {
+            $t['name'] = $rows[0]['name'];
+            $t['why']  = 'This pool is currently suspended / under maintenance.';
+            return $t;
+        }
         $t['name']     = $rows[0]['name'];
         $t['info']     = (string)$rows[0]['description'];
         $t['photo']    = exclusive_photo_url($rows[0]['photo'] ?? null);

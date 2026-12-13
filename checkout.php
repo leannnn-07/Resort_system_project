@@ -19,7 +19,7 @@ $editRes = null;
 $isEdit  = false;
 $editId  = 0;
 
-$services = $pdo->query('SELECT * FROM service WHERE resort_id = ' . resort_id() . ' AND archived_at IS NULL ORDER BY category, service_name')->fetchAll();
+$services = $pdo->query("SELECT * FROM service WHERE resort_id = " . resort_id() . " AND status <> 'Maintenance' AND archived_at IS NULL ORDER BY category, service_name")->fetchAll();
 $form = [
     'first_name' => '', 'middle_name' => '', 'last_name' => '', 'email' => '', 'phone' => '', 'address' => '', 'requests' => '',
 ];
@@ -239,8 +239,8 @@ if ($editRef !== '') {
         $stmt = $pdo->prepare('SELECT * FROM room_type WHERE room_type_id = ? AND resort_id = ?');
         $stmt->execute([$typeId, resort_id()]);
         $type = $stmt->fetch();
-        if (!$type) {
-            back_to_search('Choose a room to reserve.', $in, $out, $adults, $children);
+        if (!$type || ($type['status'] ?? 'Active') === 'Maintenance') {
+            back_to_search('That room type is currently under maintenance.', $in, $out, $adults, $children);
         }
 
         $need = rooms_needed($guests, (int)$type['max_occupancy']);

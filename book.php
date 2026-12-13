@@ -14,8 +14,8 @@ $children = 0;
 
 $RID      = resort_id();
 $cottages = cottage_availability($pdo, $in);
-$types    = $pdo->query("SELECT * FROM room_type WHERE resort_id = $RID AND archived_at IS NULL ORDER BY base_rate")->fetchAll();
-$services = $pdo->query("SELECT * FROM service WHERE resort_id = $RID AND archived_at IS NULL ORDER BY category, service_name")->fetchAll();
+$types    = $pdo->query("SELECT * FROM room_type WHERE resort_id = $RID AND status <> 'Maintenance' AND archived_at IS NULL ORDER BY base_rate")->fetchAll();
+$services = $pdo->query("SELECT * FROM service WHERE resort_id = $RID AND status <> 'Maintenance' AND archived_at IS NULL ORDER BY category, service_name")->fetchAll();
 $exclusive = exclusive_options($pdo, $in, $out);
 
 site_start('Book a cottage');

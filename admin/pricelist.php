@@ -12,6 +12,7 @@ crud_page($pdo, [
         ['name' => 'unit',               'label' => 'Per',                          'type' => 'text',        'required' => true, 'default' => 'per cottage'],
         ['name' => 'max_guests',         'label' => 'Max guests (cottages)',        'type' => 'number',      'step' => '1', 'default' => 15],
         ['name' => 'quantity_available', 'label' => 'Units available (cottages)',   'type' => 'number',      'step' => '1', 'default' => 5],
+        ['name' => 'status',             'label' => 'Status',                       'type' => 'select',      'required' => true, 'default' => 'Active', 'options' => ['Active', 'Maintenance']],
         ['name' => 'note',               'label' => 'Note',                         'type' => 'text'],
         ['name' => 'sort_order',         'label' => 'Order in list',                'type' => 'number',      'step' => '1', 'default' => 0],
         ['name' => 'cottage_photos',     'label' => 'Cottage photos (optional)',    'type' => 'room_photos', 'name_field' => 'item_name'],
@@ -24,6 +25,7 @@ crud_page($pdo, [
         ['label' => 'Per',        'key' => 'unit'],
         ['label' => 'Max guests', 'key' => 'max_guests'],
         ['label' => 'Units',      'key' => 'quantity_available'],
+        ['label' => 'Status',     'key' => 'status', 'format' => 'badge'],
         ['label' => 'Note',       'key' => 'note', 'muted' => true],
     ],
 ]);
