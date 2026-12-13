@@ -165,7 +165,7 @@ foreach ($rows as $r) {
 admin_start('Resort vouchers', 'resort_vouchers');
 admin_head(
     'Resort vouchers',
-    'Voucher codes for ' . $config['resort'] . ' (separate from Superadmin Platform Vouchers)',
+    '',
     '<button type="button" class="btn primary" data-form-open="crud-modal">Add resort voucher</button>'
 );
 ?>
