@@ -33,7 +33,7 @@ if (!$r) {
 }
 
 $adminsSt = $pdo->prepare(
-    "SELECT staff_id, full_name, username, email, phone, is_active, created_at
+    "SELECT staff_id, full_name, role, email, login_enabled
        FROM staff
       WHERE resort_id = ? AND access = 'Admin' AND archived_at IS NULL
       ORDER BY full_name"
@@ -96,8 +96,8 @@ admin_head(
           <thead>
             <tr>
               <th>Name</th>
-              <th>Username</th>
-              <th>Contact</th>
+              <th>Role</th>
+              <th>Email</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -105,12 +105,9 @@ admin_head(
           <?php foreach ($admins as $a): ?>
             <tr>
               <td><strong><?= h($a['full_name']) ?></strong></td>
-              <td><code class="ref-code"><?= h($a['username']) ?></code></td>
-              <td>
-                <?= !empty($a['email']) ? h((string)$a['email']) : '<span class="muted">—</span>' ?>
-                <?php if (!empty($a['phone'])): ?><br><small class="muted"><?= h((string)$a['phone']) ?></small><?php endif; ?>
-              </td>
-              <td class="nowrap"><span class="badge <?= (int)$a['is_active'] ? 'yes' : 'no' ?>"><?= (int)$a['is_active'] ? 'Active' : 'Disabled' ?></span></td>
+              <td><?= !empty($a['role']) ? h((string)$a['role']) : '<span class="muted">Admin</span>' ?></td>
+              <td><?= !empty($a['email']) ? h((string)$a['email']) : '<span class="muted">—</span>' ?></td>
+              <td class="nowrap"><span class="badge <?= (int)$a['login_enabled'] ? 'yes' : 'no' ?>"><?= (int)$a['login_enabled'] ? 'Active' : 'Disabled' ?></span></td>
             </tr>
           <?php endforeach; ?>
           </tbody>
