@@ -51,11 +51,20 @@ if ($isl !== null) {
 $platAvgRating = $platRatingRow['avg_r'] ?? null;
 $platRevCount  = (int)($platRatingRow['cnt'] ?? 0);
 
+$recentApps = $pdo->query(
+    "SELECT app_id, resort_name, location, contact_name, contact_email, status, created_at, created_resort_id
+       FROM resort_application
+      ORDER BY (status = 'Pending') DESC, created_at DESC, app_id DESC
+      LIMIT 5"
+)->fetchAll();
+$pendingAppsCnt = (int)$pdo->query("SELECT COUNT(*) FROM resort_application WHERE status = 'Pending'")->fetchColumn();
+$totalAppsCnt   = (int)$pdo->query("SELECT COUNT(*) FROM resort_application")->fetchColumn();
+
 admin_start('Platform overview', 'platform');
 admin_head(
     'Platform overview',
     'Marketplace supply, booking activity, and resort quality across Zamboanga City.',
-    '<div class="act-group"><a class="btn" href="applications.php">Applications</a><a class="btn primary" href="resort_new.php">Add a resort</a></div>'
+    '<a class="btn primary" href="resort_new.php">Add a resort</a>'
 );
 ?>
 <section class="metric-strip is-grid" aria-label="Platform totals">
@@ -132,6 +141,66 @@ admin_head(
   <?php endif; ?>
 </section>
 
+<?php
+$appResortIds = array_filter(array_column($recentApps, 'created_resort_id'));
+$allModalIds  = array_merge(array_column($rows, 'resort_id'), $appResortIds);
+?>
+<section class="panel flush" style="margin-top:20px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 18px 12px;border-bottom:1px solid var(--mg-line,#e2e8f0)">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <h2 style="margin:0;font-size:16px">Resort applications</h2>
+      <?php if ($pendingAppsCnt > 0): ?>
+        <span class="badge pending"><?= $pendingAppsCnt ?> pending</span>
+      <?php endif; ?>
+    </div>
+    <a class="btn sm" href="applications.php">See all (<?= $totalAppsCnt ?>) &rarr;</a>
+  </div>
+  <?php if (!$recentApps): ?>
+    <p class="empty">No resort applications yet.</p>
+  <?php else: ?>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Resort</th>
+            <th>Applicant</th>
+            <th>Submitted</th>
+            <th>Status</th>
+            <th class="right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($recentApps as $ap):
+            $stCls = $ap['status'] === 'Approved' ? 'confirmed' : ($ap['status'] === 'Rejected' ? 'cancelled' : 'pending');
+        ?>
+          <tr>
+            <td>
+              <strong><?= h($ap['resort_name']) ?></strong>
+              <?php if (!empty($ap['location'])): ?><small class="muted-line"><?= h(address_short((string)$ap['location']) ?: (string)$ap['location']) ?></small><?php endif; ?>
+            </td>
+            <td>
+              <strong><?= h($ap['contact_name']) ?></strong>
+              <?php if (!empty($ap['contact_email'])): ?><small class="muted-line"><?= h($ap['contact_email']) ?></small><?php endif; ?>
+            </td>
+            <td class="nowrap"><?= h(fdate(substr((string)$ap['created_at'], 0, 10))) ?></td>
+            <td class="nowrap"><span class="badge <?= $stCls ?>"><?= h($ap['status']) ?></span></td>
+            <td class="row-actions">
+              <?php if ($ap['status'] === 'Pending'): ?>
+                <a class="btn sm primary" href="applications.php">Review</a>
+              <?php elseif (!empty($ap['created_resort_id'])): ?>
+                <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= (int)$ap['created_resort_id'] ?>">Details</button>
+              <?php else: ?>
+                <a class="btn sm" href="applications.php">View</a>
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</section>
+
 <!-- Modal: Rooms & Cottages across resorts -->
 <div class="modal" id="platform-rooms-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="prm-t">
   <div class="modal-card form-card wide-card">
@@ -163,5 +232,5 @@ admin_head(
 </div>
 
 <?php
-admin_resort_details_modals($pdo, array_column($rows, 'resort_id'));
+admin_resort_details_modals($pdo, $allModalIds);
 admin_end();
