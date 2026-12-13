@@ -298,6 +298,17 @@ function resort_form_fields(array $r = []): void
     <?php $coverFile = (string)($r['hero_image'] ?? ''); if ($coverFile !== '' && is_file(__DIR__ . '/../assets/' . $coverFile)): ?>
       <p class="wide wiz-cover"><img src="../assets/<?= h($coverFile) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $coverFile) ?>" alt="Current cover photo"><span class="muted">Current cover photo. Choose a new file to replace it.</span></p>
     <?php endif; ?>
+    <?php if (!empty($r['resort_id']) && basename($_SERVER['SCRIPT_NAME'] ?? '') === 'settings.php'): ?>
+      <div class="wide" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--mg-line,#cbd5e1);border-radius:4px;background:var(--mg-paper,#f8fafc)">
+        <div>
+          <strong style="font-size:13.5px">Resort gallery photos</strong>
+          <small class="muted" style="display:block">Shown in the 3-photo strip &amp; &ldquo;See all photos&rdquo; on your public resort page.</small>
+        </div>
+        <div class="act-group">
+          <a class="btn sm" href="#resort-gallery">Manage below &darr;</a>
+        </div>
+      </div>
+    <?php endif; ?>
     <label class="check wide"><input type="checkbox" name="is_active" value="1"<?= ($r['is_active'] ?? 1) ? ' checked' : '' ?>><span>Open for bookings and listed on the resort directory</span></label>
     <?php
 }
