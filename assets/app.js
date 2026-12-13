@@ -235,12 +235,14 @@
     if (m) m.dataset.dirty = '1';
   });
 
-  [].forEach.call(document.querySelectorAll('[data-form-modal][data-autoopen]'), function (m) {
-    try {
-      var a = JSON.parse(m.getAttribute('data-autoopen'));
-      openForm(m, null, a.values || {}, a.id || 0);
-    } catch (err) { /* leave it closed */ }
-  });
+  setTimeout(function () {
+    [].forEach.call(document.querySelectorAll('[data-form-modal][data-autoopen]'), function (m) {
+      try {
+        var a = JSON.parse(m.getAttribute('data-autoopen'));
+        openForm(m, null, a.values || {}, a.id || 0);
+      } catch (err) { /* leave it closed */ }
+    });
+  }, 0);
 
   // The "are you sure?" pop-up, built once on first use.
   var box = null, titleEl, textEl, okBtn, cancelBtn, onOk = null;
