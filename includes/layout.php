@@ -1122,7 +1122,7 @@ $GLOBALS['pending_notif_bell'] = '';
 $GLOBALS['pending_subnav']     = '';
 
 $showResortNavSearch = in_array($adminScript, ['index.php', 'calendar.php', 'reviews.php', 'settings.php', 'reservation_view.php', 'reservation_new.php'], true);
-if (!$platformPage && $resort): ?>
+if (!$platformPage && $resort && !empty($staffMember['is_platform'])): ?>
 <div class="context-bar">
 <?php if (!empty($staffMember['is_platform'])): ?>
   <?php
