@@ -19343,3 +19343,8 @@ body.admin.admin-folio.admin-dashboard .page-head .actions .notif-btn {
     margin: 0;
   }
 }
+
+.crud-gal-item.is-adding {
+  position: relative;
+  overflow: visible;
+}

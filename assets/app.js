@@ -1645,16 +1645,37 @@ document.addEventListener('click', function (e) {
           return;
         }
         newBox.hidden = false;
-        files.forEach(function (f) {
+        files.forEach(function (f, idx) {
           var item = document.createElement('div');
           item.className = 'crud-gal-item is-adding';
           var img = document.createElement('img');
           img.src = URL.createObjectURL(f);
           img.alt = f.name;
+          var rmBtn = document.createElement('button');
+          rmBtn.type = 'button';
+          rmBtn.className = 'file-pending-x';
+          rmBtn.innerHTML = '&times;';
+          rmBtn.title = 'Remove ' + f.name;
+          rmBtn.setAttribute('aria-label', 'Remove ' + f.name);
+          rmBtn.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (files.length === 1 || typeof DataTransfer === 'undefined') {
+              fileIn.value = '';
+            } else {
+              var dt = new DataTransfer();
+              for (var j = 0; j < files.length; j++) {
+                if (j !== idx) dt.items.add(files[j]);
+              }
+              fileIn.files = dt.files;
+            }
+            fileIn.dispatchEvent(new Event('change', { bubbles: true }));
+          });
           var tag = document.createElement('span');
           tag.className = 'crud-gal-tag';
           tag.textContent = 'New';
           item.appendChild(img);
+          item.appendChild(rmBtn);
           item.appendChild(tag);
           newBox.appendChild(item);
         });
@@ -2133,8 +2154,12 @@ document.addEventListener('click', function (e) {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  function hasCustomFileUi(input) {
+    return !input || input.hasAttribute('data-custom-file-ui') || input.hasAttribute('data-crud-img-file') || input.hasAttribute('data-crud-gal-file');
+  }
+
   function renderPending(input) {
-    if (!input || input.hasAttribute('data-custom-file-ui')) return;
+    if (hasCustomFileUi(input)) return;
     revokeUrls(input);
     var box = getListEl(input);
     var files = input.files;
@@ -2217,7 +2242,7 @@ document.addEventListener('click', function (e) {
 
   document.addEventListener('change', function (e) {
     var t = e.target;
-    if (t && t.tagName === 'INPUT' && t.type === 'file' && !t.hasAttribute('data-custom-file-ui')) {
+    if (t && t.tagName === 'INPUT' && t.type === 'file' && !hasCustomFileUi(t)) {
       renderPending(t);
     }
   });
@@ -2226,7 +2251,9 @@ document.addEventListener('click', function (e) {
     var form = e.target;
     if (!form || !form.querySelectorAll) return;
     setTimeout(function () {
-      form.querySelectorAll('input[type="file"]:not([data-custom-file-ui])').forEach(renderPending);
+      form.querySelectorAll('input[type="file"]').forEach(function (inp) {
+        if (!hasCustomFileUi(inp)) renderPending(inp);
+      });
     }, 0);
   });
 })();
