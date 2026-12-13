@@ -508,6 +508,7 @@ try {
         title          VARCHAR(100) NOT NULL,
         discount_kind  VARCHAR(10) NOT NULL DEFAULT 'percent',
         discount_value DECIMAL(10,2) NOT NULL DEFAULT 10.00,
+        max_discount   DECIMAL(12,2) NULL,
         min_spend      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         req_type       VARCHAR(30) NOT NULL DEFAULT 'none',
         req_operator   VARCHAR(4) NOT NULL DEFAULT '>=',
@@ -529,9 +530,12 @@ try {
     $vCols = $pdo->query(
         "SELECT column_name FROM information_schema.columns
           WHERE table_schema = DATABASE() AND table_name = 'voucher'
-            AND column_name IN ('req_type','req_operator','req_value')"
+            AND column_name IN ('max_discount','req_type','req_operator','req_value')"
     )->fetchAll(PDO::FETCH_COLUMN);
     $vHas = array_flip($vCols);
+    if (!isset($vHas['max_discount'])) {
+        $pdo->exec("ALTER TABLE voucher ADD COLUMN max_discount DECIMAL(12,2) NULL AFTER discount_value");
+    }
     if (!isset($vHas['req_type'])) {
         $pdo->exec("ALTER TABLE voucher ADD COLUMN req_type VARCHAR(30) NOT NULL DEFAULT 'none' AFTER min_spend");
     }
@@ -933,7 +937,12 @@ function calculate_voucher_deduction(?array $voucher, float $gross): float
         return round(min($gross * 0.90, $val), 2);
     }
     $pct = min(90.0, $val);
-    return round($gross * $pct / 100, 2);
+    $amt = round($gross * $pct / 100, 2);
+    $cap = isset($voucher['max_discount']) && $voucher['max_discount'] !== null ? (float)$voucher['max_discount'] : 0.0;
+    if ($cap > 0.004) {
+        $amt = min($amt, round($cap, 2));
+    }
+    return $amt;
 }
 
 /**

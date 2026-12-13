@@ -1185,14 +1185,19 @@ function normalize_voucher_code(string $raw): string
     return strtoupper(trim($raw));
 }
 
-/** Human-readable discount label for a voucher row, e.g. "15% off" or "₱500.00 off". */
+/** Human-readable discount label for a voucher row, e.g. "15% off (max ₱500.00)" or "₱500.00 off". */
 function voucher_value_label(array $v): string
 {
     if (($v['discount_kind'] ?? 'percent') === 'fixed') {
         return money((float)$v['discount_value']) . ' off';
     }
     $pct = rtrim(rtrim(number_format((float)$v['discount_value'], 2, '.', ''), '0'), '.');
-    return $pct . '% off';
+    $lbl = $pct . '% off';
+    $cap = isset($v['max_discount']) && $v['max_discount'] !== null ? (float)$v['max_discount'] : 0.0;
+    if ($cap > 0.004) {
+        $lbl .= ' (max ' . money($cap) . ')';
+    }
+    return $lbl;
 }
 
 /** Human-readable eligibility requirement label for a voucher row, or '' when none. */
@@ -1333,6 +1338,26 @@ function parse_voucher_requirement_post(array $post): array
         throw new RuntimeException('Requirement amount cannot exceed ₱10,000,000.');
     }
     return ['req_type' => $reqType, 'req_operator' => $reqOp, 'req_value' => $reqVal];
+}
+
+/** Parse optional max_discount cap for percentage vouchers from admin POST payload. */
+function parse_voucher_max_discount_post(array $post, string $kind): ?float
+{
+    if ($kind !== 'percent') {
+        return null;
+    }
+    $raw = trim((string)($post['max_discount'] ?? ''));
+    if ($raw === '') {
+        return null;
+    }
+    if (!is_numeric($raw) || (float)$raw <= 0) {
+        throw new RuntimeException('Max discount cap must be greater than zero, or leave blank for no cap.');
+    }
+    $cap = round((float)$raw, 2);
+    if ($cap > 500000) {
+        throw new RuntimeException('Max discount cap cannot exceed ₱500,000.');
+    }
+    return $cap;
 }
 
 /** Number of non-cancelled reservations that have redeemed $voucherId. */

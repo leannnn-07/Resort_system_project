@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $kind      = (string)($_POST['discount_kind'] ?? 'percent');
             $kind      = in_array($kind, ['percent', 'fixed'], true) ? $kind : 'percent';
             $val       = round((float)($_POST['discount_value'] ?? 0), 2);
+            $maxDisc   = parse_voucher_max_discount_post($_POST, $kind);
             $minSpend  = round(max(0.0, (float)($_POST['min_spend'] ?? 0)), 2);
             $req       = parse_voucher_requirement_post($_POST);
             $maxUsesIn = trim((string)($_POST['max_uses'] ?? ''));
@@ -76,13 +77,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $pdo->prepare(
                     'UPDATE voucher
-                        SET code = ?, title = ?, discount_kind = ?, discount_value = ?,
+                        SET code = ?, title = ?, discount_kind = ?, discount_value = ?, max_discount = ?,
                             min_spend = ?, req_type = ?, req_operator = ?, req_value = ?,
                             max_uses = ?, start_date = ?, end_date = ?,
                             is_public = ?, is_active = ?, note = ?
                       WHERE voucher_id = ? AND resort_id = ?'
                 )->execute([
-                    $code, $title, $kind, $val,
+                    $code, $title, $kind, $val, $maxDisc,
                     $minSpend, $req['req_type'], $req['req_operator'], $req['req_value'],
                     $maxUses,
                     $start !== '' ? $start : null,
@@ -94,10 +95,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Resort voucher ' . $code . ' updated.');
             } else {
                 $pdo->prepare(
-                    'INSERT INTO voucher (resort_id, code, title, discount_kind, discount_value, min_spend, req_type, req_operator, req_value, max_uses, start_date, end_date, is_public, is_active, note, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO voucher (resort_id, code, title, discount_kind, discount_value, max_discount, min_spend, req_type, req_operator, req_value, max_uses, start_date, end_date, is_public, is_active, note, created_by)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 )->execute([
-                    $RID, $code, $title, $kind, $val,
+                    $RID, $code, $title, $kind, $val, $maxDisc,
                     $minSpend, $req['req_type'], $req['req_operator'], $req['req_value'],
                     $maxUses,
                     $start !== '' ? $start : null,
@@ -147,6 +148,7 @@ foreach ($rows as $r) {
         'title'          => (string)$r['title'],
         'discount_kind'  => (string)$r['discount_kind'],
         'discount_value' => rtrim(rtrim(number_format((float)$r['discount_value'], 2, '.', ''), '0'), '.'),
+        'max_discount'   => !empty($r['max_discount']) && (float)$r['max_discount'] > 0 ? rtrim(rtrim(number_format((float)$r['max_discount'], 2, '.', ''), '0'), '.') : '',
         'min_spend'      => (float)$r['min_spend'] > 0 ? rtrim(rtrim(number_format((float)$r['min_spend'], 2, '.', ''), '0'), '.') : '',
         'req_type'       => (string)($r['req_type'] ?? 'none'),
         'req_operator'   => (string)($r['req_operator'] ?? '>='),
@@ -316,7 +318,7 @@ admin_head(
       <h2 id="crud-title">Add resort voucher</h2>
       <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
     </div>
-    <form method="post" class="grid-form">
+    <form method="post" class="grid-form" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="save">
       <input type="hidden" name="voucher_id" value="" data-record-id>
@@ -329,30 +331,34 @@ admin_head(
       </label>
 
       <label><span>Discount type</span>
-        <select name="discount_kind">
+        <select name="discount_kind" id="v-disc-kind">
           <option value="percent">Percentage off (%)</option>
           <option value="fixed">Fixed PHP amount off (₱)</option>
         </select>
       </label>
-      <label><span>Discount value</span>
-        <input type="number" name="discount_value" value="10" min="0.5" max="100000" step="0.5" required>
+      <label><span id="v-disc-val-label">Percentage off (%)</span>
+        <input type="number" name="discount_value" id="v-disc-val" value="10" min="1" max="90" step="0.5" placeholder="e.g. 20" required>
       </label>
 
-      <label><span>Minimum booking spend <small class="muted">(optional, ₱)</small></span>
+      <label class="wide" id="v-cap-wrap"><span>Max discount cap <small class="muted">(optional, ₱ — e.g. 500 caps a 20% discount at ₱500)</small></span>
+        <input type="number" name="max_discount" id="v-cap-input" min="1" max="500000" step="1" placeholder="No cap (leave blank)">
+      </label>
+
+      <label><span>Min. booking spend <small class="muted">(optional, ₱)</small></span>
         <input type="number" name="min_spend" min="0" max="500000" step="1" placeholder="0 = no minimum">
       </label>
       <label><span>Max redemptions <small class="muted">(optional)</small></span>
         <input type="number" name="max_uses" min="1" max="100000" step="1" placeholder="Unlimited">
       </label>
 
-      <label><span>Guest requirement <small class="muted">(optional)</small></span>
+      <label class="wide"><span>Guest eligibility requirement <small class="muted">(optional)</small></span>
         <select name="req_type" id="v-req-type">
           <option value="none">None (all guests)</option>
           <option value="total_spent">User total amount spent (₱)</option>
           <option value="booking_count">User total bookings count</option>
         </select>
       </label>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="v-req-params">
+      <div class="wide" id="v-req-params" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px" hidden>
         <label><span>Condition</span>
           <select name="req_operator" id="v-req-op">
             <option value="<">Less than (&lt;)</option>
@@ -361,7 +367,7 @@ admin_head(
             <option value=">=" selected>At least (&ge;)</option>
           </select>
         </label>
-        <label><span>Threshold</span>
+        <label><span id="v-req-val-label">Threshold amount (₱)</span>
           <input type="number" name="req_value" id="v-req-val" min="0" max="10000000" step="0.01" placeholder="e.g. 1000">
         </label>
       </div>
@@ -375,13 +381,13 @@ admin_head(
 
       <label><span>Checkout visibility</span>
         <select name="is_public">
-          <option value="1">Show as clickable voucher at checkout</option>
-          <option value="0">Secret code only (guest must type code)</option>
+          <option value="1">Clickable chip at checkout</option>
+          <option value="0">Secret code only (typed)</option>
         </select>
       </label>
       <label><span>Status</span>
         <select name="is_active">
-          <option value="1">Active (redeemable at <?= h($config['resort']) ?>)</option>
+          <option value="1">Active (<?= h($config['resort']) ?>)</option>
           <option value="0">Paused</option>
         </select>
       </label>
@@ -400,22 +406,62 @@ admin_head(
 <script type="application/json" id="crud-records"><?= json_encode($records, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT) ?></script>
 <script>
 (function(){
-  const sel = document.getElementById('v-req-type');
-  const op  = document.getElementById('v-req-op');
-  const val = document.getElementById('v-req-val');
-  if (!sel || !op || !val) return;
-  function syncReq() {
-    const none = sel.value === 'none';
-    op.disabled = none;
-    val.disabled = none;
-    if (none) val.value = '';
-    else if (sel.value === 'booking_count') val.step = '1';
-    else val.step = '0.01';
+  const kindSel = document.getElementById('v-disc-kind');
+  const valLbl  = document.getElementById('v-disc-val-label');
+  const valIn   = document.getElementById('v-disc-val');
+  const capWrap = document.getElementById('v-cap-wrap');
+  const capIn   = document.getElementById('v-cap-input');
+
+  const reqSel  = document.getElementById('v-req-type');
+  const reqBox  = document.getElementById('v-req-params');
+  const reqOp   = document.getElementById('v-req-op');
+  const reqVal  = document.getElementById('v-req-val');
+  const reqLbl  = document.getElementById('v-req-val-label');
+
+  function syncDiscount() {
+    if (!kindSel || !valIn) return;
+    const isPct = kindSel.value !== 'fixed';
+    if (valLbl) valLbl.textContent = isPct ? 'Percentage off (%)' : 'Amount off (₱)';
+    valIn.min = '1';
+    valIn.max = isPct ? '90' : '100000';
+    valIn.step = isPct ? '0.5' : '1';
+    valIn.placeholder = isPct ? 'e.g. 20' : 'e.g. 250';
+    if (capWrap) {
+      capWrap.hidden = !isPct;
+      capWrap.style.display = isPct ? '' : 'none';
+    }
+    if (!isPct && capIn) capIn.value = '';
   }
-  sel.addEventListener('change', syncReq);
+
+  function syncReq() {
+    if (!reqSel || !reqBox || !reqOp || !reqVal) return;
+    const none = reqSel.value === 'none';
+    reqBox.hidden = none;
+    reqBox.style.display = none ? 'none' : 'grid';
+    reqOp.disabled = none;
+    reqVal.disabled = none;
+    reqVal.required = !none;
+    if (none) {
+      reqVal.value = '';
+    } else if (reqSel.value === 'booking_count') {
+      if (reqLbl) reqLbl.textContent = 'Bookings count';
+      reqVal.step = '1';
+      reqVal.placeholder = 'e.g. 2';
+    } else {
+      if (reqLbl) reqLbl.textContent = 'Total spent amount (₱)';
+      reqVal.step = '0.01';
+      reqVal.placeholder = 'e.g. 1000';
+    }
+  }
+
+  if (kindSel) kindSel.addEventListener('change', syncDiscount);
+  if (reqSel) reqSel.addEventListener('change', syncReq);
   document.addEventListener('click', function(e){
-    if (e.target && e.target.closest('[data-form-open]')) setTimeout(syncReq, 20);
+    if (e.target && e.target.closest('[data-form-open]')) {
+      setTimeout(function(){ syncDiscount(); syncReq(); }, 25);
+    }
   });
+  syncDiscount();
   syncReq();
 })();
 </script>

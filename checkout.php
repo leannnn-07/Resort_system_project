@@ -725,9 +725,10 @@ site_start('Your details', 'rooms', 'no-nav');
               $voucherJsMap[$vScope][$vv['code']] = [
                   'code'      => (string)$vv['code'],
                   'title'     => (string)$vv['title'],
-                  'kind'      => (string)$vv['discount_kind'],
-                  'value'     => (float)$vv['discount_value'],
-                  'min_spend' => (float)$vv['min_spend'],
+                  'kind'         => (string)$vv['discount_kind'],
+                  'value'        => (float)$vv['discount_value'],
+                  'max_discount' => !empty($vv['max_discount']) ? (float)$vv['max_discount'] : 0.0,
+                  'min_spend'    => (float)$vv['min_spend'],
               ];
           }
       }
@@ -926,7 +927,9 @@ site_start('Your details', 'rooms', 'no-nav');
     if (!v || gross <= 0.004) return 0;
     if (v.min_spend > 0.004 && gross + 0.004 < v.min_spend) return 0;
     if (v.kind === 'fixed') return Math.round(Math.min(gross * 0.90, v.value) * 100) / 100;
-    return Math.round(gross * Math.min(90, v.value)) / 100;
+    var amt = Math.round(gross * Math.min(90, v.value)) / 100;
+    if (v.max_discount && v.max_discount > 0.004) amt = Math.min(amt, Math.round(v.max_discount * 100) / 100);
+    return amt;
   }
 
   function recalcPartyAndSenior(autoSelectSenior) {
