@@ -158,10 +158,127 @@ function resort_form_fields(array $r = []): void
     <fieldset class="cancel-terms wide">
       <legend>Complete resort address <small class="muted">(Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
       <?= address_fields_html($locParts, 'loc_', true, true) ?>
-      <div class="grid-form two-col" style="margin-top:8px">
-        <label><span>Latitude <small class="muted">(optional, for exact map pin)</small></span><input type="number" step="0.000001" min="-90" max="90" name="latitude" value="<?= $v('latitude') ?>" placeholder="e.g. 6.915420"></label>
-        <label><span>Longitude <small class="muted">(optional, for exact map pin)</small></span><input type="number" step="0.000001" min="-180" max="180" name="longitude" value="<?= $v('longitude') ?>" placeholder="e.g. 122.052810"></label>
+      <input type="hidden" name="latitude" id="resort-lat" value="<?= $v('latitude') ?>">
+      <input type="hidden" name="longitude" id="resort-lng" value="<?= $v('longitude') ?>">
+      <div class="map-picker-wrap" style="margin-top:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <div>
+            <strong style="font-size:13.5px">Pin location on map</strong>
+            <small class="muted" id="resort-pin-readout" style="margin-left:8px">
+              <?= ($v('latitude') !== '' && $v('longitude') !== '') ? ($v('latitude') . ', ' . $v('longitude')) : 'Click on the map to drop a pin (defaults to Zamboanga City)' ?>
+            </small>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm" id="resort-pin-locate">Locate from address</button>
+            <button type="button" class="btn sm" id="resort-pin-clear"<?= ($v('latitude') === '' || $v('longitude') === '') ? ' hidden' : '' ?>>Clear pin</button>
+          </div>
+        </div>
+        <div id="resort-map-picker" style="height:280px;width:100%;border-radius:6px;border:1px solid var(--mg-line-strong,#cbd5e1);background:#f1f5f9;z-index:1"></div>
       </div>
+      <?php static $leafletLoaded = false; if (!$leafletLoaded): $leafletLoaded = true; ?>
+      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+      <script>
+      (function () {
+        var mapEl = document.getElementById('resort-map-picker');
+        var latIn = document.getElementById('resort-lat');
+        var lngIn = document.getElementById('resort-lng');
+        var readout = document.getElementById('resort-pin-readout');
+        var clearBtn = document.getElementById('resort-pin-clear');
+        var locateBtn = document.getElementById('resort-pin-locate');
+        if (!mapEl || !latIn || !lngIn) return;
+
+        function initPicker() {
+          if (typeof L === 'undefined') {
+            mapEl.innerHTML = '<p class="muted" style="padding:18px;margin:0">Map could not load offline. You can still save the address above.</p>';
+            return;
+          }
+          var hasPin = latIn.value !== '' && lngIn.value !== '';
+          var startLat = hasPin ? parseFloat(latIn.value) : 6.9214;
+          var startLng = hasPin ? parseFloat(lngIn.value) : 122.0790;
+          var map = L.map(mapEl).setView([startLat, startLng], hasPin ? 15 : 12);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap'
+          }).addTo(map);
+
+          var marker = null;
+          function setPin(lat, lng, pan) {
+            var fLat = Number(lat).toFixed(6);
+            var fLng = Number(lng).toFixed(6);
+            latIn.value = fLat;
+            lngIn.value = fLng;
+            if (readout) readout.textContent = 'Pinned: ' + fLat + ', ' + fLng + ' (drag pin or click map to adjust)';
+            if (clearBtn) clearBtn.hidden = false;
+            if (!marker) {
+              marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+              marker.on('dragend', function () {
+                var p = marker.getLatLng();
+                setPin(p.lat, p.lng, false);
+              });
+            } else {
+              marker.setLatLng([lat, lng]);
+            }
+            if (pan) map.setView([lat, lng], Math.max(map.getZoom(), 15));
+          }
+
+          if (hasPin) setPin(startLat, startLng, false);
+
+          map.on('click', function (e) {
+            setPin(e.latlng.lat, e.latlng.lng, false);
+          });
+
+          if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+              latIn.value = '';
+              lngIn.value = '';
+              if (marker) { map.removeLayer(marker); marker = null; }
+              if (readout) readout.textContent = 'Click on the map to drop a pin (defaults to Zamboanga City)';
+              clearBtn.hidden = true;
+            });
+          }
+
+          if (locateBtn) {
+            locateBtn.addEventListener('click', function () {
+              var parts = [];
+              ['loc_street', 'loc_barangay', 'loc_city', 'loc_province'].forEach(function (nm) {
+                var el = document.querySelector('[name="' + nm + '"]');
+                if (el && el.value.trim()) parts.push(el.value.trim());
+              });
+              if (!parts.length) parts.push('Zamboanga City');
+              var q = parts.join(', ') + ', Philippines';
+              locateBtn.disabled = true;
+              locateBtn.textContent = 'Locating…';
+              fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))
+                .then(function (r) { return r.json(); })
+                .then(function (arr) {
+                  if (arr && arr[0]) {
+                    setPin(parseFloat(arr[0].lat), parseFloat(arr[0].lon), true);
+                  } else if (readout) {
+                    readout.textContent = 'Address not found on map — click the map manually to drop a pin.';
+                  }
+                })
+                .catch(function () {
+                  if (readout) readout.textContent = 'Could not look up address — click the map manually to drop a pin.';
+                })
+                .finally(function () {
+                  locateBtn.disabled = false;
+                  locateBtn.textContent = 'Locate from address';
+                });
+            });
+          }
+
+          setTimeout(function () { map.invalidateSize(); }, 200);
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', initPicker);
+        } else {
+          initPicker();
+        }
+      })();
+      </script>
+      <?php endif; ?>
     </fieldset>
     <label class="wide"><span>Tagline</span><input placeholder="e.g. Rest by the lake" name="tagline" value="<?= $v('tagline') ?>" maxlength="160"></label>
     <label class="wide"><span>About the resort</span><textarea name="description" rows="3" maxlength="1000"><?= $v('description') ?></textarea></label>
