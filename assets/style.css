@@ -19079,3 +19079,58 @@ body.admin.admin-folio .notif-resort {
   display: flex;
   justify-content: flex-end;
 }
+
+.proof-preview-media {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+.proof-preview-media img {
+  display: block;
+}
+.proof-remove-x,
+.file-pending-x {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  transition: background 0.15s ease, transform 0.12s ease;
+  z-index: 2;
+}
+.proof-remove-x:hover,
+.file-pending-x:hover {
+  background: #b91c1c;
+  transform: scale(1.06);
+}
+.file-pending-thumb-wrap {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.file-pending-x {
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+}
+.file-pending-x.is-inline {
+  position: static;
+  flex-shrink: 0;
+  border: 0;
+  box-shadow: none;
+}

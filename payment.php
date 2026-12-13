@@ -350,11 +350,11 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
       </label>
 
       <div id="proof-preview-wrap" class="proof-preview" hidden>
-        <img id="proof-preview-img" src="" alt="Payment screenshot preview">
-        <div class="proof-preview-bar">
-          <small class="muted">Make sure the reference number and amount are readable.</small>
-          <button type="button" class="btn sm danger" id="proof-clear-btn">Remove photo</button>
+        <div class="proof-preview-media">
+          <img id="proof-preview-img" src="" alt="Payment screenshot preview">
+          <button type="button" class="proof-remove-x" id="proof-clear-btn" aria-label="Remove photo" title="Remove photo">&times;</button>
         </div>
+        <small class="muted">Make sure the reference number and amount are readable.</small>
       </div>
     </div>
 

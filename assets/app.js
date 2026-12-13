@@ -1,4 +1,4 @@
-﻿// Date pickers: keep check-out after check-in and show the number of nights.
+// Date pickers: keep check-out after check-in and show the number of nights.
 (function () {
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -2149,14 +2149,30 @@ document.addEventListener('click', function (e) {
         var item = document.createElement('div');
         item.className = 'file-pending-item';
 
+        var rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'file-pending-x';
+        rmBtn.innerHTML = '&times;';
+        rmBtn.title = 'Remove ' + file.name;
+        rmBtn.setAttribute('aria-label', 'Remove ' + file.name);
+        rmBtn.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          removeFileAt(input, idx);
+        });
+
         if (file.type && file.type.indexOf('image/') === 0) {
+          var thumbWrap = document.createElement('div');
+          thumbWrap.className = 'file-pending-thumb-wrap';
           var img = document.createElement('img');
           img.className = 'file-pending-thumb';
           var u = URL.createObjectURL(file);
           urls.push(u);
           img.src = u;
           img.alt = file.name;
-          item.appendChild(img);
+          thumbWrap.appendChild(img);
+          thumbWrap.appendChild(rmBtn);
+          item.appendChild(thumbWrap);
         }
 
         var meta = document.createElement('span');
@@ -2170,17 +2186,10 @@ document.addEventListener('click', function (e) {
         meta.appendChild(sizeEl);
         item.appendChild(meta);
 
-        var rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'btn sm danger file-pending-rm';
-        rmBtn.textContent = 'Remove';
-        rmBtn.setAttribute('aria-label', 'Remove ' + file.name);
-        rmBtn.addEventListener('click', function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          removeFileAt(input, idx);
-        });
-        item.appendChild(rmBtn);
+        if (!file.type || file.type.indexOf('image/') !== 0) {
+          rmBtn.classList.add('is-inline');
+          item.appendChild(rmBtn);
+        }
         box.appendChild(item);
       })(files[i], i);
     }
