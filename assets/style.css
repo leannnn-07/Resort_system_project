@@ -19230,3 +19230,29 @@ body.admin.admin-folio .page-head .actions .notif-btn {
   width: 38px;
   height: 38px;
 }
+
+body.admin.admin-folio .seg {
+  background: var(--mg-paper-alt);
+  border: 1px solid var(--mg-line);
+  border-radius: 3px;
+  padding: 4px;
+  margin: 0 0 22px;
+}
+body.admin.admin-folio .seg a {
+  border-radius: 3px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mg-ink-muted);
+  border: 1px solid transparent;
+}
+body.admin.admin-folio .seg a:hover {
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--mg-ink);
+  text-decoration: none;
+}
+body.admin.admin-folio .seg a[aria-current="page"] {
+  background: var(--mg-surface);
+  color: var(--mg-ink);
+  border-color: var(--mg-line-strong);
+  box-shadow: none;
+}
