@@ -196,6 +196,15 @@ function resort_qr_uploads(string $slug, array $post, array $currentResort): arr
             $out[$col] = null;
         }
     }
+    if (!empty($post['online_payment_enabled'])) {
+        $finalG = array_key_exists('gcash_qr', $out) ? (string)($out['gcash_qr'] ?? '') : (string)($currentResort['gcash_qr'] ?? '');
+        $finalM = array_key_exists('maya_qr', $out)  ? (string)($out['maya_qr'] ?? '')  : (string)($currentResort['maya_qr'] ?? '');
+        $hasG = $finalG !== '' && is_file(__DIR__ . '/../assets/' . $finalG);
+        $hasM = $finalM !== '' && is_file(__DIR__ . '/../assets/' . $finalM);
+        if (!$hasG || !$hasM) {
+            throw new RuntimeException('Please upload both GCash QR code and Maya QR code photos while online payments are enabled.');
+        }
+    }
     return $out;
 }
 
@@ -401,24 +410,24 @@ function resort_payment_fields(array $r, callable $v): void
       ?>
       <div class="grid-form" style="margin-top:10px">
         <div>
-          <label><span>GCash QR code <small class="muted">(optional, JPG/PNG/WebP)</small></span>
-            <input type="file" name="gcash_qr" accept="image/jpeg,image/png,image/webp">
+          <label><span>GCash QR code <small class="muted">(required, JPG/PNG/WebP)</small></span>
+            <input type="file" name="gcash_qr" accept="image/jpeg,image/png,image/webp" data-qr-input data-has-qr="<?= $hasGqr ? '1' : '0' ?>"<?= ($payOn && !$hasGqr) ? ' required' : '' ?>>
           </label>
           <?php if ($hasGqr): ?>
             <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
               <img src="../assets/<?= h($gQr) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $gQr) ?>" alt="Current GCash QR" style="width:58px;height:58px;object-fit:cover;border-radius:4px;border:1px solid var(--mg-line-strong,#cbd5e1)">
-              <label class="check" style="margin:0"><input type="checkbox" name="remove_gcash_qr" value="1"><span>Remove current GCash QR</span></label>
+              <label class="check" style="margin:0"><input type="checkbox" name="remove_gcash_qr" value="1"><span>Replace / remove current GCash QR</span></label>
             </div>
           <?php endif; ?>
         </div>
         <div>
-          <label><span>Maya QR code <small class="muted">(optional, JPG/PNG/WebP)</small></span>
-            <input type="file" name="maya_qr" accept="image/jpeg,image/png,image/webp">
+          <label><span>Maya QR code <small class="muted">(required, JPG/PNG/WebP)</small></span>
+            <input type="file" name="maya_qr" accept="image/jpeg,image/png,image/webp" data-qr-input data-has-qr="<?= $hasMqr ? '1' : '0' ?>"<?= ($payOn && !$hasMqr) ? ' required' : '' ?>>
           </label>
           <?php if ($hasMqr): ?>
             <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
               <img src="../assets/<?= h($mQr) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $mQr) ?>" alt="Current Maya QR" style="width:58px;height:58px;object-fit:cover;border-radius:4px;border:1px solid var(--mg-line-strong,#cbd5e1)">
-              <label class="check" style="margin:0"><input type="checkbox" name="remove_maya_qr" value="1"><span>Remove current Maya QR</span></label>
+              <label class="check" style="margin:0"><input type="checkbox" name="remove_maya_qr" value="1"><span>Replace / remove current Maya QR</span></label>
             </div>
           <?php endif; ?>
         </div>

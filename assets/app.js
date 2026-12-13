@@ -663,7 +663,14 @@
     var field = box.closest('fieldset');
     var dpWrap = field ? field.querySelector('.cancel-days') : null;
     if (!dpWrap) return;
-    function sync() { dpWrap.classList.toggle('is-off', !box.checked); }
+    function sync() {
+      dpWrap.classList.toggle('is-off', !box.checked);
+      if (field) {
+        field.querySelectorAll('[data-qr-input]').forEach(function (inp) {
+          inp.required = box.checked && inp.getAttribute('data-has-qr') !== '1';
+        });
+      }
+    }
     box.addEventListener('change', sync);
     sync();
   });
