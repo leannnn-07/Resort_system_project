@@ -19209,3 +19209,10 @@ body.admin.admin-folio .notif-resort {
   color: #475569;
   line-height: 1.4;
 }
+
+body.admin.admin-folio .notice.warn {
+  background: #fffbeb;
+  border-color: rgba(180, 83, 9, 0.28);
+  border-left: 3px solid #b45309;
+  color: #92400e;
+}
