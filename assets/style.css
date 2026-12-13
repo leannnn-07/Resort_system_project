@@ -19256,3 +19256,8 @@ body.admin.admin-folio .seg a[aria-current="page"] {
   border-color: var(--mg-line-strong);
   box-shadow: none;
 }
+
+body.admin.admin-folio .page-head .actions .admin-nav-search {
+  width: 260px;
+  max-width: 100%;
+}

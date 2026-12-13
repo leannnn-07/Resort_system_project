@@ -177,7 +177,13 @@ $qaStaffCount     = (int)$pdo->query("SELECT COUNT(*) FROM staff WHERE resort_id
 
 admin_start($dashTitle, 'index');
 ?>
-<?php admin_head($dashTitle, $dashSub); ?>
+<?php
+$dashSearch = '<form method="get" action="reservations.php" class="admin-nav-search" role="search">'
+    . '<span class="ans-ico" aria-hidden="true">' . icon('search', 16) . '</span>'
+    . '<input type="search" name="q" placeholder="Search booking ref or guest…" aria-label="Search reservations in ' . h($config['resort']) . '" maxlength="80" autocomplete="off">'
+    . '</form>';
+admin_head($dashTitle, $dashSub, $dashSearch);
+?>
 
 <?php if ($isSuper): ?>
 <section class="ws-quick-section" aria-label="Quick actions">
