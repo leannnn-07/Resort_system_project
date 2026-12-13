@@ -788,7 +788,7 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
           <td class="num"><?= $rp['avg_rating'] !== null ? '<strong>' . h($rp['avg_rating']) . '</strong> <small class="muted">(' . (int)$rp['reviews'] . ')</small>' : '<span class="muted">–</span>' ?></td>
           <td class="row-actions">
             <div class="act-group">
-              <a class="btn sm" href="resort_details.php?id=<?= $rid ?>">Details</a>
+              <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= $rid ?>">Details</button>
             </div>
           </td>
         </tr>
@@ -866,4 +866,8 @@ $areaPath = 'M ' . number_format($firstX, 1, '.', '') . ',' . $baseY
 <?php endif; ?>
 
 <div class="an-tooltip" id="an-tooltip" role="tooltip" hidden></div>
-<?php admin_end();
+<?php
+if (!empty($resortRows)) {
+    admin_resort_details_modals($pdo, array_column($resortRows, 'resort_id'));
+}
+admin_end();

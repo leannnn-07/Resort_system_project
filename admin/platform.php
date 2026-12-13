@@ -107,7 +107,7 @@ admin_head(
             <div class="res-cell">
               <?= admin_thumb_html($r['hero_image'] ?? null, (string)$r['name']) ?>
               <div class="res-cell-body">
-                <strong><a href="resort_details.php?id=<?= $rid ?>"><?= h($r['name']) ?></a></strong>
+                <strong><a href="#resort-details-modal-<?= $rid ?>" data-form-open="resort-details-modal-<?= $rid ?>"><?= h($r['name']) ?></a></strong>
                 <small class="muted-line" title="<?= h((string)$r['location']) ?>"><?= h(address_short((string)$r['location']) ?: (string)$r['location']) ?></small>
               </div>
             </div>
@@ -120,7 +120,7 @@ admin_head(
           <td class="nowrap"><?= badge($r['is_active'] ? 'Open' : 'Hidden') ?></td>
           <td class="row-actions">
             <div class="act-group">
-              <a class="btn sm" href="resort_details.php?id=<?= $rid ?>">Details</a>
+              <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= $rid ?>">Details</button>
               <a class="btn sm" href="../landing.php?r=<?= h(rawurlencode((string)$r['slug'])) ?>" target="_blank" rel="noopener">View site</a>
             </div>
           </td>
@@ -150,7 +150,7 @@ admin_head(
             <td class="num"><?= (int)$r['cottage_units'] ?> <small class="muted">(<?= (int)$r['cottage_types'] ?> types)</small></td>
             <td class="row-actions">
               <div class="act-group">
-                <a class="btn sm" href="resort_details.php?id=<?= $rid ?>">Details</a>
+                <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= $rid ?>">Details</button>
               </div>
             </td>
           </tr>
@@ -162,4 +162,6 @@ admin_head(
   </div>
 </div>
 
-<?php admin_end();
+<?php
+admin_resort_details_modals($pdo, array_column($rows, 'resort_id'));
+admin_end();

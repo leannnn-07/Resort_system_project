@@ -1255,6 +1255,102 @@ function admin_pop_notif_bell(): string
     return $html;
 }
 
+/** Render read-only Resort Details modals (id="resort-details-modal-<id>") for Superadmin overview tables. */
+function admin_resort_details_modals(PDO $pdo, array $resortIds): void
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $resortIds), fn($v) => $v > 0)));
+    if (!$ids) {
+        return;
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $st = $pdo->prepare(
+        "SELECT r.*,
+                (SELECT COUNT(*) FROM room x WHERE x.resort_id = r.resort_id AND x.archived_at IS NULL) AS rooms_cnt,
+                (SELECT COUNT(*) FROM room_type rt WHERE rt.resort_id = r.resort_id AND rt.archived_at IS NULL) AS room_types_cnt,
+                (SELECT COUNT(*) FROM building b WHERE b.resort_id = r.resort_id AND b.archived_at IS NULL) AS buildings_cnt,
+                (SELECT COUNT(*) FROM pool p WHERE p.resort_id = r.resort_id AND p.archived_at IS NULL) AS pools_cnt,
+                (SELECT COUNT(*) FROM price_item pi WHERE pi.resort_id = r.resort_id AND pi.category = 'Cottage (day use)' AND pi.archived_at IS NULL) AS cottage_types_cnt,
+                (SELECT COALESCE(SUM(COALESCE(pi.quantity_available, 5)), 0) FROM price_item pi WHERE pi.resort_id = r.resort_id AND pi.category = 'Cottage (day use)' AND pi.archived_at IS NULL) AS cottage_units_cnt,
+                (SELECT ROUND(AVG(w.rating), 1) FROM review w WHERE w.resort_id = r.resort_id AND w.status = 'Published') AS rating,
+                (SELECT COUNT(*) FROM review w WHERE w.resort_id = r.resort_id AND w.status = 'Published') AS reviews_cnt,
+                (SELECT COUNT(*) FROM reservation v WHERE v.resort_id = r.resort_id AND v.status IN ('Pending','Confirmed','Checked-in')) AS active_bookings,
+                (SELECT COUNT(*) FROM reservation v WHERE v.resort_id = r.resort_id) AS total_bookings,
+                (SELECT COUNT(*) FROM reservation v WHERE v.resort_id = r.resort_id AND v.status = 'Cancelled') AS cancelled_bookings
+           FROM resort r
+          WHERE r.resort_id IN ($ph)"
+    );
+    $st->execute($ids);
+    $resorts = $st->fetchAll();
+
+    $admSt = $pdo->prepare(
+        "SELECT resort_id, full_name, role, email, login_enabled
+           FROM staff
+          WHERE resort_id IN ($ph) AND access = 'Admin' AND archived_at IS NULL
+          ORDER BY full_name"
+    );
+    $admSt->execute($ids);
+    $adminsByResort = [];
+    foreach ($admSt->fetchAll() as $a) {
+        $adminsByResort[(int)$a['resort_id']][] = $a;
+    }
+
+    foreach ($resorts as $r):
+        $rid    = (int)$r['resort_id'];
+        $totB   = (int)$r['total_bookings'];
+        $canB   = (int)$r['cancelled_bookings'];
+        $canPct = $totB > 0 ? round(($canB / $totB) * 100, 1) : 0.0;
+        $admins = $adminsByResort[$rid] ?? [];
+    ?>
+<div class="modal" id="resort-details-modal-<?= $rid ?>" data-form-modal role="dialog" aria-modal="true" aria-labelledby="rdm-t-<?= $rid ?>">
+  <div class="modal-card form-card wide-card">
+    <div class="modal-head">
+      <h2 id="rdm-t-<?= $rid ?>"><?= h($r['name']) ?></h2>
+      <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+    </div>
+    <div class="metric-strip is-grid" style="margin-bottom:14px">
+      <div class="metric"><b><?= (int)$r['rooms_cnt'] ?></b><span>Rooms (<?= (int)$r['room_types_cnt'] ?> types)</span></div>
+      <div class="metric"><b><?= (int)$r['cottage_units_cnt'] ?></b><span>Cottages (<?= (int)$r['cottage_types_cnt'] ?> types)</span></div>
+      <div class="metric"><b><?= (int)$r['active_bookings'] ?></b><span>Active bookings</span></div>
+      <div class="metric"><b><?= $r['rating'] !== null ? h(number_format((float)$r['rating'], 1)) . ' ★' : '–' ?></b><span>Rating (<?= (int)$r['reviews_cnt'] ?>)</span></div>
+    </div>
+    <dl class="facts" style="margin-bottom:14px">
+      <dt>Status</dt><dd><?= badge($r['is_active'] ? 'Open' : 'Hidden') ?></dd>
+      <dt>Address</dt><dd><?= h(address_short((string)$r['location']) ?: (string)($r['location'] ?? '—')) ?></dd>
+      <dt>Tagline</dt><dd><?= !empty($r['tagline']) ? h((string)$r['tagline']) : '<span class="muted">—</span>' ?></dd>
+      <dt>Contact email</dt><dd><?= !empty($r['contact_email']) ? h((string)$r['contact_email']) : '<span class="muted">—</span>' ?></dd>
+      <dt>Contact phone</dt><dd><?= !empty($r['contact_phone']) ? h((string)$r['contact_phone']) : '<span class="muted">—</span>' ?></dd>
+      <dt>Facilities</dt><dd><?= h(plural((int)$r['buildings_cnt'], 'building')) ?> · <?= h(plural((int)$r['pools_cnt'], 'pool')) ?></dd>
+      <dt>Bookings</dt><dd><?= $totB ?> total <small class="muted">(<?= $canB ?> cancelled · <?= h($canPct) ?>%)</small></dd>
+    </dl>
+    <h3 style="margin:0 0 8px;font-size:14px">Resort administrators (<?= count($admins) ?>)</h3>
+    <?php if (!$admins): ?>
+      <p class="muted" style="margin:0 0 12px">No resort admin accounts assigned yet.</p>
+    <?php else: ?>
+      <div class="table-scroll" style="margin-bottom:12px">
+        <table>
+          <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Status</th></tr></thead>
+          <tbody>
+          <?php foreach ($admins as $a): ?>
+            <tr>
+              <td><strong><?= h($a['full_name']) ?></strong></td>
+              <td><?= !empty($a['role']) ? h((string)$a['role']) : '<span class="muted">Admin</span>' ?></td>
+              <td><?= !empty($a['email']) ? h((string)$a['email']) : '<span class="muted">—</span>' ?></td>
+              <td class="nowrap"><span class="badge <?= (int)$a['login_enabled'] ? 'yes' : 'no' ?>"><?= (int)$a['login_enabled'] ? 'Active' : 'Disabled' ?></span></td>
+            </tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+    <div class="modal-actions">
+      <a class="btn" href="../landing.php?r=<?= h(rawurlencode((string)$r['slug'])) ?>" target="_blank" rel="noopener">View site</a>
+      <button class="btn primary" type="button" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+    <?php endforeach;
+}
+
 /** Consistent 52x38 thumbnail (or initials placeholder) for admin tables so every row aligns cleanly. */
 function admin_thumb_html(?string $relPath, string $label): string
 {

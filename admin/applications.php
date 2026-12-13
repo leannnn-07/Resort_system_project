@@ -268,7 +268,7 @@ admin_head(
                 </form>
               </div>
             <?php elseif (!empty($r['created_resort_id'])): ?>
-              <a class="btn sm" href="resort_details.php?id=<?= (int)$r['created_resort_id'] ?>">Details</a>
+              <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= (int)$r['created_resort_id'] ?>">Details</button>
             <?php else: ?>
               <span class="muted">–</span>
             <?php endif; ?>
@@ -280,4 +280,6 @@ admin_head(
   </div>
   <?php endif; ?>
 </section>
-<?php admin_end(); ?>
+<?php
+admin_resort_details_modals($pdo, array_filter(array_column($rows, 'created_resort_id')));
+admin_end(); ?>
