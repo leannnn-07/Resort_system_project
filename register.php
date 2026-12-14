@@ -47,15 +47,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $existing = $stmt->fetch();
 
             if ($existing) {
-                // Same screen as a normal sign-up, so this can't be used to find out who has an account.
-                if (!throttle_blocked($pdo, 'code_send', 6)) {
-                    send_existing_account_email($form['email'], $existing['first_name']);
-                    throttle_fail($pdo, 'code_send');
-                }
-                code_issue($pdo, 'register', $form['email'], $form['first_name'], [], false);
-            } else {
-                code_issue($pdo, 'register', $form['email'], $form['first_name'], $form + ['hash' => password_hash($pass, PASSWORD_DEFAULT)], true);
+                code_cancel('register');
+                throw new RuntimeException('That email address is already in use. Log in instead or use a different email.');
             }
+            code_issue($pdo, 'register', $form['email'], $form['first_name'], $form + ['hash' => password_hash($pass, PASSWORD_DEFAULT)], true);
             $pending = code_pending('register');
         } elseif ($pending && $action === 'verify') {
             $d = code_verify($pdo, 'register', (string)($_POST['code'] ?? ''));
