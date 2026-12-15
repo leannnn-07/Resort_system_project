@@ -643,11 +643,12 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
           <dt>Cancellation fee</dt>
           <dd class="num"><?= h(money((float)$res['cancellation_fee'])) ?></dd>
         <?php endif; ?>
-        <?php if (!empty($res['discount_approver_name'])): ?>
-          <dt>Discount reviewed by</dt>
-          <dd class="num"><?= h($res['discount_approver_name']) ?><?= !empty($res['discount_note']) ? ' · ' . h($res['discount_note']) : '' ?></dd>
-        <?php endif; ?>
       </dl>
+      <?php if (!empty($res['discount_approver_name'])): ?>
+        <p class="muted" style="margin:8px 0 0;padding:8px 10px 0;border-top:1px solid var(--line, rgba(15,23,42,.08));font-size:12.5px;line-height:1.45">
+          <strong>Discount reviewed by:</strong> <?= h($res['discount_approver_name']) ?><?= !empty($res['discount_note']) ? ' · ' . h($res['discount_note']) : '' ?>
+        </p>
+      <?php endif; ?>
     </details>
     <?php endif; ?>
 
