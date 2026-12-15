@@ -455,6 +455,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($key === 'photos') {
+            if ($action === 'upload_hero') {
+                $cover = resort_save_cover((string)$res['slug']);
+                if ($cover === null) {
+                    throw new RuntimeException('Choose a JPG, PNG, or WebP background photo.');
+                }
+                $pdo->prepare('UPDATE resort SET hero_image = ? WHERE resort_id = ?')->execute([$cover, $rid]);
+                flash('Background photo updated.');
+                redirect($to($step));
+            }
+            if ($action === 'remove_hero') {
+                $pdo->prepare('UPDATE resort SET hero_image = NULL WHERE resort_id = ?')->execute([$rid]);
+                flash('Background photo removed.');
+                redirect($to($step));
+            }
             if (!gallery_available($pdo)) {
                 throw new RuntimeException('Resort photos are not set up yet. Run database/upgrade_resort_photos.sql once.');
             }
@@ -881,9 +895,37 @@ if ($step === 1):
 <?php elseif ($key === 'photos'):
     $galOn = gallery_available($pdo);
     $gp = gallery_photos($pdo, $rid);
-    $lim = review_media_limits(); ?>
+    $lim = review_media_limits();
+    $heroImg = (string)($res['hero_image'] ?? '');
+?>
 <section class="panel wiz-panel">
-  <div class="panel-head"><h2>Add photos</h2><span class="badge">Optional</span></div>
+  <div class="panel-head"><h2>Background photo</h2><span class="badge">Optional</span></div>
+  <p class="panel-note">Shown as the main cover banner on your resort page and search cards.</p>
+  <?php if ($heroImg !== '' && is_file(__DIR__ . '/../assets/' . $heroImg)): ?>
+    <p class="wiz-cover" style="margin-bottom:12px">
+      <img src="../assets/<?= h($heroImg) ?>?v=<?= (int)filemtime(__DIR__ . '/../assets/' . $heroImg) ?>" alt="Background photo">
+      <span class="muted">Current background photo.</span>
+    </p>
+  <?php endif; ?>
+  <form method="post" enctype="multipart/form-data" class="stack">
+    <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="upload_hero">
+    <label><span><?= ($heroImg !== '' ? 'Replace' : 'Upload') ?> background photo (JPG, PNG or WebP, under 8 MB)</span>
+      <input type="file" name="hero" accept="image/jpeg,image/png,image/webp" required>
+    </label>
+    <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn primary" type="submit">Save background photo</button>
+      <?php if ($heroImg !== ''): ?>
+        <button class="btn danger" type="submit" form="wiz-rm-hero" data-confirm="Remove the background photo?" data-confirm-title="Remove background photo" data-confirm-ok="Remove" data-confirm-tone="danger">Remove</button>
+      <?php endif; ?>
+    </div>
+  </form>
+  <?php if ($heroImg !== ''): ?>
+    <form method="post" id="wiz-rm-hero"><?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove_hero"></form>
+  <?php endif; ?>
+</section>
+
+<section class="panel wiz-panel">
+  <div class="panel-head"><h2>Add gallery photos</h2><span class="badge">Optional</span></div>
   <p class="panel-note">These show on the resort's See photos page. JPG, PNG or WebP, up to <?= h(review_size_label($lim['photo_bytes'])) ?> each, <?= GALLERY_MAX_AT_ONCE ?> at a time. You can add captions and change the order later under Resort photos.</p>
   <?php if (!$galOn): ?>
     <p class="notice error" role="status">Resort photos are not set up yet. Run <code>database/upgrade_resort_photos.sql</code> once, then come back to this step.</p>
