@@ -656,14 +656,26 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       $needsDiscReview = ($hasDisc && $discSt !== 'Approved' && $discSt !== 'Rejected');
       $needsPayVerify  = ($paySum['pending'] > 0.004);
       $canCollect      = ($res['status'] !== 'Cancelled' && $balance > 0.004);
-      $hasCounterFlow  = $needsDiscReview || $needsPayVerify || $canCollect;
+      $hasCounterFlow  = !$needsPayVerify && ($needsDiscReview || $canCollect);
       $cfLabelParts    = [];
       if ($hasCounterFlow)  $cfLabelParts[] = 'Verify ID';
-      if ($needsPayVerify)  $cfLabelParts[] = 'Approve payment';
-      if ($canCollect)      $cfLabelParts[] = 'Collect balance';
+      if ($hasCounterFlow && $canCollect) $cfLabelParts[] = 'Collect balance';
+      $dpActionLbl = (!$paySum['downpayment_met'] && $paySum['required_downpayment'] > 0.004) ? 'Approve downpayment' : 'Approve payment';
     ?>
     <div class="bill-actions-wrap no-print">
-      <?php if ($hasCounterFlow): ?>
+      <?php if ($needsPayVerify): ?>
+        <div class="bill-step-card is-priority">
+          <div class="bill-step-head">
+            <span class="bill-step-num">Step 1</span>
+            <strong><?= h($dpActionLbl) ?></strong>
+          </div>
+          <div class="detail-triggers">
+            <button type="button" class="btn sm primary" data-form-open="review-pending-payments-modal">
+              <?= h($dpActionLbl) ?>
+            </button>
+          </div>
+        </div>
+      <?php elseif ($hasCounterFlow): ?>
         <div class="bill-step-card is-priority">
           <div class="bill-step-head">
             <span class="bill-step-num">Counter</span>
@@ -1200,10 +1212,9 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
   <?php endif; ?>
   <?php endif; ?>
 
-  <?php if (!$closed && ($needsDiscReview || $needsPayVerify || $canCollect)):
+  <?php if (!$closed && !$needsPayVerify && ($needsDiscReview || $canCollect)):
     $cfSteps = [];
     $cfSteps[] = ['key' => 'verify_id', 'label' => $needsDiscReview ? 'Verify ID & Discount' : 'Verify ID'];
-    if ($needsPayVerify)  $cfSteps[] = ['key' => 'payment',  'label' => 'Approve Payment'];
     if ($canCollect)      $cfSteps[] = ['key' => 'collect',  'label' => 'Collect Balance'];
     $cfTotalSteps = count($cfSteps);
     $leadGuestDisplay = format_name_inv((string)$res['last_name'], (string)$res['first_name'], (string)($res['middle_name'] ?? ''));
@@ -1289,60 +1300,6 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
           </div>
         <?php endif; ?>
       </div>
-
-      <?php if ($needsPayVerify): ?>
-      <div class="cf-panel stack" data-cf-panel="payment" hidden>
-        <p class="muted" style="margin:0"><strong>Step 2 of <?= $cfTotalSteps ?></strong> · Approve Payment</p>
-        <?php foreach ($payments as $p):
-          if ($p['payment_status'] !== 'Pending') continue;
-          $proofUrl = payment_proof_url($p['proof_image'] ?? null, '../');
-        ?>
-        <div style="border:1px solid var(--line, #e2e8f0);border-radius:10px;padding:.9rem 1rem;background:var(--surface-soft, #fafaf8);display:flex;flex-direction:column;gap:.75rem">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
-            <div>
-              <strong><?= h($p['method']) ?></strong>
-              <span class="muted"> · <?= h(fdate($p['payment_date'])) ?></span>
-              <?php if (!empty($p['reference_no']) || !empty($p['sender_name'])): ?>
-                <div style="margin-top:.25rem;font-size:.9rem">
-                  <?php if (!empty($p['reference_no'])): ?>Ref: <code class="ref-code"><?= h($p['reference_no']) ?></code><?php endif; ?>
-                  <?php if (!empty($p['sender_name'])): ?><span class="muted"><?= !empty($p['reference_no']) ? ' · ' : '' ?><?= h($p['sender_name']) ?></span><?php endif; ?>
-                </div>
-              <?php endif; ?>
-            </div>
-            <strong style="font-size:1.1rem"><?= h(money($p['amount'])) ?></strong>
-          </div>
-          <?php if ($proofUrl !== ''): ?>
-            <a href="<?= h($proofUrl) ?>" target="_blank" rel="noopener" title="Open full screenshot in new tab" style="display:block;border:1px solid var(--line, #e2e8f0);border-radius:8px;overflow:hidden;background:#fff;max-height:240px;text-align:center">
-              <img src="<?= h($proofUrl) ?>" alt="Payment proof screenshot" style="max-width:100%;max-height:240px;object-fit:contain;display:block;margin:0 auto">
-            </a>
-          <?php else: ?>
-            <p class="muted" style="margin:0;font-size:.88rem">No proof screenshot uploaded.</p>
-          <?php endif; ?>
-          <div class="modal-actions" style="margin-top:.25rem">
-            <button type="button" class="btn sm danger" data-form-open="reject-modal-<?= (int)$p['payment_id'] ?>">Reject</button>
-            <form method="post" style="margin:0">
-              <?= csrf_field() ?>
-              <input type="hidden" name="id" value="<?= $id ?>">
-              <input type="hidden" name="action" value="verify_payment">
-              <input type="hidden" name="payment_id" value="<?= (int)$p['payment_id'] ?>">
-              <input type="hidden" name="from_counter_modal" value="1">
-              <button class="btn sm primary" type="submit">Approve payment<?= $canCollect ? ' &amp; Next &rarr;' : '' ?></button>
-            </form>
-          </div>
-        </div>
-        <?php endforeach; ?>
-        <?php if ($cfTotalSteps > 1): ?>
-        <div class="modal-actions" style="justify-content:space-between">
-          <div>
-            <button type="button" class="btn" data-cf-prev>&larr; Back</button>
-          </div>
-          <div>
-            <?php if ($canCollect): ?><button type="button" class="btn" data-cf-next>Next &rarr;</button><?php endif; ?>
-          </div>
-        </div>
-        <?php endif; ?>
-      </div>
-      <?php endif; ?>
 
       <?php if ($canCollect): ?>
       <div class="cf-panel stack" data-cf-panel="collect" hidden>
