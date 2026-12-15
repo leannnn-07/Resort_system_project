@@ -88,10 +88,6 @@ try {
     if (!$pdo->query("SHOW COLUMNS FROM reservation LIKE 'cancellation_fee'")->fetch()) {
         $pdo->exec('ALTER TABLE reservation ADD COLUMN cancellation_fee DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER total_amount');
     }
-    $bCol = $pdo->query("SELECT IS_NULLABLE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'room' AND column_name = 'building_id'")->fetchColumn();
-    if ($bCol === 'NO') {
-        $pdo->exec('ALTER TABLE room MODIFY COLUMN building_id INT NULL');
-    }
     if (!$pdo->query("SHOW COLUMNS FROM room_type LIKE 'building_id'")->fetch()) {
         $pdo->exec('ALTER TABLE room_type ADD COLUMN building_id INT NULL AFTER resort_id');
     }

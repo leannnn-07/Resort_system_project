@@ -13,7 +13,7 @@ crud_page($pdo, [
         ['name' => 'room_number',  'label' => 'Room number', 'type' => 'text',   'required' => true],
         ['name' => 'room_type_id', 'label' => 'Room type',   'type' => 'select', 'required' => true,
          'options_sql' => 'SELECT room_type_id, type_name FROM room_type WHERE resort_id = :rid AND archived_at IS NULL ORDER BY base_rate'],
-        ['name' => 'building_id',  'label' => 'Building',    'type' => 'select', 'required' => false, 'none_label' => 'Standalone (No building)',
+        ['name' => 'building_id',  'label' => 'Building',    'type' => 'select', 'required' => true,
          'options_sql' => 'SELECT building_id, name FROM building WHERE resort_id = :rid AND archived_at IS NULL ORDER BY name'],
         ['name' => 'floor',        'label' => 'Floor',       'type' => 'number', 'required' => true, 'step' => '1', 'default' => 1],
         ['name' => 'status',       'label' => 'Status',      'type' => 'select', 'required' => true,

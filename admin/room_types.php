@@ -7,7 +7,7 @@ crud_page($pdo, [
     'before_panel' => fn(): string => facilities_subnav('room_types'),
     'fields' => [
         ['name' => 'type_name',     'label' => 'Name',              'type' => 'text',        'required' => true],
-        ['name' => 'building_id',   'label' => 'Location (Building)', 'type' => 'select',    'required' => false, 'none_label' => 'Standalone (No building)',
+        ['name' => 'building_id',   'label' => 'Building',            'type' => 'select',    'required' => true,
          'options_sql' => 'SELECT building_id, name FROM building WHERE resort_id = :rid AND archived_at IS NULL ORDER BY name'],
         ['name' => 'max_occupancy', 'label' => 'Max guests',        'type' => 'number',      'required' => true, 'step' => '1', 'default' => 2],
         ['name' => 'base_rate',     'label' => 'Rate per night',    'type' => 'number',      'required' => true, 'step' => '0.01'],
@@ -16,7 +16,7 @@ crud_page($pdo, [
         ['name' => 'details',       'label' => 'Full description',  'type' => 'textarea'],
         ['name' => 'room_photos',   'label' => 'Room photos',       'type' => 'room_photos', 'name_field' => 'type_name'],
     ],
-    'list_sql' => 'SELECT t.*, COALESCE(b.name, "Standalone") AS building_name, (SELECT COUNT(*) FROM room r WHERE r.room_type_id = t.room_type_id AND r.archived_at IS NULL) AS rooms
+    'list_sql' => 'SELECT t.*, b.name AS building_name, (SELECT COUNT(*) FROM room r WHERE r.room_type_id = t.room_type_id AND r.archived_at IS NULL) AS rooms
                      FROM room_type t LEFT JOIN building b ON b.building_id = t.building_id WHERE t.resort_id = :rid AND {archived} ORDER BY t.base_rate',
     'columns' => [
         ['label' => 'Photo',             'key' => 'type_name',     'format' => 'room_photo'],
