@@ -143,7 +143,9 @@ if ($isEx) {
             . (count($ex['pools']) > 0 ? ' · ' . plural(count($ex['pools']), 'pool') : '')
             . ' · Up to ' . $cap . ' guests';
     } elseif ($exScope === 'Building') {
-        $sleepsLine = plural(count($ex['rooms']), 'room') . ' in this building · Sleeps up to ' . $cap . ' guests';
+        $sleepsLine = !empty($ex['is_single_unit'])
+            ? ('Sleeps up to ' . $cap . ' guests')
+            : (plural(count($ex['rooms']), 'room') . ' in this building · Sleeps up to ' . $cap . ' guests');
     } else {
         $sleepsLine = 'Private pool access · Up to ' . $cap . ' guests';
     }

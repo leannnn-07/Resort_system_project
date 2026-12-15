@@ -1405,7 +1405,9 @@ function admin_end(): void
 function exclusive_card(array $t, ?array $stay): string
 {
     global $resort;
-    $kind  = ['Resort' => 'Entire resort', 'Building' => 'Entire building', 'Pool' => 'Entire pool'][$t['scope']] ?? '';
+    $kind  = ($t['scope'] === 'Building' && !empty($t['is_single_unit']))
+        ? (string)($t['structure_type'] ?? 'Standalone unit')
+        : (['Resort' => 'Entire resort', 'Building' => 'Entire building', 'Pool' => 'Entire pool'][$t['scope']] ?? '');
     $unit  = $t['scope'] === 'Pool' ? 'per day' : 'per night';
     if ($t['scope'] === 'Resort') {
         $rParts = [plural(count($t['rooms']), 'room')];
@@ -1420,7 +1422,9 @@ function exclusive_card(array $t, ?array $stay): string
         $rSummary = $rParts ? implode(', ', $rParts) . ' and ' . $lastP : $lastP;
         $sub = $rSummary . ', all yours · sleeps up to ' . $t['capacity'];
     } elseif ($t['scope'] === 'Building') {
-        $sub = plural(count($t['rooms']), 'room') . ' · sleeps up to ' . $t['capacity'];
+        $sub = !empty($t['is_single_unit'])
+            ? ('Sleeps up to ' . $t['capacity'] . ' guests')
+            : (plural(count($t['rooms']), 'room') . ' · sleeps up to ' . $t['capacity']);
     } else {
         $sub = 'Up to ' . plural((int)$t['capacity'], 'guest') . ' in the water';
     }
@@ -1530,7 +1534,12 @@ function exclusive_cards(array $opts, ?array $stay, int $limit = 2): string
 {
     $groups = [];
     if (!empty($opts['Resort']) && $opts['Resort']['rooms']) { $groups['Book the entire resort'] = [$opts['Resort']]; }
-    if (!empty($opts['Building'])) { $groups['Whole building'] = $opts['Building']; }
+    if (!empty($opts['Building'])) {
+        $singleUnits = array_values(array_filter($opts['Building'], fn($b) => !empty($b['is_single_unit'])));
+        $multiBldgs  = array_values(array_filter($opts['Building'], fn($b) => empty($b['is_single_unit'])));
+        if ($singleUnits) { $groups['Standalone units'] = $singleUnits; }
+        if ($multiBldgs)  { $groups['Whole building'] = $multiBldgs; }
+    }
     if (!empty($opts['Pool']))     { $groups['Entire pool'] = $opts['Pool']; }
     if (!$groups) {
         return '';
