@@ -32,8 +32,9 @@ if ($isEx) {
     $rate     = (float)$ex['rate'];
     $isPool   = $exScope === 'Pool';
     $unit     = $isPool ? 'per day' : 'per night';
-    $kindLbl  = ['Resort' => 'Entire resort', 'Building' => 'Entire building', 'Pool' => 'Entire pool'][$exScope];
-    $bookVerb = ['Resort' => 'Book entire resort', 'Building' => 'Book entire building', 'Pool' => 'Book entire pool'][$exScope];
+    $stLbl    = !empty($ex['is_single_unit']) ? (string)($ex['structure_type'] ?? 'Unit') : 'Entire building';
+    $kindLbl  = ['Resort' => 'Entire resort', 'Building' => $stLbl, 'Pool' => 'Entire pool'][$exScope];
+    $bookVerb = ['Resort' => 'Book entire resort', 'Building' => (!empty($ex['is_single_unit']) ? 'Book ' . $stLbl : 'Book entire building'), 'Pool' => 'Book entire pool'][$exScope];
 
     $adults   = max(1, (int)($_GET['adults'] ?? min(4, $cap)));
     $children = max(0, (int)($_GET['children'] ?? 0));
@@ -41,7 +42,7 @@ if ($isEx) {
 
     $problems = validate_stay($in, $out, $adults, $children, $cap);
     $n        = !$problems ? nights($in, $out) : 1;
-    $ok       = !$problems && $ex['free'] && $guests <= $cap && ($isPool || count($ex['rooms']) > 0);
+    $ok       = !$problems && $ex['free'] && $guests <= $cap && ($isPool || !empty($ex['is_single_unit']) || count($ex['rooms']) > 0);
 
     // Group included rooms by room type
     $roomGroups = [];
@@ -263,12 +264,12 @@ if ($isEx) {
             <p class="rp-total-line">Total <strong class="rp-total"><?= h(money($rate * $n)) ?></strong></p>
           </div>
         <?php else:
-          $vac = ($guests <= $cap && !$isPool) ? next_vacant_dates($pdo, $scope, $id, $in, $n) : null;
+          $vac = ($guests <= $cap && !$isPool) ? next_vacant_dates($pdo, $exScope, $exTargetId, $in, $n) : null;
         ?>
           <div class="notice error rd-wide" role="alert">
             <?= h($ex['why'] ?: ($guests > $cap ? 'Holds up to ' . $cap . ' guests.' : 'Not available for those dates. Try other dates.')) ?>
             <?php if ($vac):
-              $vacUrl = ru('room.php?scope=' . urlencode($scope) . ($scope !== 'Resort' ? '&id=' . $id : '') . '&in=' . urlencode($vac['in']) . '&out=' . urlencode($vac['out']) . '&adults=' . $guests);
+              $vacUrl = ru('room.php?exclusive=' . urlencode($exScope) . ($exScope !== 'Resort' ? '&target=' . $exTargetId : '') . '&check_in=' . urlencode($vac['in']) . '&check_out=' . urlencode($vac['out']) . '&adults=' . $guests);
             ?>
               <div style="margin-top:6px">
                 Next vacant: <a href="<?= h($vacUrl) ?>" style="font-weight:700;text-decoration:underline"><?= h(fdate($vac['in'])) ?> – <?= h(fdate($vac['out'])) ?></a> (<?= h(plural($n, 'night')) ?>)
@@ -808,7 +809,7 @@ site_start($type['type_name'], 'rooms', 'room-detail');
               Your group of <?= $guests ?> needs <?= h(plural($need, $noun)) ?>, but only <?= h(plural($free, $noun)) ?> <?= $free === 1 ? 'is' : 'are' ?> free for those dates. Try other dates, or look at another stay below.
             <?php endif; ?>
             <?php if ($vacType):
-              $vacTypeUrl = ru('room.php?type=' . (int)$type['room_type_id'] . '&in=' . urlencode($vacType['in']) . '&out=' . urlencode($vacType['out']) . '&adults=' . $adults . '&children=' . $children);
+              $vacTypeUrl = ru('room.php?id=' . (int)$type['room_type_id'] . '&check_in=' . urlencode($vacType['in']) . '&check_out=' . urlencode($vacType['out']) . '&adults=' . $adults . '&children=' . $children);
             ?>
               <div style="margin-top:6px">
                 Next vacant: <a href="<?= h($vacTypeUrl) ?>" style="font-weight:700;text-decoration:underline"><?= h(fdate($vacType['in'])) ?> – <?= h(fdate($vacType['out'])) ?></a> (<?= h(plural($n, 'night')) ?>)
