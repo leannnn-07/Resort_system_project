@@ -431,7 +431,7 @@ if ($step === 1):
       <?php resort_map_picker_fields($form ?: ($res ?: [])); ?>
     </fieldset>
     <label class="wide"><span>Tagline</span><input placeholder="e.g. Rest by the lake" name="tagline" value="<?= $v('tagline') ?>" maxlength="160"></label>
-    <label class="wide"><span>About the resort</span><textarea name="description" rows="3" maxlength="1000"><?= $v('description') ?></textarea></label>
+    <label class="wide"><span>About the resort</span><textarea name="description" rows="5" maxlength="1000"><?= $v('description') ?></textarea></label>
     <label><span>Colour theme</span>
       <select name="theme">
         <?php foreach (RESORT_THEMES as $k => $_): ?><option value="<?= h($k) ?>"<?= ($form['theme'] ?? $res['theme'] ?? 'ocean') === $k ? ' selected' : '' ?>><?= h(ucfirst($k)) ?></option><?php endforeach; ?>
@@ -550,8 +550,8 @@ if ($step === 1):
   <p class="panel-note">Group your rooms by building or wing (e.g. “Main House”, “Beach Row”).</p>
   <form method="post" class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_building">
-    <label><span>Building name</span><input name="name" maxlength="80" placeholder="e.g. Main Building" required></label>
-    <label><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Near the beachfront"></label>
+    <label class="wide"><span>Building name</span><input name="name" maxlength="80" placeholder="e.g. Main Building" required></label>
+    <label class="wide"><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Near the beachfront"></label>
     <div class="actions wide"><button class="btn primary" type="submit">Add building</button></div>
   </form>
   <?php if ($buildingsList): ?>
@@ -575,7 +575,7 @@ if ($step === 1):
     <label><span>Room type name</span><input name="type_name" maxlength="60" placeholder="e.g. Deluxe Sea View" required></label>
     <label><span>Max guests</span><input type="number" name="max_occupancy" value="2" min="1" max="50" step="1" required></label>
     <label><span>Rate per night</span><input type="number" name="base_rate" min="0" step="0.01" placeholder="2500.00" required></label>
-    <label><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Queen bed, balcony"></label>
+    <label class="wide"><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Queen bed, balcony"></label>
     <div class="actions wide"><button class="btn primary" type="submit">Add room type</button></div>
   </form>
   <?php if ($typesList): ?>
