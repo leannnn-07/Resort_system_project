@@ -682,10 +682,12 @@ $title = $isApply
 if ($isApply) {
     site_start($title, 'apply', 'apply-wizard');
     ?>
+<?php if ($res): ?>
 <div class="ph-back-row">
-  <a class="btn sm page-back" href="resorts.php">&larr; Back to resorts</a>
-  <?php if ($res): ?><a class="btn sm" href="<?= h($self) ?>?new=1">Start a new application</a><?php endif; ?>
+  <span></span>
+  <a class="btn sm" href="<?= h($self) ?>?new=1">Start a new application</a>
 </div>
+<?php endif; ?>
 <header class="admin-head">
   <div>
     <h1><?= h($title) ?></h1>

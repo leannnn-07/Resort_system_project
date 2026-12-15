@@ -84,9 +84,8 @@ if ($justBooked) {
 
 site_start('Trip ' . $code, 'trip');
 ?>
-<div class="page-head has-back">
+<div class="page-head">
   <div class="ph-left">
-    <a class="btn sm page-back no-print" href="<?= h(back_url(!empty($_SESSION['guest_id']) ? 'account.php#bookings' : 'resorts.php', ['checkout.php', 'trip_checkout.php', 'payment.php', 'login.php', 'register.php'])) ?>">&larr; Back</a>
     <h1>Trip <span class="ref"><?= h($code) ?></span></h1>
   </div>
   <button class="btn no-print" type="button" onclick="window.print()">Print</button>

@@ -210,9 +210,8 @@ if ($justBooked) {
     unset($_SESSION['just_booked']);
 }
 ?>
-<div class="page-head has-back">
+<div class="page-head">
   <div class="ph-left">
-    <a class="btn sm page-back no-print" href="<?= h(back_url(!empty($_SESSION['guest_id']) ? 'account.php#bookings' : 'resorts.php', ['checkout.php', 'trip_checkout.php', 'payment.php', 'login.php', 'register.php'])) ?>">&larr; Back</a>
     <h1>Booking <span class="ref"><?= h($ref) ?></span> <?= reservation_status_badge($res, $paid) ?></h1>
   </div>
   <button class="btn no-print" type="button" onclick="window.print()">Print</button>

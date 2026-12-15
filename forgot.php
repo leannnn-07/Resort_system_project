@@ -75,9 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 site_start('Forgot password', 'account');
 ?>
-<div class="auth-outer-bar is-single">
-  <a class="btn sm page-back auth-back-btn" href="<?= h(back_url(ru('login.php'), ['forgot.php', 'register.php'])) ?>">&larr; Back</a>
-</div>
 <section class="panel auth-single">
   <div class="auth-head">
     <h1><?= $pending ? 'Reset your password' : 'Forgot password?' ?></h1>

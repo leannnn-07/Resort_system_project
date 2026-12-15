@@ -353,9 +353,8 @@ $back = urlencode('trip_checkout.php');
 
 site_start('Book your trip', 'trip');
 ?>
-<div class="page-head has-back">
+<div class="page-head">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url('trip.php', ['payment.php', 'checkout.php', 'trip_checkout.php', 'booking.php'])) ?>">&larr; Back</a>
     <h1>Book your trip</h1>
   </div>
 </div>

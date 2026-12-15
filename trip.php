@@ -27,9 +27,8 @@ foreach ($rows as $r) {
 
 site_start('Your trip', 'trip');
 ?>
-<div class="page-head has-back">
+<div class="page-head">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h(back_url('resorts.php', ['trip.php', 'trip_checkout.php', 'trip_booked.php', 'payment.php'])) ?>">&larr; Back</a>
     <h1>Your trip</h1>
   </div>
   <a class="btn" href="resorts.php#resorts">Add another resort</a>

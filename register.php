@@ -111,9 +111,6 @@ $q = $next !== 'resorts.php' ? '?next=' . urlencode($next) : '';
 $authBg = platform_hero_url() ?: (is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg');
 $backUrl = auth_back_url();
 ?>
-<div class="auth-outer-bar">
-  <a class="btn sm page-back auth-back-btn" href="<?= h($backUrl) ?>" data-auth-back>&larr; Back</a>
-</div>
 <div class="auth-shell">
   <aside class="auth-visual" style="background-image:url('<?= h($authBg) ?>')" aria-hidden="true">
     <div class="auth-v-top">

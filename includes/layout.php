@@ -488,10 +488,12 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
 <div class="bg-layer" aria-hidden="true"></div>
 <div class="frame">
 <?php if (!$hideNav):
-  $showTopBack = !$isHome && !in_array($scriptName, ['resorts.php', 'account.php', 'trip.php', 'booking.php'], true);
+  $showTopBack = !$isHome && !in_array($scriptName, ['resorts.php', 'account.php'], true);
   $topBackHref = 'resorts.php';
   if ($showTopBack) {
-      if ($scriptName === 'landing.php') {
+      if (!empty($GLOBALS['topBackHref'])) {
+          $topBackHref = (string)$GLOBALS['topBackHref'];
+      } elseif ($scriptName === 'landing.php') {
           $topBackHref = 'resorts.php';
       } elseif (in_array($scriptName, ['rooms.php', 'book.php', 'pricelist.php', 'reviews.php', 'photos.php', 'exclusive.php'], true)) {
           $topBackHref = $resort ? ru('landing.php') : 'resorts.php';
@@ -499,6 +501,12 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
           $topBackHref = back_url($resort ? ru('rooms.php') : 'resorts.php', ['room.php', 'checkout.php', 'payment.php', 'trip.php', 'trip_checkout.php', 'booking.php']);
       } elseif ($scriptName === 'search.php') {
           $topBackHref = back_url($resort ? ru('landing.php') : 'resorts.php', ['search.php', 'room.php', 'checkout.php', 'payment.php', 'trip.php', 'trip_checkout.php', 'booking.php']);
+      } elseif (in_array($scriptName, ['booking.php', 'trip_booked.php'], true)) {
+          $topBackHref = back_url($signedIn ? 'account.php#bookings' : 'resorts.php', ['checkout.php', 'trip_checkout.php', 'payment.php', 'login.php', 'register.php']);
+      } elseif ($scriptName === 'trip.php') {
+          $topBackHref = back_url('resorts.php', ['trip.php', 'trip_checkout.php', 'trip_booked.php', 'payment.php']);
+      } elseif ($scriptName === 'trip_checkout.php') {
+          $topBackHref = back_url('trip.php', ['payment.php', 'checkout.php', 'trip_checkout.php', 'booking.php']);
       } elseif (in_array($scriptName, ['login.php', 'register.php'], true) && function_exists('auth_back_url')) {
           $topBackHref = auth_back_url();
       } elseif ($scriptName === 'forgot.php') {

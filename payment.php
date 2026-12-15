@@ -348,11 +348,11 @@ $step1Url = $canEditStep1
 $topBackHref  = $canEditStep1 ? $step1Url : $backUrl;
 $topBackLabel = $canEditStep1 ? 'Back to your details' : ($isTripPay ? 'Back to trip' : 'Back to booking');
 
+$GLOBALS['topBackHref'] = $canEditStep1 ? $step1Url : back_url($topBackHref, ['payment.php', 'checkout.php', 'trip_checkout.php']);
 site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
 ?>
-<div class="page-head has-back">
+<div class="page-head">
   <div class="ph-left">
-    <a class="btn sm page-back" href="<?= h($canEditStep1 ? $step1Url : back_url($topBackHref, ['payment.php', 'checkout.php', 'trip_checkout.php'])) ?>"<?= $canEditStep1 ? ' data-no-history-back' : '' ?>>&larr; Back</a>
     <h1><?= $isTripPay ? 'Payment for ' . h($config['resort']) : 'Payment for <span class="ref">' . h($ref) . '</span>' ?></h1>
   </div>
 </div>
