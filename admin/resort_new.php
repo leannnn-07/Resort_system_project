@@ -10,16 +10,17 @@ $self = 'resort_new.php';
 
 // [key, title, short label for the progress bar]
 $STEPS = [
-    1 => ['basics',     'The basics',             'Basics'],
-    2 => ['contact',    'Contact and stay rules', 'Contact'],
-    3 => ['buildings',  'Buildings or areas',     'Buildings'],
-    4 => ['room_types', 'Room types',             'Room types'],
-    5 => ['rooms',      'Rooms',                  'Rooms'],
-    6 => ['pools',      'Pools',                  'Pools'],
-    7 => ['services',   'Services',               'Services'],
-    8 => ['pricelist',  'Price list',             'Prices'],
-    9 => ['photos',     'Resort photos',          'Photos'],
-    10 => ['finish',    'Finish',                 'Finish'],
+    1  => ['basics',     'The basics',             'Basics'],
+    2  => ['contact',    'Contact and stay rules', 'Contact'],
+    3  => ['buildings',  'Buildings or areas',     'Buildings'],
+    4  => ['room_types', 'Room types',             'Room types'],
+    5  => ['rooms',      'Rooms',                  'Rooms'],
+    6  => ['cottages',   'Cottages (day use)',     'Cottages'],
+    7  => ['pools',      'Pools',                  'Pools'],
+    8  => ['services',   'Services',               'Services'],
+    9  => ['pricelist',  'Entrance fees',          'Entrance'],
+    10 => ['photos',     'Resort photos',          'Photos'],
+    11 => ['finish',     'Finish',                 'Finish'],
 ];
 
 // The steps that are a short list of the same kind of thing. 'int'/'min'/'maxv' limit numbers, 'max' limits text length.
@@ -44,6 +45,18 @@ $LISTS = [
         ],
         'cols' => [['Name', 'type_name'], ['Max guests', 'max_occupancy'], ['Rate per night', 'base_rate', 'money'], ['Description', 'description']],
     ],
+    'cottages' => [
+        'table' => 'price_item', 'pk' => 'price_item_id', 'singular' => 'Cottage', 'order' => 'sort_order, item_name', 'optional' => true,
+        'fixed_category' => 'Cottage (day use)', 'where' => "category = 'Cottage (day use)'",
+        'intro' => 'Day-use cottages guests can reserve. Skip this if the resort has no day-use cottages.',
+        'fields' => [
+            ['name' => 'item_name', 'label' => 'Cottage name', 'type' => 'text',   'required' => true, 'max' => 80],
+            ['name' => 'price',     'label' => 'Price',        'type' => 'number', 'required' => true, 'min' => 0, 'step' => '0.01'],
+            ['name' => 'unit',      'label' => 'Per',          'type' => 'text',   'required' => true, 'max' => 40, 'default' => 'per day'],
+            ['name' => 'note',      'label' => 'Note (shown under the name)', 'type' => 'text', 'max' => 160],
+        ],
+        'cols' => [['Name', 'item_name'], ['Price', 'price', 'money'], ['Per', 'unit']],
+    ],
     'pools' => [
         'table' => 'pool', 'pk' => 'pool_id', 'singular' => 'Pool', 'order' => 'name', 'optional' => true,
         'intro' => 'Does the resort have a pool? Add it here. If you leave the whole-pool price empty, guests simply can’t book the pool by itself. No pool? Skip this step.',
@@ -66,16 +79,16 @@ $LISTS = [
         'cols' => [['Name', 'service_name'], ['Category', 'category'], ['Unit price', 'unit_price', 'money']],
     ],
     'pricelist' => [
-        'table' => 'price_item', 'pk' => 'price_item_id', 'singular' => 'Price', 'order' => 'category, sort_order, item_name', 'optional' => true,
-        'intro' => 'The public price list: entrance fees and day-use cottages for visitors who aren’t staying overnight. Skip this if the resort has none.',
+        'table' => 'price_item', 'pk' => 'price_item_id', 'singular' => 'Entrance fee', 'order' => 'sort_order, item_name', 'optional' => true,
+        'fixed_category' => 'Entrance fee', 'where' => "category = 'Entrance fee'",
+        'intro' => 'Public entrance fees for day-use visitors. Skip this if the resort has none.',
         'fields' => [
-            ['name' => 'category',  'label' => 'Group', 'type' => 'select', 'required' => true, 'options' => ['Entrance fee', 'Cottage (day use)']],
             ['name' => 'item_name', 'label' => 'Name',  'type' => 'text',   'required' => true, 'max' => 80],
             ['name' => 'price',     'label' => 'Price', 'type' => 'number', 'required' => true, 'min' => 0, 'step' => '0.01'],
             ['name' => 'unit',      'label' => 'Per',   'type' => 'text',   'required' => true, 'max' => 40, 'default' => 'per person'],
             ['name' => 'note',      'label' => 'Note (shown under the name)', 'type' => 'text', 'max' => 160],
         ],
-        'cols' => [['Group', 'category'], ['Name', 'item_name'], ['Price', 'price', 'money'], ['Per', 'unit']],
+        'cols' => [['Name', 'item_name'], ['Price', 'price', 'money'], ['Per', 'unit']],
     ],
 ];
 
@@ -250,6 +263,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($L && $action === 'add') {
             $data = wiz_read($L['fields'], $_POST);
+            if (!empty($L['fixed_category'])) {
+                $data['category'] = $L['fixed_category'];
+            }
             if ($L['table'] === 'price_item') {
                 $data['sort_order'] = wiz_count($pdo, 'price_item', $rid) + 1;
             }
@@ -434,7 +450,8 @@ if ($step === 1):
 </section>
 
 <?php elseif ($L):
-    $stmt = $pdo->prepare('SELECT * FROM ' . $L['table'] . ' WHERE resort_id = ? ORDER BY ' . $L['order']);
+    $extraWhere = !empty($L['where']) ? (' AND ' . $L['where']) : '';
+    $stmt = $pdo->prepare('SELECT * FROM ' . $L['table'] . ' WHERE resort_id = ?' . $extraWhere . ' ORDER BY ' . $L['order']);
     $stmt->execute([$rid]);
     $items = $stmt->fetchAll(); ?>
 <section class="panel wiz-panel">
