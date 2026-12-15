@@ -490,6 +490,28 @@ function exclusive_options(PDO $pdo, string $in, string $out): array
     return $opts;
 }
 
+/** Find the next available check-in / check-out date pair for a stay length (searches up to 60 days ahead). */
+function next_vacant_dates(PDO $pdo, string $scope, int $id, string $fromIn, int $nights, int $needRooms = 1): ?array
+{
+    $nights = max(1, $nights);
+    $start  = max(today(), $fromIn);
+    for ($d = 1; $d <= 60; $d++) {
+        $candIn  = add_days($start, $d);
+        $candOut = add_days($candIn, $nights);
+        if ($scope === 'room_type') {
+            if (count(available_rooms($pdo, $candIn, $candOut, $id)) >= max(1, $needRooms)) {
+                return ['in' => $candIn, 'out' => $candOut];
+            }
+        } else {
+            $t = exclusive_target($pdo, $scope, $id, $candIn, $candOut);
+            if ($t && !empty($t['free'])) {
+                return ['in' => $candIn, 'out' => $candOut];
+            }
+        }
+    }
+    return null;
+}
+
 /** Write the room and pool lines of an exclusive booking. A flat nightly price is split across the rooms (cents balanced). */
 function save_exclusive_lines(PDO $pdo, int $reservationId, array $t): void
 {

@@ -262,9 +262,18 @@ if ($isEx) {
             <p class="muted"><?= h($kindLbl) ?> · <?= h(plural($n, $isPool ? 'day' : 'night')) ?> · <?= h(plural($guests, 'guest')) ?></p>
             <p class="rp-total-line">Total <strong class="rp-total"><?= h(money($rate * $n)) ?></strong></p>
           </div>
-        <?php else: ?>
+        <?php else:
+          $vac = ($guests <= $cap && !$isPool) ? next_vacant_dates($pdo, $scope, $id, $in, $n) : null;
+        ?>
           <div class="notice error rd-wide" role="alert">
             <?= h($ex['why'] ?: ($guests > $cap ? 'Holds up to ' . $cap . ' guests.' : 'Not available for those dates. Try other dates.')) ?>
+            <?php if ($vac):
+              $vacUrl = ru('room.php?scope=' . urlencode($scope) . ($scope !== 'Resort' ? '&id=' . $id : '') . '&in=' . urlencode($vac['in']) . '&out=' . urlencode($vac['out']) . '&adults=' . $guests);
+            ?>
+              <div style="margin-top:6px">
+                Next vacant: <a href="<?= h($vacUrl) ?>" style="font-weight:700;text-decoration:underline"><?= h(fdate($vac['in'])) ?> – <?= h(fdate($vac['out'])) ?></a> (<?= h(plural($n, 'night')) ?>)
+              </div>
+            <?php endif; ?>
           </div>
         <?php endif; ?>
 
@@ -785,7 +794,11 @@ site_start($type['type_name'], 'rooms', 'room-detail');
             <p class="muted"><?= h(plural($need, $noun)) ?> for <?= h(plural($n, 'night')) ?> · <?= h(plural($guests, 'guest')) ?></p>
             <p class="rp-total-line">Total <strong class="rp-total"><?= h(money((float)$type['base_rate'] * $n * $need)) ?></strong></p>
           </div>
-        <?php else: ?>
+        <?php else:
+          $vacType = ($need <= (int)$config['max_rooms_per_booking'])
+            ? next_vacant_dates($pdo, 'room_type', (int)$type['room_type_id'], $in, $n, max(1, $need))
+            : null;
+        ?>
           <div class="notice error rd-wide" role="alert">
             <?php if ($need > (int)$config['max_rooms_per_booking']): ?>
               Your group of <?= $guests ?> would need <?= h(plural($need, $noun)) ?>, more than the <?= (int)$config['max_rooms_per_booking'] ?> we take in one online booking. Try booking the whole place, or contact us.
@@ -793,6 +806,13 @@ site_start($type['type_name'], 'rooms', 'room-detail');
               Sorry, the <?= h($type['type_name']) ?> is fully booked for those dates. Try other dates, or look at another stay below.
             <?php else: ?>
               Your group of <?= $guests ?> needs <?= h(plural($need, $noun)) ?>, but only <?= h(plural($free, $noun)) ?> <?= $free === 1 ? 'is' : 'are' ?> free for those dates. Try other dates, or look at another stay below.
+            <?php endif; ?>
+            <?php if ($vacType):
+              $vacTypeUrl = ru('room.php?type=' . (int)$type['room_type_id'] . '&in=' . urlencode($vacType['in']) . '&out=' . urlencode($vacType['out']) . '&adults=' . $adults . '&children=' . $children);
+            ?>
+              <div style="margin-top:6px">
+                Next vacant: <a href="<?= h($vacTypeUrl) ?>" style="font-weight:700;text-decoration:underline"><?= h(fdate($vacType['in'])) ?> – <?= h(fdate($vacType['out'])) ?></a> (<?= h(plural($n, 'night')) ?>)
+              </div>
             <?php endif; ?>
           </div>
         <?php endif; ?>
