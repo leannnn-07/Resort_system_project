@@ -677,7 +677,6 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       <?php endif; ?>
 
       <div class="detail-triggers">
-        <button type="button" class="btn sm" data-form-open="manage-discount-modal"><?= ($hasDisc || $hasVouchers) ? 'Edit vouchers / discount' : 'Add voucher / discount' ?></button>
         <?php if ($hasDisc && $discSt === 'Rejected'): ?>
           <?php if ($isSeniorClaim): ?>
             <button type="button" class="btn sm" data-form-open="verify-senior-modal">Re-verify discount</button>
@@ -957,15 +956,6 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
         <input type="number" name="verified_senior_count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1" required>
       </label>
 
-      <?php if ($raCalc['needs_refund_or_credit']): ?>
-      <label><span>Overpayment Resolution (Downpayment paid <?= h(money($paid)) ?> exceeds discounted total by <?= h(money($raCalc['overpayment_amount'])) ?>)</span>
-        <select name="overpayment_resolution">
-          <option value="Cash Refund"<?= ($res['overpayment_resolution'] ?? '') === 'Cash Refund' ? ' selected' : '' ?>>Cash Refund at Front Desk (<?= h(money($raCalc['overpayment_amount'])) ?>)</option>
-          <option value="Consumable Resort Credit"<?= ($res['overpayment_resolution'] ?? '') === 'Consumable Resort Credit' ? ' selected' : '' ?>>Consumable Resort Credit (dining / add-ons)</option>
-        </select>
-      </label>
-      <?php endif; ?>
-
       <label><span>Verification Note <small class="muted">(optional)</small></span>
         <input type="text" name="discount_note" value="<?= h((string)($res['discount_note'] ?? '')) ?>" maxlength="255" placeholder="e.g. Verified over the counter upon arrival">
       </label>
@@ -1043,17 +1033,9 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
           <option value="PWD"<?= $curChoice === 'PWD' ? ' selected' : '' ?>>PWD Statutory Discount (20% off + 12% VAT-exempt pro-rated share)</option>
         </select>
       </label>
-      <div class="grid-form two-col">
-        <label><span>Verified Senior / PWD Count <small class="muted">(out of <?= $totalPax ?>)</small></span>
-          <input type="number" name="verified_senior_count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1">
-        </label>
-        <label><span>Overpayment Resolution <small class="muted">(if downpayment &gt; total)</small></span>
-          <select name="overpayment_resolution">
-            <option value="Cash Refund"<?= ($res['overpayment_resolution'] ?? '') === 'Cash Refund' ? ' selected' : '' ?>>Cash Refund</option>
-            <option value="Consumable Resort Credit"<?= ($res['overpayment_resolution'] ?? '') === 'Consumable Resort Credit' ? ' selected' : '' ?>>Consumable Resort Credit</option>
-          </select>
-        </label>
-      </div>
+      <label><span>Verified Senior / PWD Count <small class="muted">(out of <?= $totalPax ?>)</small></span>
+        <input type="number" name="verified_senior_count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1">
+      </label>
       <label><span>Approval note <small class="muted">(optional)</small></span>
         <input name="discount_note" value="<?= h((string)($res['discount_note'] ?? '')) ?>" maxlength="255" placeholder="e.g. Verified over the counter at front desk">
       </label>
@@ -1300,10 +1282,13 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
           <?php endif; ?>
         <?php else: ?>
           <div class="modal-actions" style="justify-content:space-between">
-            <button type="button" class="btn sm" data-modal-close>Close</button>
-            <?php if ($cfTotalSteps > 1): ?>
-              <button type="button" class="btn sm primary" data-cf-next>Next &rarr;</button>
-            <?php endif; ?>
+            <button type="button" class="btn sm" data-form-open="manage-discount-modal"><?= ($hasDisc || $hasVouchers) ? 'Edit vouchers / discount' : 'Add voucher / discount' ?></button>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="btn sm" data-modal-close>Close</button>
+              <?php if ($cfTotalSteps > 1): ?>
+                <button type="button" class="btn sm primary" data-cf-next>Next &rarr;</button>
+              <?php endif; ?>
+            </div>
           </div>
         <?php endif; ?>
       </div>
