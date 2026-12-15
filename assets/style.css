@@ -19537,3 +19537,7 @@ body.site.room-detail .rd-reviews-all { font-size: 14px; font-weight: 600; color
 body.site.room-detail .rd-reviews-all:hover { text-decoration: underline; }
 body.site.room-detail .rd-reviews-empty { margin: 4px 0 0; }
 body.site.room-detail .rd-reviews .review { background: var(--mg-surface, #ffffff); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 3px; }
+
+/* Centered logout bar at the bottom of the guest account page */
+body.site.account-page .acct-logout-bar { display: flex; justify-content: center; margin: 28px 0 8px; }
+body.site.account-page .acct-logout-bar .btn { min-width: 160px; }

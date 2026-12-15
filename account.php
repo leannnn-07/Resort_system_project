@@ -106,14 +106,13 @@ site_start('My account', 'account');
       <p class="muted"><?= h($guest['email']) ?><?= !empty($guest['phone']) ? ' · ' . h($guest['phone']) : '' ?></p>
     </div>
   </div>
+  <?php if ($staffLink = link_to_staff($pdo, (int)$guest['guest_id'])):
+      $switchLbl = $staffLink['resort_id'] === null ? 'Switch to super admin' : (($staffLink['access'] ?? '') === 'Admin' ? 'Switch to admin account' : 'Switch to staff account');
+  ?>
   <div class="head-actions">
-    <?php if ($staffLink = link_to_staff($pdo, (int)$guest['guest_id'])):
-        $switchLbl = $staffLink['resort_id'] === null ? 'Switch to super admin' : (($staffLink['access'] ?? '') === 'Admin' ? 'Switch to admin account' : 'Switch to staff account');
-    ?>
-      <form method="post" action="<?= h(ru('switch_staff.php')) ?>"><?= csrf_field() ?><button class="btn primary" type="submit"><?= h($switchLbl) ?></button></form>
-    <?php endif; ?>
-    <form method="post" action="<?= h(ru('logout.php')) ?>"><?= csrf_field() ?><button class="btn" type="submit" data-confirm="Are you sure you want to log out?" data-confirm-title="Log out" data-confirm-ok="Yes, log out">Log out</button></form>
+    <form method="post" action="<?= h(ru('switch_staff.php')) ?>"><?= csrf_field() ?><button class="btn primary" type="submit"><?= h($switchLbl) ?></button></form>
   </div>
+  <?php endif; ?>
 </section>
 
 <div class="acct-stats" aria-label="Booking overview">
@@ -425,6 +424,10 @@ foreach ($statModals as $sm):
       <div class="actions"><button class="btn primary" type="submit" data-confirm="Change your password now?" data-confirm-title="Change password" data-confirm-ok="Yes, change it">Update password</button></div>
     </form>
   </section>
+</div>
+
+<div class="acct-logout-bar">
+  <form method="post" action="<?= h(ru('logout.php')) ?>"><?= csrf_field() ?><button class="btn" type="submit" data-confirm="Are you sure you want to log out?" data-confirm-title="Log out" data-confirm-ok="Yes, log out">Log out</button></form>
 </div>
 
 <?php
