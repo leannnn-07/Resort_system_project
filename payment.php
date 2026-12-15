@@ -87,13 +87,18 @@ if (!$rr || (int)($rr['online_payment_enabled'] ?? 1) !== 1) {
 }
 
 // Compute combined payment summary across all payable stays in this payment.
-$payableStays    = [];
-$combinedTotal   = 0.0;
-$combinedReqDp   = 0.0;
-$combinedPaid    = 0.0;
-$unclaimedBal    = 0.0;
-$dpAmt           = 0.0;
-$anyAwaiting     = false;
+$payableStays       = [];
+$combinedTotal      = 0.0;
+$combinedReqDp      = 0.0;
+$combinedPaid       = 0.0;
+$unclaimedBal       = 0.0;
+$dpAmt              = 0.0;
+$anyAwaiting        = false;
+$estSeniorDiscTotal = 0.0;
+$estVerifiedTotal   = 0.0;
+$hasPendingSenior   = false;
+$pendingSeniorClaim = 0;
+$pendingSeniorPax   = 0;
 
 $lineStmt = $pdo->prepare(
     'SELECT t.type_name, COUNT(*) AS qty
@@ -133,6 +138,21 @@ foreach ($resList as $r) {
     $combinedPaid  = round($combinedPaid + $sum['paid'], 2);
     $unclaimedBal  = round($unclaimedBal + $sUnclaimed, 2);
     $dpAmt         = round($dpAmt + $sDpRem, 2);
+
+    $rDiscType = (string)($r['discount_type'] ?? '');
+    $rDiscStat = (string)($r['discount_status'] ?? 'None');
+    if ($rDiscStat === 'Pending' && in_array($rDiscType, ['Senior', 'PWD'], true)) {
+        $hasPendingSenior   = true;
+        $pax                = max(1, (int)($r['num_guests'] ?? 1));
+        $srClaim            = max(1, min($pax, (int)($r['claimed_senior_count'] ?? 1)));
+        $ra                 = calculate_ra9994_discount((float)$r['total_amount'], $pax, $srClaim, 0.0);
+        $estSeniorDiscTotal = round($estSeniorDiscTotal + $ra['total_savings'], 2);
+        $estVerifiedTotal   = round($estVerifiedTotal + $ra['final_discounted_total'], 2);
+        $pendingSeniorClaim += $srClaim;
+        $pendingSeniorPax   += $pax;
+    } else {
+        $estVerifiedTotal   = round($estVerifiedTotal + (float)$r['total_amount'], 2);
+    }
 }
 
 if (!$payableStays || $unclaimedBal <= 0.004) {
@@ -403,6 +423,12 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
     <?php endif; ?>
     <dl class="facts totals">
       <dt>Total</dt><dd class="num strong"><?= h(money($combinedTotal)) ?></dd>
+      <?php if ($hasPendingSenior && $estSeniorDiscTotal > 0.004): ?>
+        <dt>Est. Senior / PWD discount <small class="muted">(<?= $pendingSeniorClaim ?>/<?= $pendingSeniorPax ?> IDs · pending check-in)</small></dt>
+        <dd class="num">−<?= h(money($estSeniorDiscTotal)) ?></dd>
+        <dt><strong>If all IDs verified at check-in</strong></dt>
+        <dd class="num strong" style="color:var(--mg-reef, #065a6b)"><?= h(money($estVerifiedTotal)) ?></dd>
+      <?php endif; ?>
       <?php if ($combinedPaid > 0.004): ?>
         <dt>Already paid</dt><dd class="num"><?= h(money($combinedPaid)) ?></dd>
       <?php endif; ?>
@@ -416,6 +442,12 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
         <span>Balance after</span>
         <span id="sum-bal-after"><?= h(money(max(0, round($unclaimedBal - $payingNowAmt, 2)))) ?></span>
       </div>
+      <?php if ($hasPendingSenior && $estSeniorDiscTotal > 0.004): ?>
+      <div class="sum-hi-sub" style="margin-top:4px;padding-top:6px;border-top:1px dashed var(--mg-line, #e2e8f0)">
+        <span>Est. refund/credit once IDs verified</span>
+        <strong><?= h(money($estSeniorDiscTotal)) ?></strong>
+      </div>
+      <?php endif; ?>
     </div>
   </aside>
 </div>
