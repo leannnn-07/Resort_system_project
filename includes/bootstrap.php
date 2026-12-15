@@ -894,7 +894,7 @@ function reservation_gross_subtotal(PDO $pdo, int $reservationId): float
               * DATEDIFF(r.check_out_date, r.check_in_date)
           + (SELECT COALESCE(SUM(rc.cottage_rate * rc.quantity + rc.entrance_total), 0) FROM reservation_cottage rc WHERE rc.reservation_id = r.reservation_id)
           + (SELECT COALESCE(SUM(rs.price_charged), 0) FROM reservation_service rs WHERE rs.reservation_id = r.reservation_id)
-          + (CASE WHEN r.booking_scope = 'Building' AND r.building_id IS NOT NULL
+          + (CASE WHEN r.booking_scope = \'Building\' AND r.building_id IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM reservation_room rr2 WHERE rr2.reservation_id = r.reservation_id)
                   THEN COALESCE((SELECT b.exclusive_rate FROM building b WHERE b.building_id = r.building_id), 0)
                        * GREATEST(1, DATEDIFF(r.check_out_date, r.check_in_date))
