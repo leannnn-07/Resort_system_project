@@ -233,10 +233,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sPax   = max(1, (int)($ps['num_guests'] ?? 1));
                     $sClaim = min($sPax, $claimedSeniors);
                     apply_reservation_discount_data($pdo, $sRid, [
-                        'discount_type'        => $discountChoice,
-                        'discount_label'       => $discountChoice === 'PWD' ? 'PWD Discount (20%)' : 'Senior Citizen Discount (RA 9994)',
-                        'discount_percent'     => STATUTORY_DISCOUNT_PERCENT,
-                        'claimed_senior_count' => $sClaim,
+                        'type'                       => $discountChoice,
+                        'label'                      => $discountChoice === 'PWD' ? 'PWD Discount (20%)' : 'Senior Citizen Discount (RA 9994)',
+                        'percent'                    => STATUTORY_DISCOUNT_PERCENT,
+                        'status'                     => 'Pending',
+                        'offer_id'                   => null,
+                        'has_senior_claim'           => 1,
+                        'claimed_senior_count'       => $sClaim,
+                        'senior_verification_status' => 'pending',
                     ]);
                 } else {
                     $pdo->prepare("UPDATE reservation SET discount_type = NULL, discount_label = NULL, discount_percent = 0.00, discount_amount = 0.00, discount_status = 'None', has_senior_claim = 0, claimed_senior_count = 0, verified_senior_count = 0, senior_verification_status = 'none', vat_exempt_sales = 0.00, senior_discount_amount = 0.00 WHERE reservation_id = ?")
