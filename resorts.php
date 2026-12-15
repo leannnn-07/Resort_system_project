@@ -82,10 +82,21 @@ $children = 0;
 
 site_start('Book a resort in Zamboanga City', 'all', 'platform');
 
-// Build hero slideshow only on the unfiltered directory view; filtered searches jump straight to clean results.
+// Build hero slideshow on the unfiltered directory view: up to 4 background photos of the top-rated resorts.
 $heroSlides = [];
 if (!$isFiltered):
-foreach ($resorts as $r) {
+$topForHero = $resorts;
+usort($topForHero, function ($a, $b) use ($allStats) {
+    $x = $allStats[(int)$a['resort_id']]['avg'] ?? null;
+    $y = $allStats[(int)$b['resort_id']]['avg'] ?? null;
+    if (($x === null) !== ($y === null)) { return $x === null ? 1 : -1; }
+    if ($x !== $y) { return $y <=> $x; }
+    $cx = $allStats[(int)$a['resort_id']]['count'] ?? 0;
+    $cy = $allStats[(int)$b['resort_id']]['count'] ?? 0;
+    if ($cx !== $cy) { return $cy <=> $cx; }
+    return strcasecmp($a['name'], $b['name']);
+});
+foreach ($topForHero as $r) {
     $hf = (string)($r['hero_image'] ?? '');
     if ($hf !== '' && preg_match('#^[a-z0-9_\-]+(/[a-z0-9_\-.]+)?\.(jpe?g|png|webp)$#i', $hf) && is_file(__DIR__ . '/assets/' . $hf)) {
         $heroSlides[] = [
@@ -95,37 +106,8 @@ foreach ($resorts as $r) {
             'href'     => 'landing.php?r=' . rawurlencode((string)$r['slug']),
         ];
     }
-    if (count($heroSlides) >= 5) {
+    if (count($heroSlides) >= 4) {
         break;
-    }
-}
-if (count($heroSlides) < 5) {
-    try {
-        $gStmt = $pdo->query(
-            "SELECT rp.resort_id, rp.file_name, rp.caption, r.name, r.slug, r.location
-               FROM resort_photo rp
-               JOIN resort r ON r.resort_id = rp.resort_id
-              WHERE r.is_active = 1
-              ORDER BY rp.sort_order, rp.photo_id
-              LIMIT 12"
-        );
-        foreach ($gStmt->fetchAll() as $gp) {
-            if (count($heroSlides) >= 5) {
-                break;
-            }
-            $fn = basename((string)$gp['file_name']);
-            $rel = 'uploads/gallery/' . (int)$gp['resort_id'] . '/' . $fn;
-            if ($fn !== '' && is_file(__DIR__ . '/' . $rel)) {
-                $heroSlides[] = [
-                    'url'      => $rel . '?v=' . filemtime(__DIR__ . '/' . $rel),
-                    'name'     => (string)$gp['name'],
-                    'location' => (string)($gp['caption'] ?: address_short((string)($gp['location'] ?? ''), (string)($gp['province'] ?? ''))),
-                    'href'     => 'landing.php?r=' . rawurlencode((string)$gp['slug']),
-                ];
-            }
-        }
-    } catch (Throwable $e) {
-        // Gallery table optional
     }
 }
 if (!$heroSlides && is_file(__DIR__ . '/assets/landing.jpg')) {
