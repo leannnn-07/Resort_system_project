@@ -95,7 +95,7 @@ $unclaimedBal       = 0.0;
 $dpAmt              = 0.0;
 $anyAwaiting        = false;
 $estSeniorDiscTotal = 0.0;
-$estVerifiedTotal   = 0.0;
+$origBeforeDiscTot  = 0.0;
 $hasPendingSenior   = false;
 $pendingSeniorClaim = 0;
 $pendingSeniorPax   = 0;
@@ -141,17 +141,17 @@ foreach ($resList as $r) {
 
     $rDiscType = (string)($r['discount_type'] ?? '');
     $rDiscStat = (string)($r['discount_status'] ?? 'None');
-    if ($rDiscStat === 'Pending' && in_array($rDiscType, ['Senior', 'PWD'], true)) {
+    $rDiscAmt  = (float)($r['discount_amount'] ?? 0);
+    if ($rDiscStat === 'Pending' && in_array($rDiscType, ['Senior', 'PWD'], true) && $rDiscAmt > 0.004) {
         $hasPendingSenior   = true;
         $pax                = max(1, (int)($r['num_guests'] ?? 1));
         $srClaim            = max(1, min($pax, (int)($r['claimed_senior_count'] ?? 1)));
-        $ra                 = calculate_ra9994_discount((float)$r['total_amount'], $pax, $srClaim, 0.0);
-        $estSeniorDiscTotal = round($estSeniorDiscTotal + $ra['total_savings'], 2);
-        $estVerifiedTotal   = round($estVerifiedTotal + $ra['final_discounted_total'], 2);
+        $estSeniorDiscTotal = round($estSeniorDiscTotal + $rDiscAmt, 2);
+        $origBeforeDiscTot  = round($origBeforeDiscTot + (float)$r['total_amount'] + $rDiscAmt, 2);
         $pendingSeniorClaim += $srClaim;
         $pendingSeniorPax   += $pax;
     } else {
-        $estVerifiedTotal   = round($estVerifiedTotal + (float)$r['total_amount'], 2);
+        $origBeforeDiscTot  = round($origBeforeDiscTot + (float)$r['total_amount'], 2);
     }
 }
 
@@ -172,10 +172,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && !$_FILES && (int)($_SERV
 }
 
 $enabledMethods = payment_enabled_methods();
-$dpPct          = 100;
-$hasDpChoice    = false;
+$dpPct          = (int)($rr['downpayment_percent'] ?? 50);
+$hasDpChoice    = $dpAmt > 0.004 && $unclaimedBal > $dpAmt + 0.004;
 
-$payPlan   = 'full';
+$payPlan   = $hasDpChoice ? 'downpayment' : 'full';
 $payMethod = $enabledMethods[0] ?? 'gcash';
 $refNo     = '';
 $sender    = trim($firstRes['first_name'] . ' ' . $firstRes['last_name']);
@@ -422,12 +422,14 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
       </dl>
     <?php endif; ?>
     <dl class="facts totals">
-      <dt>Total</dt><dd class="num strong"><?= h(money($combinedTotal)) ?></dd>
       <?php if ($hasPendingSenior && $estSeniorDiscTotal > 0.004): ?>
-        <dt>Est. Senior / PWD discount <small class="muted">(<?= $pendingSeniorClaim ?>/<?= $pendingSeniorPax ?> IDs · pending check-in)</small></dt>
+        <dt>Original total</dt><dd class="num"><?= h(money($origBeforeDiscTot)) ?></dd>
+        <dt>Senior / PWD discount <small class="muted">(<?= $pendingSeniorClaim ?>/<?= $pendingSeniorPax ?> IDs · verify at counter)</small></dt>
         <dd class="num">−<?= h(money($estSeniorDiscTotal)) ?></dd>
-        <dt><strong>If all IDs verified at check-in</strong></dt>
-        <dd class="num strong" style="color:var(--mg-reef, #065a6b)"><?= h(money($estVerifiedTotal)) ?></dd>
+      <?php endif; ?>
+      <dt>Total</dt><dd class="num strong"><?= h(money($combinedTotal)) ?></dd>
+      <?php if ($combinedReqDp > 0.004): ?>
+        <dt>Required downpayment</dt><dd class="num"><?= h(money($combinedReqDp)) ?></dd>
       <?php endif; ?>
       <?php if ($combinedPaid > 0.004): ?>
         <dt>Already paid</dt><dd class="num"><?= h(money($combinedPaid)) ?></dd>
@@ -443,10 +445,9 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
         <span id="sum-bal-after"><?= h(money(max(0, round($unclaimedBal - $payingNowAmt, 2)))) ?></span>
       </div>
       <?php if ($hasPendingSenior && $estSeniorDiscTotal > 0.004): ?>
-      <div class="sum-hi-sub" style="margin-top:4px;padding-top:6px;border-top:1px dashed var(--mg-line, #e2e8f0)">
-        <span>Est. refund/credit once IDs verified</span>
-        <strong><?= h(money($estSeniorDiscTotal)) ?></strong>
-      </div>
+      <p class="muted" style="margin:6px 0 0;padding-top:6px;border-top:1px dashed var(--mg-line, #e2e8f0);font-size:12px">
+        IDs are verified at the resort counter. If invalid or not presented, total reverts to <?= h(money($origBeforeDiscTot)) ?>.
+      </p>
       <?php endif; ?>
     </div>
   </aside>

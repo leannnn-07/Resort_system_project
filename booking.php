@@ -191,9 +191,11 @@ foreach (array_reverse($payments) as $pp) {
 $next = match ($res['status']) {
     'Pending'     => $paySum['awaiting_verification']
         ? 'Payment submitted (' . money($paySum['pending']) . ') — waiting for staff verification.'
-        : ($paySum['needs_downpayment']
-            ? 'Pay ' . money($balance) . ' in full via GCash or Maya to confirm your booking.'
-            : 'Request received — full payment is required for approval.'),
+        : ($paySum['downpayment_only']
+            ? 'Downpayment paid (' . money($paid) . '). Remaining balance of ' . money($balance) . ' must be paid in full before approval.'
+            : ($paySum['needs_downpayment']
+                ? 'Send ' . money($paySum['downpayment_remaining']) . ' via GCash or Maya to confirm your booking.'
+                : 'Request received — full payment is required for approval.')),
     'Confirmed'   => 'Your stay is confirmed.',
     'Checked-in'  => 'You are checked in. Enjoy your stay.',
     'Checked-out' => 'Thank you for staying with us.',
@@ -232,12 +234,13 @@ if ($justBooked) {
 <p class="stay-line"><?= h($next) ?></p>
 
 <?php if (($paySum['needs_downpayment'] || ($paySum['downpayment_only'] && !$paySum['awaiting_verification'])) && !empty($config['online_payment_enabled'])):
-    $payNowTarget = $balance;
+    $isBalOnly = $paySum['downpayment_only'];
+    $payNowTarget = $isBalOnly ? $balance : $paySum['downpayment_remaining'];
 ?>
 <section class="panel stack pay-banner no-print" id="pay">
   <div class="panel-head">
-    <h2>Pay <?= h(money($payNowTarget)) ?> to confirm</h2>
-    <span class="badge pending">Full payment required</span>
+    <h2><?= $isBalOnly ? 'Pay remaining ' . h(money($payNowTarget)) . ' for full approval' : 'Pay ' . h(money($payNowTarget)) . ' to reserve' ?></h2>
+    <span class="badge <?= $isBalOnly ? 'dp-paid' : 'pending' ?>"><?= $isBalOnly ? 'Downpayment paid' : 'Downpayment required' ?></span>
   </div>
   <?php if ($lastRejected): ?>
     <div class="notice error" role="alert">
@@ -246,7 +249,7 @@ if ($justBooked) {
   <?php endif; ?>
   <?= payment_accounts_box() ?>
   <div class="actions">
-    <a class="btn primary" href="payment.php?ref=<?= urlencode($ref) ?>">Upload screenshot &amp; reference no. →</a>
+    <a class="btn primary" href="payment.php?ref=<?= urlencode($ref) ?>"><?= $isBalOnly ? 'Pay remaining balance (GCash / Maya) →' : 'Upload screenshot &amp; reference no. →' ?></a>
   </div>
 </section>
 <?php endif; ?>
@@ -319,7 +322,7 @@ if ($justBooked) {
             <?= $discSt === 'Approved' ? 'Verified' : ($discSt === 'Rejected' ? 'Rejected' : 'Verify at resort') ?>
           </span>
         </dt>
-        <dd class="num"><?= $discSt === 'Approved' ? '−' . h(money($discAmt)) : '<span class="muted">Est. −' . h(money($raCalc['total_savings'])) . '</span>' ?></dd>
+        <dd class="num"><?= $discSt === 'Rejected' ? '<span class="muted">₱0.00 (reverted)</span>' : '−' . h(money($discAmt)) ?></dd>
       <?php endif; ?>
       <dt>Total</dt><dd class="num strong"><?= h(money($res['total_amount'])) ?></dd>
       <dt>Paid<?= $paySum['pending'] > 0.004 ? ' <span class="badge pending">+' . h(money($paySum['pending'])) . ' pending</span>' : '' ?></dt>
@@ -355,6 +358,10 @@ if ($justBooked) {
             <dt>12% VAT</dt>
             <dd class="num"><?= h(money($raCalc['vat_amount'])) ?></dd>
           <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($paySum['required_downpayment'] > 0.004): ?>
+          <dt>Required downpayment</dt>
+          <dd class="num"><?= h(money($paySum['required_downpayment'])) ?><?= $paySum['downpayment_met'] ? ' <span class="badge confirmed">Met</span>' : '' ?></dd>
         <?php endif; ?>
         <?php if ($res['status'] === 'Cancelled' && (float)($res['cancellation_fee'] ?? 0) > 0.004): ?>
           <dt>Cancellation fee</dt>

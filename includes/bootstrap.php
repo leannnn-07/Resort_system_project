@@ -661,7 +661,7 @@ function resort_apply(array $r): void
     $config['cancellation_fee_percent'] = max(0, min(100, (int)($r['cancellation_fee_percent'] ?? 0)));
     $config['allow_cancellation'] = (int)($r['allow_cancellation'] ?? 1) === 1;
     $config['online_payment_enabled'] = (int)($r['online_payment_enabled'] ?? 1) === 1;
-    $config['downpayment_percent'] = $config['online_payment_enabled'] ? 100 : 0;
+    $config['downpayment_percent'] = max(0, min(100, (int)($r['downpayment_percent'] ?? 50)));
     $config['gcash_name']   = (string)($r['gcash_name'] ?? '');
     $config['gcash_number'] = (string)($r['gcash_number'] ?? '');
     $config['gcash_qr']     = (string)($r['gcash_qr'] ?? '');
@@ -1023,15 +1023,17 @@ function recalc_total(PDO $pdo, int $reservationId): void
     $paidSoFar   = amount_paid($pdo, $reservationId);
 
     if ($hasSrClaim) {
-        $claimedCnt  = max(1, min($totalGuests, (int)($row['claimed_senior_count'] ?: 1)));
-        $verifiedCnt = ($srStatus === 'verified' || $discStatus === 'Approved')
-            ? max(1, min($totalGuests, (int)($row['verified_senior_count'] ?: $claimedCnt)))
-            : 0;
-        $calc = calculate_ra9994_discount($afterVouchers, $totalGuests, $verifiedCnt, $paidSoFar);
-        // Estimate for pending display
-        $estCalc = calculate_ra9994_discount($afterVouchers, $totalGuests, $claimedCnt, $paidSoFar);
-        $net     = $verifiedCnt > 0 ? $calc['final_discounted_total'] : $afterVouchers;
-        $discAmt = $verifiedCnt > 0 ? $calc['total_savings'] : $estCalc['total_savings'];
+        $claimedCnt   = max(1, min($totalGuests, (int)($row['claimed_senior_count'] ?: 1)));
+        $isRejected   = ($srStatus === 'rejected' || $discStatus === 'Rejected');
+        $isVerified   = ($srStatus === 'verified' || $discStatus === 'Approved');
+        $effectiveCnt = $isRejected
+            ? 0
+            : ($isVerified
+                ? max(1, min($totalGuests, (int)($row['verified_senior_count'] ?: $claimedCnt)))
+                : $claimedCnt);
+        $calc    = calculate_ra9994_discount($afterVouchers, $totalGuests, $effectiveCnt, $paidSoFar);
+        $net     = $effectiveCnt > 0 ? $calc['final_discounted_total'] : $afterVouchers;
+        $discAmt = $effectiveCnt > 0 ? $calc['total_savings'] : 0.0;
 
         $pdo->prepare(
             'UPDATE reservation
@@ -1063,7 +1065,7 @@ function recalc_total(PDO $pdo, int $reservationId): void
         $discAmt = ($pct > 0 && in_array($discStatus, ['Pending', 'Approved'], true))
             ? round($afterVouchers * $pct / 100, 2)
             : 0.0;
-        $net     = ($discStatus === 'Approved') ? round(max(0.0, $afterVouchers - $discAmt), 2) : $afterVouchers;
+        $net     = in_array($discStatus, ['Pending', 'Approved'], true) ? round(max(0.0, $afterVouchers - $discAmt), 2) : $afterVouchers;
         $vatable = round($net / 1.12, 2);
         $vatAmt  = round($net - $vatable, 2);
         $overpay = ($paidSoFar > $net + 0.004) ? round($paidSoFar - $net, 2) : 0.0;
@@ -1083,13 +1085,14 @@ function recalc_total(PDO $pdo, int $reservationId): void
         )->execute([$rvAmt, $pvAmt, $discAmt, $vatable, $vatAmt, $overpay, $net, $reservationId]);
     }
 
-    // Online payment requires 100% of the post-voucher total ($afterVouchers), before unverified OTC discounts.
+    // Online downpayment uses the discounted total ($net), and reverts automatically if counter ID verification fails.
     if (!empty($row['resort_id']) && (float)($row['required_downpayment'] ?? 0) > 0) {
-        $rStmt = $pdo->prepare('SELECT online_payment_enabled FROM resort WHERE resort_id = ?');
+        $rStmt = $pdo->prepare('SELECT online_payment_enabled, downpayment_percent FROM resort WHERE resort_id = ?');
         $rStmt->execute([(int)$row['resort_id']]);
         if ($rRow = $rStmt->fetch()) {
             $on    = (int)($rRow['online_payment_enabled'] ?? 1) === 1;
-            $reqDp = $on ? $afterVouchers : 0.0;
+            $dpP   = $on ? max(0, min(100, (int)($rRow['downpayment_percent'] ?? 50))) : 0;
+            $reqDp = ($on && $dpP > 0) ? ($dpP >= 100 ? $net : round($net * $dpP / 100, 2)) : 0.0;
             $pdo->prepare('UPDATE reservation SET required_downpayment = ? WHERE reservation_id = ?')
                 ->execute([$reqDp, $reservationId]);
         }

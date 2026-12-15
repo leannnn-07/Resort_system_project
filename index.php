@@ -394,7 +394,7 @@ site_start('Book Zamboanga City Beach Resorts & Cottages', 'home', 'home-lp blee
         <span class="mg-num" aria-hidden="true">02</span>
         <div>
           <h3>Transfer via GCash or Maya</h3>
-          <p>Pay securely in full directly to the resort’s GCash or Maya account, then upload your receipt screenshot.</p>
+          <p>Pay a downpayment to hold your date or settle in full directly to the resort’s account, then upload your receipt screenshot.</p>
         </div>
       </li>
       <li class="mg-ledger-item">

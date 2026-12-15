@@ -930,15 +930,12 @@ function create_booking_rows(PDO $pdo, array $d): array
         }
         recalc_total($pdo, $reservationId);
 
-        // Snapshot required downpayment from subtotal after validated vouchers, BEFORE unverified OTC discounts.
-        $grossSubtotal = reservation_gross_subtotal($pdo, $reservationId);
-        $vDedStmt = $pdo->prepare('SELECT total_amount, COALESCE(resort_voucher_amount, 0) + COALESCE(platform_voucher_amount, 0) AS v_ded FROM reservation WHERE reservation_id = ?');
+        // Snapshot required downpayment from the discounted total (including claimed Senior/PWD); reverts if counter ID check fails.
+        $vDedStmt = $pdo->prepare('SELECT total_amount FROM reservation WHERE reservation_id = ?');
         $vDedStmt->execute([$reservationId]);
-        $vDedRow     = $vDedStmt->fetch() ?: ['total_amount' => 0, 'v_ded' => 0];
-        $totalAmount = (float)$vDedRow['total_amount'];
-        $baseForDp   = round(max(0.0, $grossSubtotal - (float)$vDedRow['v_ded']), 2);
+        $totalAmount = (float)($vDedStmt->fetchColumn() ?: 0.0);
         $payRules    = resort_payment_rules();
-        $reqDp       = $payRules['enabled'] ? calc_downpayment($baseForDp, $payRules['downpayment_percent']) : 0.0;
+        $reqDp       = $payRules['enabled'] ? calc_downpayment($totalAmount, $payRules['downpayment_percent']) : 0.0;
         $pdo->prepare('UPDATE reservation SET required_downpayment = ? WHERE reservation_id = ?')
             ->execute([$reqDp, $reservationId]);
 

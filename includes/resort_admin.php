@@ -93,7 +93,11 @@ function resort_read_post(array $post): array
     $d['cancellation_fee_percent'] = (int)$cfee;
     $d['allow_cancellation'] = (string)($post['allow_cancellation'] ?? '1') === '0' ? 0 : 1;
     $d['online_payment_enabled'] = (string)($post['online_payment_enabled'] ?? '1') === '0' ? 0 : 1;
-    $d['downpayment_percent'] = $d['online_payment_enabled'] ? 100 : 0;
+    $dp = trim((string)($post['downpayment_percent'] ?? '50'));
+    if (!ctype_digit($dp) || (int)$dp < 0 || (int)$dp > 100) {
+        throw new RuntimeException('Required downpayment percentage must be a whole number from 0 to 100.');
+    }
+    $d['downpayment_percent'] = (int)$dp;
     foreach (['gcash_name' => 100, 'gcash_number' => 30, 'maya_name' => 100, 'maya_number' => 30] as $pk => $pmax) {
         $pv = trim((string)($post[$pk] ?? ''));
         if (mb_strlen($pv) > $pmax) {
@@ -388,7 +392,7 @@ function resort_cancel_fields(array $r, callable $v): void
     <?php
 }
 
-/** GCash & Maya online payment settings (per resort). */
+/** GCash & Maya downpayment settings (per resort). */
 function resort_payment_fields(array $r, callable $v): void
 {
     $payOn = (int)($r['online_payment_enabled'] ?? 1) === 1;
@@ -396,7 +400,10 @@ function resort_payment_fields(array $r, callable $v): void
     <fieldset class="cancel-terms wide">
       <legend>GCash &amp; Maya payments</legend>
       <input type="hidden" name="online_payment_enabled" value="0">
-      <label class="check"><input type="checkbox" name="online_payment_enabled" value="1" data-pay-switch<?= $payOn ? ' checked' : '' ?>><span>Accept full online payment via GCash &amp; Maya</span></label>
+      <label class="check"><input type="checkbox" name="online_payment_enabled" value="1" data-pay-switch<?= $payOn ? ' checked' : '' ?>><span>Accept GCash &amp; Maya downpayments</span></label>
+      <label class="cancel-days"><span>Required downpayment (%)</span>
+        <input type="number" name="downpayment_percent" value="<?= $v('downpayment_percent', '50') ?>" min="0" max="100" step="1" placeholder="e.g. 50 (0 = none, 100 = full)">
+      </label>
       <div class="grid-form">
         <label><span>GCash account name</span><input name="gcash_name" value="<?= $v('gcash_name') ?>" maxlength="100" placeholder="Account holder / Resort name"></label>
         <label><span>GCash number</span><input name="gcash_number" value="<?= $v('gcash_number') ?>" maxlength="30" placeholder="0917 123 4567"></label>

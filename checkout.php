@@ -455,11 +455,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     apply_reservation_vouchers($pdo, $editId, $resortVoucher, $platformVoucher);
                     apply_reservation_discount_data($pdo, $editId, $discountData);
                     recalc_total($pdo, $editId);
-                    $grossSub = reservation_gross_subtotal($pdo, $editId);
-                    $vDedRowStmt = $pdo->prepare('SELECT COALESCE(resort_voucher_amount, 0) + COALESCE(platform_voucher_amount, 0) FROM reservation WHERE reservation_id = ?');
-                    $vDedRowStmt->execute([$editId]);
-                    $baseForDp = round(max(0.0, $grossSub - (float)$vDedRowStmt->fetchColumn()), 2);
-                    $newReqDp  = $onlinePayOn ? calc_downpayment($baseForDp, $dpPct) : 0.0;
+                    $totRowStmt = $pdo->prepare('SELECT total_amount FROM reservation WHERE reservation_id = ?');
+                    $totRowStmt->execute([$editId]);
+                    $newReqDp  = $onlinePayOn ? calc_downpayment((float)($totRowStmt->fetchColumn() ?: 0.0), $dpPct) : 0.0;
                     $pdo->prepare('UPDATE reservation SET required_downpayment = ? WHERE reservation_id = ?')
                         ->execute([$newReqDp, $editId]);
                     $pdo->commit();
@@ -794,7 +792,7 @@ site_start('Your details', 'rooms');
       <label class="check terms" style="margin:0">
         <input type="checkbox" name="terms" value="1" <?= ($isEdit || !empty($_POST['terms'])) ? 'checked' : '' ?> required>
         <span><?= $needsOnlinePay
-          ? 'I agree to pay the full amount via GCash or Maya on the next step.'
+          ? ($dpPct >= 100 ? 'I agree to pay the full amount via GCash or Maya on the next step.' : 'I agree to the ' . $dpPct . '% GCash/Maya downpayment on the next step.')
           : 'I accept the booking terms.' ?> <?= $config['allow_cancellation'] ? 'Free cancellation up to ' . h(plural((int)$config['free_cancel_days'], 'day')) . ' before check-in.' : 'Contact the resort to cancel.' ?><?= !empty($config['cancellation_fee_percent']) ? ' A ' . (int)$config['cancellation_fee_percent'] . '% cancellation fee applies per resort policy.' : '' ?></span>
       </label>
     </div>
@@ -858,7 +856,7 @@ site_start('Your details', 'rooms');
     <?php if ($needsOnlinePay): ?>
     <div class="sum-highlight">
       <div class="sum-hi-row">
-        <span>Full payment (next step)</span>
+        <span><?= $dpPct >= 100 ? 'Full payment (next step)' : 'Next step (' . $dpPct . '% downpayment)' ?></span>
         <strong id="due-now"><?= h(money($initDp)) ?></strong>
       </div>
       <div class="sum-hi-sub">
@@ -1045,12 +1043,10 @@ site_start('Your details', 'rooms');
     }
 
     if (needsDp && dueNowEl && dueResEl) {
-      var dpAmt = dpPct >= 100 ? afterVouchers : Math.round(afterVouchers * dpPct) / 100;
+      var dpAmt = dpPct >= 100 ? netTotal : Math.round(netTotal * dpPct) / 100;
       dueNowEl.textContent = fmt(dpAmt);
-      var balAfterApproval = Math.round((netTotal - dpAmt) * 100) / 100;
-      dueResEl.textContent = balAfterApproval < -0.004
-        ? (fmt(0) + ' (' + fmt(Math.abs(balAfterApproval)) + ' refund/credit at check-in)')
-        : fmt(Math.max(0, balAfterApproval));
+      var balAfterApproval = Math.max(0, Math.round((netTotal - dpAmt) * 100) / 100);
+      dueResEl.textContent = fmt(balAfterApproval);
     }
   }
   rows.forEach(function (row) {

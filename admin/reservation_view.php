@@ -588,7 +588,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
             <?= $discSt === 'Approved' ? 'Verified' : ($discSt === 'Rejected' ? 'Rejected' : 'Pending check') ?>
           </span>
         </dt>
-        <dd class="num"><?= $discSt === 'Approved' ? '−' . h(money($discAmt)) : '<span class="muted">Est. −' . h(money($raCalc['total_savings'])) . '</span>' ?></dd>
+        <dd class="num"><?= $discSt === 'Rejected' ? '<span class="muted">₱0.00 (reverted)</span>' : '−' . h(money($discAmt)) ?></dd>
       <?php endif; ?>
       <dt>Total due</dt><dd class="num strong"><?= h(money($res['total_amount'])) ?></dd>
       <dt>Paid</dt><dd class="num"><?= h(money($paid)) ?></dd>
@@ -620,6 +620,10 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
             <dt>12% VAT</dt>
             <dd class="num"><?= h(money($raCalc['vat_amount'])) ?></dd>
           <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($paySum['required_downpayment'] > 0.004): ?>
+          <dt>Required downpayment</dt>
+          <dd class="num"><?= h(money($paySum['required_downpayment'])) ?> <?= $paySum['downpayment_met'] ? '<span class="badge confirmed">Met</span>' : '<span class="badge pending">Unpaid</span>' ?></dd>
         <?php endif; ?>
         <?php if ($res['status'] === 'Cancelled' && (float)($res['cancellation_fee'] ?? 0) > 0.004): ?>
           <dt>Cancellation fee</dt>
