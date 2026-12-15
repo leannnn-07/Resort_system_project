@@ -794,8 +794,8 @@ site_start('Your details', 'rooms');
       <label class="check terms" style="margin:0">
         <input type="checkbox" name="terms" value="1" <?= ($isEdit || !empty($_POST['terms'])) ? 'checked' : '' ?> required>
         <span><?= $needsOnlinePay
-          ? 'I agree to the ' . $dpPct . '% GCash/Maya downpayment on the next step.'
-          : 'I accept the booking terms.' ?> <?= $config['allow_cancellation'] ? 'Free cancellation up to ' . h(plural((int)$config['free_cancel_days'], 'day')) . ' before check-in.' : 'Contact the resort to cancel.' ?></span>
+          ? 'I agree to pay the full amount via GCash or Maya on the next step.'
+          : 'I accept the booking terms.' ?> <?= $config['allow_cancellation'] ? 'Free cancellation up to ' . h(plural((int)$config['free_cancel_days'], 'day')) . ' before check-in.' : 'Contact the resort to cancel.' ?><?= !empty($config['cancellation_fee_percent']) ? ' A ' . (int)$config['cancellation_fee_percent'] . '% cancellation fee applies per resort policy.' : '' ?></span>
       </label>
     </div>
 
@@ -858,7 +858,7 @@ site_start('Your details', 'rooms');
     <?php if ($needsOnlinePay): ?>
     <div class="sum-highlight">
       <div class="sum-hi-row">
-        <span>Next step (<?= $dpPct ?>% downpayment)</span>
+        <span>Full payment (next step)</span>
         <strong id="due-now"><?= h(money($initDp)) ?></strong>
       </div>
       <div class="sum-hi-sub">

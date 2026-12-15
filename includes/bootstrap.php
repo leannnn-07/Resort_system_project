@@ -77,13 +77,19 @@ try {
        . 'Check <code>config.php</code> and make sure you imported <code>database/schema.sql</code>.</p>');
 }
 
-// Older databases: add the resort's "allow online cancellation" switch the first time the site runs (nothing to import by hand).
+// Older databases: add the resort's "allow online cancellation" switch & cancellation fee % the first time the site runs (nothing to import by hand).
 try {
     if (!$pdo->query("SHOW COLUMNS FROM resort LIKE 'allow_cancellation'")->fetch()) {
         $pdo->exec('ALTER TABLE resort ADD COLUMN allow_cancellation TINYINT(1) NOT NULL DEFAULT 1 AFTER free_cancel_days');
     }
+    if (!$pdo->query("SHOW COLUMNS FROM resort LIKE 'cancellation_fee_percent'")->fetch()) {
+        $pdo->exec('ALTER TABLE resort ADD COLUMN cancellation_fee_percent TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER free_cancel_days');
+    }
+    if (!$pdo->query("SHOW COLUMNS FROM reservation LIKE 'cancellation_fee'")->fetch()) {
+        $pdo->exec('ALTER TABLE reservation ADD COLUMN cancellation_fee DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER total_amount');
+    }
 } catch (Throwable $e) {
-    // The column is optional: without it every resort keeps allowing cancellation by its free-cancellation days.
+    // The columns are optional: without them every resort keeps allowing free cancellation by its free-cancellation days.
 }
 
 // Older databases: login on/off switch and archive date for staff and guest accounts (nothing to import by hand).
@@ -652,9 +658,10 @@ function resort_apply(array $r): void
     $config['contact_email'] = (string)$r['contact_email'];
     $config['contact_phone'] = (string)$r['contact_phone'];
     $config['free_cancel_days'] = (int)$r['free_cancel_days'];
+    $config['cancellation_fee_percent'] = max(0, min(100, (int)($r['cancellation_fee_percent'] ?? 0)));
     $config['allow_cancellation'] = (int)($r['allow_cancellation'] ?? 1) === 1;
     $config['online_payment_enabled'] = (int)($r['online_payment_enabled'] ?? 1) === 1;
-    $config['downpayment_percent'] = max(0, min(100, (int)($r['downpayment_percent'] ?? 50)));
+    $config['downpayment_percent'] = $config['online_payment_enabled'] ? 100 : 0;
     $config['gcash_name']   = (string)($r['gcash_name'] ?? '');
     $config['gcash_number'] = (string)($r['gcash_number'] ?? '');
     $config['gcash_qr']     = (string)($r['gcash_qr'] ?? '');
@@ -1076,14 +1083,13 @@ function recalc_total(PDO $pdo, int $reservationId): void
         )->execute([$rvAmt, $pvAmt, $discAmt, $vatable, $vatAmt, $overpay, $net, $reservationId]);
     }
 
-    // Online downpayment uses subtotal after validated vouchers ($afterVouchers), before unverified OTC discounts.
+    // Online payment requires 100% of the post-voucher total ($afterVouchers), before unverified OTC discounts.
     if (!empty($row['resort_id']) && (float)($row['required_downpayment'] ?? 0) > 0) {
-        $rStmt = $pdo->prepare('SELECT online_payment_enabled, downpayment_percent FROM resort WHERE resort_id = ?');
+        $rStmt = $pdo->prepare('SELECT online_payment_enabled FROM resort WHERE resort_id = ?');
         $rStmt->execute([(int)$row['resort_id']]);
         if ($rRow = $rStmt->fetch()) {
-            $on  = (int)($rRow['online_payment_enabled'] ?? 1) === 1;
-            $dpP = $on ? max(0, min(100, (int)($rRow['downpayment_percent'] ?? 50))) : 0;
-            $reqDp = ($on && $dpP > 0) ? ($dpP >= 100 ? $afterVouchers : round($afterVouchers * $dpP / 100, 2)) : 0.0;
+            $on    = (int)($rRow['online_payment_enabled'] ?? 1) === 1;
+            $reqDp = $on ? $afterVouchers : 0.0;
             $pdo->prepare('UPDATE reservation SET required_downpayment = ? WHERE reservation_id = ?')
                 ->execute([$reqDp, $reservationId]);
         }
@@ -1098,30 +1104,55 @@ function recalc_total(PDO $pdo, int $reservationId): void
  */
 function cancel_policy(array $b, float $paid): array
 {
+    $feePct = max(0, min(100, (int)($b['cancellation_fee_percent'] ?? 0)));
+    $total  = max(0.0, (float)($b['total_amount'] ?? 0));
+    $feeAmt = $feePct > 0 ? round($total * $feePct / 100, 2) : 0.0;
+    $refund = max(0.0, round($paid - $feeAmt, 2));
+
     if (!in_array($b['status'] ?? '', ['Pending', 'Confirmed'], true)) {
-        return ['active' => false, 'can' => false, 'note' => '', 'short' => ''];
+        return [
+            'active' => false, 'can' => false, 'note' => '', 'short' => '',
+            'fee_percent' => $feePct, 'fee_amount' => $feeAmt, 'refund_amount' => $refund,
+        ];
     }
     $days = max(0, (int)($b['free_cancel_days'] ?? 0));
     $last = add_days((string)$b['check_in_date'], -$days);
+    $feeNote = $feePct > 0
+        ? ' A ' . $feePct . '% cancellation fee (' . money($feeAmt) . ') applies per resort policy' . ($paid > 0.004 ? '; refundable amount is ' . money($refund) : '') . '.'
+        : '';
     if ((int)($b['allow_cancellation'] ?? 1) !== 1) {
-        return ['active' => true, 'can' => false,
-                'note' => 'This resort does not take cancellations online. Please contact the resort to change or cancel this booking.',
-                'short' => 'Not cancellable online'];
+        return [
+            'active' => true, 'can' => false,
+            'note' => 'This resort does not take cancellations online. Please contact the resort to change or cancel this booking.' . $feeNote,
+            'short' => 'Not cancellable online',
+            'fee_percent' => $feePct, 'fee_amount' => $feeAmt, 'refund_amount' => $refund,
+        ];
     }
     if (today() > $last) {
-        return ['active' => true, 'can' => false,
-                'note' => 'Online cancellation closed on ' . fdate($last) . ' (' . ($days === 0 ? 'the resort only allows it until the day before arrival' : plural($days, 'day') . ' before check-in')
-                        . '). Please contact the resort.',
-                'short' => 'Cancellation closed ' . fdate($last)];
+        return [
+            'active' => true, 'can' => false,
+            'note' => 'Online cancellation closed on ' . fdate($last) . ' (' . ($days === 0 ? 'the resort only allows it until the day before arrival' : plural($days, 'day') . ' before check-in')
+                    . '). Please contact the resort.' . $feeNote,
+            'short' => 'Cancellation closed ' . fdate($last),
+            'fee_percent' => $feePct, 'fee_amount' => $feeAmt, 'refund_amount' => $refund,
+        ];
     }
     if ($paid > 0.004) {
-        return ['active' => true, 'can' => false,
-                'note' => 'A payment is on file for this booking. Please contact the resort to cancel and arrange a refund.',
-                'short' => 'Contact resort to cancel'];
+        return [
+            'active' => true, 'can' => false,
+            'note' => 'Full payment is on file for this booking.' . ($feePct > 0
+                ? ' Per resort policy, a ' . $feePct . '% cancellation fee (' . money($feeAmt) . ') is deducted from the total, leaving ' . money($refund) . ' for refund. Please contact the resort to cancel and process your refund.'
+                : ' Please contact the resort to cancel and arrange a full refund.'),
+            'short' => $feePct > 0 ? ($feePct . '% cancel fee · Contact resort') : 'Contact resort to cancel',
+            'fee_percent' => $feePct, 'fee_amount' => $feeAmt, 'refund_amount' => $refund,
+        ];
     }
-    return ['active' => true, 'can' => true,
-            'note' => 'You can cancel online until ' . fdate($last) . ($days > 0 ? ' (' . plural($days, 'day') . ' before check-in)' : '') . '. Your rooms are released straight away.',
-            'short' => 'Free to cancel until ' . fdate($last)];
+    return [
+        'active' => true, 'can' => true,
+        'note' => 'You can cancel online until ' . fdate($last) . ($days > 0 ? ' (' . plural($days, 'day') . ' before check-in)' : '') . '. Your rooms are released straight away.',
+        'short' => 'Free to cancel until ' . fdate($last),
+        'fee_percent' => $feePct, 'fee_amount' => $feeAmt, 'refund_amount' => $refund,
+    ];
 }
 
 function amount_paid(PDO $pdo, int $reservationId): float

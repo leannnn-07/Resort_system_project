@@ -95,6 +95,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     flash('Left early: departure moved to ' . fdate($newOut) . ' and the unused nights are free to book again.');
                 }
             }
+            if ($to === 'Cancelled') {
+                $feePct = max(0, min(100, (int)($resort['cancellation_fee_percent'] ?? 0)));
+                $cFee   = $feePct > 0 ? round((float)$res['total_amount'] * $feePct / 100, 2) : 0.0;
+                $pdo->prepare('UPDATE reservation SET cancellation_fee = ? WHERE reservation_id = ?')->execute([$cFee, $id]);
+            }
             if ($to === 'Checked-out') {
                 // Rooms go to housekeeping; mark them Available again on the Rooms page.
                 $pdo->prepare("UPDATE room r JOIN reservation_room rr ON rr.room_id = r.room_id
@@ -616,9 +621,9 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
             <dd class="num"><?= h(money($raCalc['vat_amount'])) ?></dd>
           <?php endif; ?>
         <?php endif; ?>
-        <?php if ($paySum['required_downpayment'] > 0.004): ?>
-          <dt>Required downpayment</dt>
-          <dd class="num"><?= h(money($paySum['required_downpayment'])) ?> <?= $paySum['downpayment_met'] ? '<span class="badge confirmed">Met</span>' : '<span class="badge pending">Unpaid</span>' ?></dd>
+        <?php if ($res['status'] === 'Cancelled' && (float)($res['cancellation_fee'] ?? 0) > 0.004): ?>
+          <dt>Cancellation fee</dt>
+          <dd class="num"><?= h(money((float)$res['cancellation_fee'])) ?></dd>
         <?php endif; ?>
         <?php if (!empty($res['discount_approver_name'])): ?>
           <dt>Discount reviewed by</dt>

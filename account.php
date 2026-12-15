@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $stmt = $pdo->prepare(
     "SELECT v.reservation_id, v.booking_ref, v.booking_scope, v.check_in_date, v.check_out_date, v.status, v.source, v.total_amount, v.required_downpayment, v.num_guests,
             " . (trips_ready($pdo) ? 'v.trip_code' : 'NULL') . " AS trip_code,
-            rs.name AS resort_name, rs.allow_cancellation, rs.free_cancel_days, rs.online_payment_enabled,
+            rs.name AS resort_name, rs.allow_cancellation, rs.free_cancel_days, rs.cancellation_fee_percent, rs.online_payment_enabled,
             (SELECT COALESCE(SUM(CASE p.payment_status WHEN 'Paid' THEN p.amount WHEN 'Refunded' THEN -p.amount ELSE 0 END), 0) FROM payment p WHERE p.reservation_id = v.reservation_id) AS paid,
             (SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.reservation_id = v.reservation_id AND p.payment_status = 'Pending') AS pending_paid,
             CASE WHEN v.booking_scope = 'Rooms' THEN

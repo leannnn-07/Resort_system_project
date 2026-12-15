@@ -85,7 +85,11 @@ if ($res && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') ==
 function booking_cancel_policy(array $res, float $paid): array
 {
     global $config;
-    return cancel_policy($res + ['allow_cancellation' => $config['allow_cancellation'] ? 1 : 0, 'free_cancel_days' => $config['free_cancel_days']], $paid);
+    return cancel_policy($res + [
+        'allow_cancellation'       => $config['allow_cancellation'] ? 1 : 0,
+        'free_cancel_days'         => $config['free_cancel_days'],
+        'cancellation_fee_percent' => $config['cancellation_fee_percent'] ?? 0,
+    ], $paid);
 }
 if ($res && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cancel') {
     csrf_check();
@@ -96,8 +100,8 @@ if ($res && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') ==
     } elseif (!$pol['can']) {
         flash($pol['note'], 'error');
     } else {
-        $upd = $pdo->prepare("UPDATE reservation SET status = 'Cancelled' WHERE reservation_id = ? AND status IN ('Pending','Confirmed')");
-        $upd->execute([$res['reservation_id']]);
+        $upd = $pdo->prepare("UPDATE reservation SET status = 'Cancelled', cancellation_fee = ? WHERE reservation_id = ? AND status IN ('Pending','Confirmed')");
+        $upd->execute([$pol['fee_amount'] ?? 0.0, $res['reservation_id']]);
         if ($upd->rowCount() === 1) {
             require_once __DIR__ . '/includes/notifications.php';
             add_staff_notification(
@@ -187,15 +191,13 @@ foreach (array_reverse($payments) as $pp) {
 $next = match ($res['status']) {
     'Pending'     => $paySum['awaiting_verification']
         ? 'Payment submitted (' . money($paySum['pending']) . ') — waiting for staff verification.'
-        : ($paySum['downpayment_only']
-            ? 'Downpayment paid (' . money($paid) . '). Remaining balance of ' . money($balance) . ' must be paid in full before approval.'
-            : ($paySum['needs_downpayment']
-                ? 'Send ' . money($paySum['downpayment_remaining']) . ' via GCash or Maya to confirm your booking.'
-                : 'Request received — full payment is required for approval.')),
+        : ($paySum['needs_downpayment']
+            ? 'Pay ' . money($balance) . ' in full via GCash or Maya to confirm your booking.'
+            : 'Request received — full payment is required for approval.'),
     'Confirmed'   => 'Your stay is confirmed.',
     'Checked-in'  => 'You are checked in. Enjoy your stay.',
     'Checked-out' => 'Thank you for staying with us.',
-    default       => 'This booking was cancelled.',
+    default       => 'This booking was cancelled.' . ((float)($res['cancellation_fee'] ?? 0) > 0.004 ? ' Cancellation fee: ' . money((float)$res['cancellation_fee']) . '.' : ''),
 };
 $justPaidSubmitted = ($_SESSION['just_paid_submitted'] ?? '') === $ref;
 if ($justPaidSubmitted) {
@@ -230,13 +232,12 @@ if ($justBooked) {
 <p class="stay-line"><?= h($next) ?></p>
 
 <?php if (($paySum['needs_downpayment'] || ($paySum['downpayment_only'] && !$paySum['awaiting_verification'])) && !empty($config['online_payment_enabled'])):
-    $isBalOnly = $paySum['downpayment_only'];
-    $payNowTarget = $isBalOnly ? $balance : $paySum['downpayment_remaining'];
+    $payNowTarget = $balance;
 ?>
 <section class="panel stack pay-banner no-print" id="pay">
   <div class="panel-head">
-    <h2><?= $isBalOnly ? 'Pay remaining ' . h(money($payNowTarget)) . ' for full approval' : 'Pay ' . h(money($payNowTarget)) . ' to reserve' ?></h2>
-    <span class="badge <?= $isBalOnly ? 'dp-paid' : 'pending' ?>"><?= $isBalOnly ? 'Downpayment paid' : 'Downpayment required' ?></span>
+    <h2>Pay <?= h(money($payNowTarget)) ?> to confirm</h2>
+    <span class="badge pending">Full payment required</span>
   </div>
   <?php if ($lastRejected): ?>
     <div class="notice error" role="alert">
@@ -245,7 +246,7 @@ if ($justBooked) {
   <?php endif; ?>
   <?= payment_accounts_box() ?>
   <div class="actions">
-    <a class="btn primary" href="payment.php?ref=<?= urlencode($ref) ?>"><?= $isBalOnly ? 'Pay remaining balance (GCash / Maya) →' : 'Upload screenshot &amp; reference no. →' ?></a>
+    <a class="btn primary" href="payment.php?ref=<?= urlencode($ref) ?>">Upload screenshot &amp; reference no. →</a>
   </div>
 </section>
 <?php endif; ?>
@@ -355,9 +356,9 @@ if ($justBooked) {
             <dd class="num"><?= h(money($raCalc['vat_amount'])) ?></dd>
           <?php endif; ?>
         <?php endif; ?>
-        <?php if ($paySum['required_downpayment'] > 0.004): ?>
-          <dt>Required downpayment</dt>
-          <dd class="num"><?= h(money($paySum['required_downpayment'])) ?><?= $paySum['downpayment_met'] ? ' <span class="badge confirmed">Met</span>' : '' ?></dd>
+        <?php if ($res['status'] === 'Cancelled' && (float)($res['cancellation_fee'] ?? 0) > 0.004): ?>
+          <dt>Cancellation fee</dt>
+          <dd class="num"><?= h(money((float)$res['cancellation_fee'])) ?></dd>
         <?php endif; ?>
       </dl>
     </details>

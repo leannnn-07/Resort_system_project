@@ -152,10 +152,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && !$_FILES && (int)($_SERV
 }
 
 $enabledMethods = payment_enabled_methods();
-$dpPct          = (int)($rr['downpayment_percent'] ?? 50);
-$hasDpChoice    = $dpAmt > 0.004 && $unclaimedBal > $dpAmt + 0.004;
+$dpPct          = 100;
+$hasDpChoice    = false;
 
-$payPlan   = $hasDpChoice ? 'downpayment' : 'full';
+$payPlan   = 'full';
 $payMethod = $enabledMethods[0] ?? 'gcash';
 $refNo     = '';
 $sender    = trim($firstRes['first_name'] . ' ' . $firstRes['last_name']);
@@ -403,9 +403,6 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
     <?php endif; ?>
     <dl class="facts totals">
       <dt>Total</dt><dd class="num strong"><?= h(money($combinedTotal)) ?></dd>
-      <?php if ($combinedReqDp > 0.004): ?>
-        <dt>Required downpayment</dt><dd class="num"><?= h(money($combinedReqDp)) ?></dd>
-      <?php endif; ?>
       <?php if ($combinedPaid > 0.004): ?>
         <dt>Already paid</dt><dd class="num"><?= h(money($combinedPaid)) ?></dd>
       <?php endif; ?>

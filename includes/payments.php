@@ -99,10 +99,10 @@ function resort_payment_rules(?array $r = null): array
     global $resort;
     $src     = $r ?? $resort ?? [];
     $enabled = (int)($src['online_payment_enabled'] ?? 1) === 1;
-    $pct     = max(0, min(100, (int)($src['downpayment_percent'] ?? 50)));
+    $pct     = $enabled ? 100 : 0;
     return [
         'enabled'             => $enabled,
-        'downpayment_percent' => $enabled ? $pct : 0,
+        'downpayment_percent' => $pct,
         'raw_percent'         => $pct,
         'gcash_name'          => trim((string)($src['gcash_name'] ?? '')),
         'gcash_number'        => trim((string)($src['gcash_number'] ?? '')),
