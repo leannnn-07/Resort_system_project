@@ -90,6 +90,16 @@ try {
     }
     if (!$pdo->query("SHOW COLUMNS FROM room_type LIKE 'building_id'")->fetch()) {
         $pdo->exec('ALTER TABLE room_type ADD COLUMN building_id INT NULL AFTER resort_id');
+        // Classify seeded room types by name: room-like names inherit their rooms' building; casitas/villas/cottages/treehouses stay Standalone.
+        $rtUpd = $pdo->prepare('UPDATE room_type SET building_id = (SELECT rm.building_id FROM room rm WHERE rm.room_type_id = ? AND rm.building_id IS NOT NULL ORDER BY rm.room_id LIMIT 1) WHERE room_type_id = ?');
+        foreach ($pdo->query('SELECT room_type_id, type_name FROM room_type WHERE building_id IS NULL')->fetchAll() as $rtRow) {
+            $nm = (string)$rtRow['type_name'];
+            $isStandalone = (bool)preg_match('/\b(treehouse|casita|villa|cottage|nipa\s*hut|hut|resthouse|cabana|bungalow|pavilion|kubo)\b/i', $nm);
+            $isRoom       = !$isStandalone && (bool)preg_match('/\b(room|suite|dorm|bunk|studio|deluxe|standard|budget|barkada)\b/i', $nm);
+            if ($isRoom) {
+                $rtUpd->execute([(int)$rtRow['room_type_id'], (int)$rtRow['room_type_id']]);
+            }
+        }
     }
     $bExtraCols = $pdo->query("SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'building' AND column_name IN ('structure_type','booking_mode','max_guests')")->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('structure_type', $bExtraCols, true)) {
