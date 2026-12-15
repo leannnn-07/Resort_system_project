@@ -10,41 +10,19 @@ $self = 'resort_new.php';
 
 // [key, title, short label for the progress bar]
 $STEPS = [
-    1  => ['basics',     'The basics',             'Basics'],
-    2  => ['contact',    'Contact and stay rules', 'Contact'],
-    3  => ['buildings',  'Buildings or areas',     'Buildings'],
-    4  => ['room_types', 'Room types',             'Room types'],
-    5  => ['rooms',      'Rooms',                  'Rooms'],
-    6  => ['cottages',   'Cottages (day use)',     'Cottages'],
-    7  => ['pools',      'Pools',                  'Pools'],
-    8  => ['services',   'Services',               'Services'],
-    9  => ['pricelist',  'Entrance fees',          'Entrance'],
-    10 => ['photos',     'Resort photos',          'Photos'],
-    11 => ['finish',     'Finish',                 'Finish'],
+    1 => ['basics',        'The basics',                     'Basics'],
+    2 => ['contact',       'Contact and stay rules',         'Contact'],
+    3 => ['accommodation', 'Buildings, room types & rooms',  'Rooms'],
+    4 => ['cottages',      'Cottages (day use)',             'Cottages'],
+    5 => ['pools',         'Pools',                          'Pools'],
+    6 => ['services',      'Services',                       'Services'],
+    7 => ['pricelist',     'Entrance fees',                  'Entrance'],
+    8 => ['photos',        'Resort photos',                  'Photos'],
+    9 => ['finish',        'Finish',                         'Finish'],
 ];
 
 // The steps that are a short list of the same kind of thing. 'int'/'min'/'maxv' limit numbers, 'max' limits text length.
 $LISTS = [
-    'buildings' => [
-        'table' => 'building', 'pk' => 'building_id', 'singular' => 'Building', 'order' => 'name', 'optional' => false,
-        'intro' => 'A building (or area) is a group of rooms, such as “Beach Row” or “Main House”. Add at least one, even if the resort is a single building. You can add the rest later.',
-        'fields' => [
-            ['name' => 'name',        'label' => 'Name',              'type' => 'text', 'required' => true, 'max' => 80],
-            ['name' => 'description', 'label' => 'Short description', 'type' => 'text', 'max' => 300],
-        ],
-        'cols' => [['Name', 'name'], ['Description', 'description']],
-    ],
-    'room_types' => [
-        'table' => 'room_type', 'pk' => 'room_type_id', 'singular' => 'Room type', 'order' => 'base_rate', 'optional' => false,
-        'intro' => 'A room type is a kind of room guests can choose, for example “Standard Room” or “Family Cottage”, with its own price. Add the kinds you offer; the next step adds the actual rooms.',
-        'fields' => [
-            ['name' => 'type_name',     'label' => 'Name',             'type' => 'text',   'required' => true, 'max' => 60],
-            ['name' => 'max_occupancy', 'label' => 'Max guests',       'type' => 'number', 'required' => true, 'int' => true, 'min' => 1, 'maxv' => 50, 'default' => 2],
-            ['name' => 'base_rate',     'label' => 'Rate per night',   'type' => 'number', 'required' => true, 'min' => 0, 'step' => '0.01'],
-            ['name' => 'description',   'label' => 'Short description', 'type' => 'text',  'max' => 300],
-        ],
-        'cols' => [['Name', 'type_name'], ['Max guests', 'max_occupancy'], ['Rate per night', 'base_rate', 'money'], ['Description', 'description']],
-    ],
     'cottages' => [
         'table' => 'price_item', 'pk' => 'price_item_id', 'singular' => 'Cottage', 'order' => 'sort_order, item_name', 'optional' => true,
         'fixed_category' => 'Cottage (day use)', 'where' => "category = 'Cottage (day use)'",
@@ -261,6 +239,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect($to(3));
         }
 
+        if ($key === 'accommodation') {
+            $bFields = [
+                ['name' => 'name',        'label' => 'Name',              'type' => 'text', 'required' => true, 'max' => 80],
+                ['name' => 'description', 'label' => 'Short description', 'type' => 'text', 'max' => 300],
+            ];
+            $tFields = [
+                ['name' => 'type_name',     'label' => 'Name',              'type' => 'text',   'required' => true, 'max' => 60],
+                ['name' => 'max_occupancy', 'label' => 'Max guests',        'type' => 'number', 'required' => true, 'int' => true, 'min' => 1, 'maxv' => 50, 'default' => 2],
+                ['name' => 'base_rate',     'label' => 'Rate per night',    'type' => 'number', 'required' => true, 'min' => 0, 'step' => '0.01'],
+                ['name' => 'description',   'label' => 'Short description', 'type' => 'text',   'max' => 300],
+            ];
+            if ($action === 'add_building') {
+                $data = wiz_read($bFields, $_POST);
+                $pdo->prepare('INSERT INTO building (resort_id, name, description) VALUES (?, ?, ?)')->execute([$rid, $data['name'], $data['description']]);
+                flash('Building added.');
+                redirect($to($step));
+            } elseif ($action === 'remove_building') {
+                $pdo->prepare('DELETE FROM building WHERE building_id = ? AND resort_id = ?')->execute([(int)($_POST['item'] ?? 0), $rid]);
+                flash('Building removed.');
+                redirect($to($step));
+            } elseif ($action === 'add_type') {
+                $data = wiz_read($tFields, $_POST);
+                $pdo->prepare('INSERT INTO room_type (resort_id, type_name, max_occupancy, base_rate, description) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([$rid, $data['type_name'], $data['max_occupancy'], $data['base_rate'], $data['description']]);
+                flash('Room type added.');
+                redirect($to($step));
+            } elseif ($action === 'remove_type') {
+                $pdo->prepare('DELETE FROM room_type WHERE room_type_id = ? AND resort_id = ?')->execute([(int)($_POST['item'] ?? 0), $rid]);
+                flash('Room type removed.');
+                redirect($to($step));
+            } elseif ($action === 'add_rooms') {
+                $okB = $pdo->prepare('SELECT COUNT(*) FROM building WHERE building_id = ? AND resort_id = ?');
+                $okB->execute([(int)($_POST['building_id'] ?? 0), $rid]);
+                $okT = $pdo->prepare('SELECT COUNT(*) FROM room_type WHERE room_type_id = ? AND resort_id = ?');
+                $okT->execute([(int)($_POST['room_type_id'] ?? 0), $rid]);
+                if (!(int)$okB->fetchColumn() || !(int)$okT->fetchColumn()) {
+                    throw new RuntimeException('Choose a building and a room type.');
+                }
+                $floor = trim((string)($_POST['floor'] ?? '1'));
+                if (!preg_match('/^-?\d{1,2}$/', $floor)) {
+                    throw new RuntimeException('The floor must be a whole number.');
+                }
+                $numbers = wiz_room_numbers((string)($_POST['numbers'] ?? ''));
+                $have = $pdo->prepare('SELECT room_number FROM room WHERE resort_id = ?');
+                $have->execute([$rid]);
+                $taken = array_flip(array_map('mb_strtolower', $have->fetchAll(PDO::FETCH_COLUMN)));
+                $new = array_values(array_filter($numbers, fn($n) => !isset($taken[mb_strtolower($n)])));
+                $skipped = array_values(array_diff($numbers, $new));
+                if (!$new) {
+                    throw new RuntimeException('Those room numbers already exist in this resort.');
+                }
+                $ins = $pdo->prepare('INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES (?, ?, ?, ?, ?, ?)');
+                $pdo->beginTransaction();
+                foreach ($new as $n) {
+                    $ins->execute([$rid, (int)$_POST['building_id'], (int)$_POST['room_type_id'], $n, (int)$floor, 'Available']);
+                }
+                $pdo->commit();
+                flash(plural(count($new), 'room') . ' added' . ($skipped ? '. Skipped because they already exist: ' . implode(', ', $skipped) : '.'));
+                redirect($to($step));
+            } elseif ($action === 'remove_room') {
+                $pdo->prepare('DELETE FROM room WHERE room_id = ? AND resort_id = ?')->execute([(int)($_POST['item'] ?? 0), $rid]);
+                flash('Room removed.');
+                redirect($to($step));
+            }
+        }
+
         if ($L && $action === 'add') {
             $data = wiz_read($L['fields'], $_POST);
             if (!empty($L['fixed_category'])) {
@@ -276,42 +320,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect($to($step));
         }
 
-        if (($L || $key === 'rooms') && $action === 'remove') {
-            $table = $L['table'] ?? 'room';
-            $pk    = $L['pk'] ?? 'room_id';
+        if ($L && $action === 'remove') {
+            $table = $L['table'];
+            $pk    = $L['pk'];
             $pdo->prepare("DELETE FROM $table WHERE $pk = ? AND resort_id = ?")->execute([(int)($_POST['item'] ?? 0), $rid]);
             flash('Removed.');
-            redirect($to($step));
-        }
-
-        if ($key === 'rooms' && $action === 'add') {
-            $okB = $pdo->prepare('SELECT COUNT(*) FROM building WHERE building_id = ? AND resort_id = ?');
-            $okB->execute([(int)($_POST['building_id'] ?? 0), $rid]);
-            $okT = $pdo->prepare('SELECT COUNT(*) FROM room_type WHERE room_type_id = ? AND resort_id = ?');
-            $okT->execute([(int)($_POST['room_type_id'] ?? 0), $rid]);
-            if (!(int)$okB->fetchColumn() || !(int)$okT->fetchColumn()) {
-                throw new RuntimeException('Choose a building and a room type.');
-            }
-            $floor = trim((string)($_POST['floor'] ?? '1'));
-            if (!preg_match('/^-?\d{1,2}$/', $floor)) {
-                throw new RuntimeException('The floor must be a whole number.');
-            }
-            $numbers = wiz_room_numbers((string)($_POST['numbers'] ?? ''));
-            $have = $pdo->prepare('SELECT room_number FROM room WHERE resort_id = ?');
-            $have->execute([$rid]);
-            $taken = array_flip(array_map('mb_strtolower', $have->fetchAll(PDO::FETCH_COLUMN)));
-            $new = array_values(array_filter($numbers, fn($n) => !isset($taken[mb_strtolower($n)])));
-            $skipped = array_values(array_diff($numbers, $new));
-            if (!$new) {
-                throw new RuntimeException('Those room numbers already exist in this resort.');
-            }
-            $ins = $pdo->prepare('INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES (?, ?, ?, ?, ?, ?)');
-            $pdo->beginTransaction();
-            foreach ($new as $n) {
-                $ins->execute([$rid, (int)$_POST['building_id'], (int)$_POST['room_type_id'], $n, (int)$floor, 'Available']);
-            }
-            $pdo->commit();
-            flash(plural(count($new), 'room') . ' added' . ($skipped ? '. Skipped because they already exist: ' . implode(', ', $skipped) : '.'));
             redirect($to($step));
         }
 
@@ -495,63 +508,139 @@ if ($step === 1):
 </section>
 <div class="wiz-nav"><?= $back ?><a class="btn primary" href="<?= h($to($step + 1)) ?>"><?= (!$items && $L['optional']) ? 'Skip for now' : 'Next: ' . h($next) ?> →</a></div>
 
-<?php elseif ($key === 'rooms'):
-    $buildings = $pdo->prepare('SELECT building_id, name FROM building WHERE resort_id = ? ORDER BY name');
-    $buildings->execute([$rid]);
-    $buildings = $buildings->fetchAll(PDO::FETCH_KEY_PAIR);
-    $types = $pdo->prepare('SELECT room_type_id, type_name FROM room_type WHERE resort_id = ? ORDER BY base_rate, type_name');
-    $types->execute([$rid]);
-    $types = $types->fetchAll(PDO::FETCH_KEY_PAIR);
-    $stmt = $pdo->prepare('SELECT r.room_id, r.room_number, r.floor, b.name AS building, t.type_name FROM room r
-                             JOIN building b ON b.building_id = r.building_id JOIN room_type t ON t.room_type_id = r.room_type_id
-                            WHERE r.resort_id = ? ORDER BY b.name, r.floor, r.room_number LIMIT 300');
-    $stmt->execute([$rid]);
-    $rooms = $stmt->fetchAll(); ?>
+<?php elseif ($key === 'accommodation'):
+    $bStmt = $pdo->prepare('SELECT * FROM building WHERE resort_id = ? ORDER BY name');
+    $bStmt->execute([$rid]);
+    $buildingsList = $bStmt->fetchAll();
+
+    $tStmt = $pdo->prepare('SELECT * FROM room_type WHERE resort_id = ? ORDER BY base_rate, type_name');
+    $tStmt->execute([$rid]);
+    $typesList = $tStmt->fetchAll();
+
+    $rStmt = $pdo->prepare('SELECT r.room_id, r.room_number, r.floor, b.building_id, b.name AS building, t.room_type_id, t.type_name, t.base_rate, t.max_occupancy
+                              FROM room r
+                              JOIN building b ON b.building_id = r.building_id
+                              JOIN room_type t ON t.room_type_id = r.room_type_id
+                             WHERE r.resort_id = ?
+                             ORDER BY b.name, t.base_rate, t.type_name, r.floor, r.room_number
+                             LIMIT 300');
+    $rStmt->execute([$rid]);
+    $rooms = $rStmt->fetchAll();
+
+    $roomTree = [];
+    foreach ($buildingsList as $bRow) {
+        $roomTree[(int)$bRow['building_id']] = ['row' => $bRow, 'types' => []];
+    }
+    foreach ($rooms as $rm) {
+        $bid = (int)$rm['building_id'];
+        $tid = (int)$rm['room_type_id'];
+        if (!isset($roomTree[$bid]['types'][$tid])) {
+            $roomTree[$bid]['types'][$tid] = [
+                'type_name'     => $rm['type_name'],
+                'base_rate'     => $rm['base_rate'],
+                'max_occupancy' => $rm['max_occupancy'],
+                'rooms'         => [],
+            ];
+        }
+        $roomTree[$bid]['types'][$tid]['rooms'][] = $rm;
+    }
+?>
 <section class="panel wiz-panel">
-  <div class="panel-head"><h2>Add rooms</h2></div>
-  <?php if (!$buildings || !$types): ?>
-    <p class="panel-note">Rooms belong to a building and a room type, so add at least one of each first:
-      <?php if (!$buildings): ?><a href="<?= h($to(3)) ?>">add a building</a><?php endif; ?><?= (!$buildings && !$types) ? ' and ' : '' ?><?php if (!$types): ?><a href="<?= h($to(4)) ?>">add a room type</a><?php endif; ?>.</p>
-  <?php else: ?>
-  <p class="panel-note">Add many rooms at once. Type the room numbers separated by commas, and use a dash for a range: <code>101, 102, 105-110</code> adds 101, 102 and 105 to 110.</p>
+  <div class="panel-head"><h2>1 · Buildings or areas <small class="muted">(<?= count($buildingsList) ?>)</small></h2></div>
+  <p class="panel-note">Group your rooms by building or wing (e.g. “Main House”, “Beach Row”).</p>
   <form method="post" class="grid-form">
-    <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add">
-    <label><span>Building</span>
-      <select name="building_id" required><?php foreach ($buildings as $bid => $bn): ?><option value="<?= (int)$bid ?>"<?= (int)($form['building_id'] ?? 0) === (int)$bid ? ' selected' : '' ?>><?= h($bn) ?></option><?php endforeach; ?></select></label>
-    <label><span>Room type</span>
-      <select name="room_type_id" required><?php foreach ($types as $tid => $tn): ?><option value="<?= (int)$tid ?>"<?= (int)($form['room_type_id'] ?? 0) === (int)$tid ? ' selected' : '' ?>><?= h($tn) ?></option><?php endforeach; ?></select></label>
-    <label><span>Floor</span><input type="number" name="floor" value="<?= h($form['floor'] ?? '1') ?>" min="-9" max="99" step="1" required></label>
-    <label class="wide"><span>Room numbers</span><input name="numbers" value="<?= h($form['numbers'] ?? '') ?>" placeholder="101, 102, 105-110" required></label>
-    <div class="actions wide"><button class="btn primary" type="submit">Add rooms</button></div>
+    <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_building">
+    <label><span>Building name</span><input name="name" maxlength="80" placeholder="e.g. Main Building" required></label>
+    <label><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Near the beachfront"></label>
+    <div class="actions wide"><button class="btn primary" type="submit">Add building</button></div>
   </form>
+  <?php if ($buildingsList): ?>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+      <?php foreach ($buildingsList as $b): ?>
+        <form method="post" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line, #e2e8f0);border-radius:6px;background:#f8fafc">
+          <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove_building"><input type="hidden" name="item" value="<?= (int)$b['building_id'] ?>">
+          <strong><?= h($b['name']) ?></strong>
+          <button type="submit" class="btn sm danger" style="padding:2px 6px" data-confirm="Remove building <?= h($b['name']) ?>?" data-confirm-title="Remove building" data-confirm-ok="Remove" data-confirm-tone="danger">&times;</button>
+        </form>
+      <?php endforeach; ?>
+    </div>
   <?php endif; ?>
 </section>
 
 <section class="panel wiz-panel">
-  <div class="panel-head"><h2>Added so far <small class="muted">(<?= count($rooms) ?>)</small></h2></div>
-  <?php if (!$rooms): ?>
-    <p class="muted">No rooms yet. Guests can’t book until the resort has at least one room, but you can also add them later under Rooms.</p>
-  <?php else: ?>
-  <div class="table-scroll">
-    <table>
-      <thead><tr><th>Room</th><th>Type</th><th>Building</th><th class="num">Floor</th><th class="right">Actions</th></tr></thead>
-      <tbody>
-      <?php foreach ($rooms as $rm): ?>
-        <tr>
-          <td class="nowrap"><strong><?= h($rm['room_number']) ?></strong></td><td><?= h($rm['type_name']) ?></td><td><?= h($rm['building']) ?></td><td class="num"><?= (int)$rm['floor'] ?></td>
-          <td class="row-actions">
-            <div class="act-group">
-              <form method="post">
-                <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove"><input type="hidden" name="item" value="<?= (int)$rm['room_id'] ?>">
-                <button class="btn sm danger" type="submit" data-confirm="Are you sure you want to remove room <?= h($rm['room_number']) ?>?" data-confirm-title="Remove room" data-confirm-ok="Yes, remove it" data-confirm-tone="danger">Remove</button>
-              </form>
-            </div>
-          </td>
-        </tr>
+  <div class="panel-head"><h2>2 · Room types <small class="muted">(<?= count($typesList) ?>)</small></h2></div>
+  <p class="panel-note">Define the room categories and nightly rates (e.g. “Standard Room”, “Family Suite”).</p>
+  <form method="post" class="grid-form">
+    <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_type">
+    <label><span>Room type name</span><input name="type_name" maxlength="60" placeholder="e.g. Deluxe Sea View" required></label>
+    <label><span>Max guests</span><input type="number" name="max_occupancy" value="2" min="1" max="50" step="1" required></label>
+    <label><span>Rate per night</span><input type="number" name="base_rate" min="0" step="0.01" placeholder="2500.00" required></label>
+    <label><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Queen bed, balcony"></label>
+    <div class="actions wide"><button class="btn primary" type="submit">Add room type</button></div>
+  </form>
+  <?php if ($typesList): ?>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+      <?php foreach ($typesList as $t): ?>
+        <form method="post" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line, #e2e8f0);border-radius:6px;background:#f8fafc">
+          <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove_type"><input type="hidden" name="item" value="<?= (int)$t['room_type_id'] ?>">
+          <span><strong><?= h($t['type_name']) ?></strong> · <?= h(money($t['base_rate'])) ?> · <?= (int)$t['max_occupancy'] ?> pax</span>
+          <button type="submit" class="btn sm danger" style="padding:2px 6px" data-confirm="Remove room type <?= h($t['type_name']) ?>?" data-confirm-title="Remove room type" data-confirm-ok="Remove" data-confirm-tone="danger">&times;</button>
+        </form>
       <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
+    </div>
+  <?php endif; ?>
+</section>
+
+<section class="panel wiz-panel">
+  <div class="panel-head"><h2>3 · Add rooms <small class="muted">(<?= count($rooms) ?>)</small></h2></div>
+  <?php if (!$buildingsList || !$typesList): ?>
+    <p class="panel-note">Add at least one <strong>Building</strong> and one <strong>Room type</strong> above before adding room numbers.</p>
+  <?php else: ?>
+    <p class="panel-note">Assign room numbers to a building and room type. Use commas or dashes: <code>101, 102, 105-110</code>.</p>
+    <form method="post" class="grid-form">
+      <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_rooms">
+      <label><span>Building</span>
+        <select name="building_id" required><?php foreach ($buildingsList as $b): ?><option value="<?= (int)$b['building_id'] ?>"<?= (int)($form['building_id'] ?? 0) === (int)$b['building_id'] ? ' selected' : '' ?>><?= h($b['name']) ?></option><?php endforeach; ?></select>
+      </label>
+      <label><span>Room type</span>
+        <select name="room_type_id" required><?php foreach ($typesList as $t): ?><option value="<?= (int)$t['room_type_id'] ?>"<?= (int)($form['room_type_id'] ?? 0) === (int)$t['room_type_id'] ? ' selected' : '' ?>><?= h($t['type_name']) ?> (<?= h(money($t['base_rate'])) ?>)</option><?php endforeach; ?></select>
+      </label>
+      <label><span>Floor</span><input type="number" name="floor" value="<?= h($form['floor'] ?? '1') ?>" min="-9" max="99" step="1" required></label>
+      <label class="wide"><span>Room numbers</span><input name="numbers" value="<?= h($form['numbers'] ?? '') ?>" placeholder="101, 102, 105-110" required></label>
+      <div class="actions wide"><button class="btn primary" type="submit">Add rooms</button></div>
+    </form>
+  <?php endif; ?>
+
+  <?php if ($rooms): ?>
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line, #e2e8f0)">
+      <h3 style="margin:0 0 10px;font-size:.95rem">Structure (Building &rarr; Room Type &rarr; Rooms)</h3>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <?php foreach ($roomTree as $bNode): if (empty($bNode['types'])) continue; ?>
+          <div style="border:1px solid var(--line, #e2e8f0);border-radius:8px;padding:10px 14px;background:#fafaf8">
+            <strong style="font-size:1rem"><?= h($bNode['row']['name']) ?></strong>
+            <div style="margin-top:8px;padding-left:14px;border-left:2px solid var(--line-strong, #cbd5e1);display:flex;flex-direction:column;gap:8px">
+              <?php foreach ($bNode['types'] as $tNode): ?>
+                <div>
+                  <div style="font-size:.9rem;margin-bottom:4px">
+                    <strong><?= h($tNode['type_name']) ?></strong>
+                    <span class="muted"> · <?= h(money($tNode['base_rate'])) ?>/night · <?= (int)$tNode['max_occupancy'] ?> pax</span>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;padding-left:10px">
+                    <?php foreach ($tNode['rooms'] as $rm): ?>
+                      <form method="post" style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid var(--line, #e2e8f0);border-radius:5px;background:#fff;font-size:12.5px">
+                        <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove_room"><input type="hidden" name="item" value="<?= (int)$rm['room_id'] ?>">
+                        <span>#<?= h($rm['room_number']) ?> <small class="muted">(F<?= (int)$rm['floor'] ?>)</small></span>
+                        <button type="submit" style="border:0;background:none;color:#b91c1c;cursor:pointer;padding:0 2px;font-weight:700" title="Remove room" data-confirm="Remove room <?= h($rm['room_number']) ?>?" data-confirm-title="Remove room" data-confirm-ok="Remove" data-confirm-tone="danger">&times;</button>
+                      </form>
+                    <?php endforeach; ?>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    </div>
   <?php endif; ?>
 </section>
 <div class="wiz-nav"><?= $back ?><a class="btn primary" href="<?= h($to($step + 1)) ?>"><?= $rooms ? 'Next: ' . h($next) : 'Skip for now' ?> →</a></div>
