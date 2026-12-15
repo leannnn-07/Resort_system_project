@@ -334,6 +334,9 @@ if ($justBooked) {
         <dd class="num strong" style="color:#b45309"><?= h(money($overpayAmt)) ?></dd>
       <?php endif; ?>
     </dl>
+    <?php if ($isSeniorClaim && $discSt !== 'Approved' && $discSt !== 'Rejected' && in_array($res['status'], ['Pending', 'Confirmed'], true)): ?>
+      <p class="muted" style="margin:10px 0 0;font-size:13.5px"><strong>Check-in reminder:</strong> Please bring your physical OSCA / PWD ID to the front desk for verification (otherwise the rate reverts to the regular price).</p>
+    <?php endif; ?>
 
     <?php if ($hasDetailBreakdown): ?>
     <details class="bill-drawer">
