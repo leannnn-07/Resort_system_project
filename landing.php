@@ -18,7 +18,8 @@ $cottages  = cottage_availability($pdo, $in);
 $entrance  = array_values(array_filter($prices, fn($p) => $p['category'] === 'Entrance fee'));
 $fromRate = $types ? (float)$types[0]['base_rate'] : 0;
 
-$strip    = array_slice(gallery_photos($pdo, $RID), 0, 4);
+$allGallery = gallery_photos($pdo, $RID);
+$strip      = array_slice($allGallery, 0, 4);
 $rStats   = review_stats($pdo, $RID);
 $rLatest  = $pdo->query("SELECT * FROM review WHERE resort_id = $RID AND status = 'Published' ORDER BY (comment IS NULL OR comment = ''), created_at DESC, review_id DESC LIMIT 3")->fetchAll();
 $allStats = review_stats_all($pdo);
@@ -98,7 +99,7 @@ site_start('Welcome', '', 'landing bleed');
       <?php endforeach; ?>
     </div>
     <?php endif; ?>
-    <p class="lh-actions"><a class="btn" href="<?= h(ru('photos.php')) ?>">See all photos</a></p>
+    <p class="lh-actions"><button type="button" class="btn" data-form-open="resort-photos-modal">See all photos<?= count($allGallery) > 0 ? ' (' . count($allGallery) . ')' : '' ?></button></p>
   </div>
 
   <?php require __DIR__ . '/includes/search_form.php'; ?>
@@ -231,5 +232,29 @@ site_start('Welcome', '', 'landing bleed');
 })();
 </script>
 <?php endif; ?>
+
+<div class="modal" id="resort-photos-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="resort-photos-title">
+  <div class="modal-card form-card" style="max-width:920px;width:94vw">
+    <div class="modal-head">
+      <h2 id="resort-photos-title">Photos of <?= h($config['resort']) ?></h2>
+      <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+    </div>
+    <?php if (!$allGallery): ?>
+      <p class="muted" style="margin:8px 0 16px">No photos yet. Please check back soon.</p>
+    <?php else: ?>
+      <div class="gallery-grid" style="max-height:68vh;overflow:auto;padding-right:4px">
+        <?php foreach ($allGallery as $p): ?>
+          <a class="gal-item" href="<?= h(gallery_url($p)) ?>" data-lightbox="resort-gallery">
+            <img src="<?= h(gallery_url($p, true)) ?>" alt="<?= h((string)($p['caption'] ?: 'Photo of ' . $config['resort'])) ?>" loading="lazy" decoding="async">
+            <?php if (!empty($p['caption'])): ?><span><?= h($p['caption']) ?></span><?php endif; ?>
+          </a>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+    <div class="modal-actions">
+      <button class="btn" type="button" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
 
 <?php site_end();
