@@ -1879,13 +1879,21 @@ document.addEventListener('click', function (e) {
         return allProvs.find(function (p) { return norm(p) === nv; }) || '';
       }
 
+      function allCitiesFlat() {
+        var out = [];
+        allProvs.forEach(function (p) {
+          (geo[p].c || []).forEach(function (c) { out.push(c); });
+        });
+        return out;
+      }
+
       function updateCities() {
         var pk = provInp ? findProvKey(provInp.value) : '';
         if (pk && islInp && norm(islInp.value) !== norm(geo[pk].i)) {
           islInp.value = geo[pk].i;
           updateProvinces();
         }
-        var cities = pk ? (geo[pk].c || []) : [];
+        var cities = pk ? (geo[pk].c || []) : (provInp ? [] : allCitiesFlat());
         fillList(cityList, cities);
         updateBarangays(cities);
       }
@@ -1893,8 +1901,8 @@ document.addEventListener('click', function (e) {
       function updateBarangays(citiesHint) {
         if (!brgyList) return;
         var pk = provInp ? findProvKey(provInp.value) : '';
-        var cities = citiesHint || (pk ? (geo[pk].c || []) : []);
-        var cv = norm(cityInp.value);
+        var cities = citiesHint || (pk ? (geo[pk].c || []) : (provInp ? [] : allCitiesFlat()));
+        var cv = norm(cityInp.value) || (!provInp ? 'zamboanga city' : '');
         var match = cv ? cities.find(function (c) { return norm(c.n) === cv; }) : null;
         if (!match) {
           fillList(brgyList, []);
