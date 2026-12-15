@@ -270,12 +270,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Room type removed.');
                 redirect($to($step));
             } elseif ($action === 'add_rooms') {
-                $okB = $pdo->prepare('SELECT COUNT(*) FROM building WHERE building_id = ? AND resort_id = ?');
-                $okB->execute([(int)($_POST['building_id'] ?? 0), $rid]);
+                $bid = (int)($_POST['building_id'] ?? 0);
+                if ($bid > 0) {
+                    $okB = $pdo->prepare('SELECT COUNT(*) FROM building WHERE building_id = ? AND resort_id = ?');
+                    $okB->execute([$bid, $rid]);
+                    if (!(int)$okB->fetchColumn()) {
+                        throw new RuntimeException('Selected building does not belong to this resort.');
+                    }
+                }
                 $okT = $pdo->prepare('SELECT COUNT(*) FROM room_type WHERE room_type_id = ? AND resort_id = ?');
                 $okT->execute([(int)($_POST['room_type_id'] ?? 0), $rid]);
-                if (!(int)$okB->fetchColumn() || !(int)$okT->fetchColumn()) {
-                    throw new RuntimeException('Choose a building and a room type.');
+                if (!(int)$okT->fetchColumn()) {
+                    throw new RuntimeException('Choose a room type.');
                 }
                 $floor = trim((string)($_POST['floor'] ?? '1'));
                 if (!preg_match('/^-?\d{1,2}$/', $floor)) {
@@ -293,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ins = $pdo->prepare('INSERT INTO room (resort_id, building_id, room_type_id, room_number, floor, status) VALUES (?, ?, ?, ?, ?, ?)');
                 $pdo->beginTransaction();
                 foreach ($new as $n) {
-                    $ins->execute([$rid, (int)$_POST['building_id'], (int)$_POST['room_type_id'], $n, (int)$floor, 'Available']);
+                    $ins->execute([$rid, $bid > 0 ? $bid : null, (int)$_POST['room_type_id'], $n, (int)$floor, 'Available']);
                 }
                 $pdo->commit();
                 flash(plural(count($new), 'room') . ' added' . ($skipped ? '. Skipped because they already exist: ' . implode(', ', $skipped) : '.'));
@@ -517,22 +523,22 @@ if ($step === 1):
     $tStmt->execute([$rid]);
     $typesList = $tStmt->fetchAll();
 
-    $rStmt = $pdo->prepare('SELECT r.room_id, r.room_number, r.floor, b.building_id, b.name AS building, t.room_type_id, t.type_name, t.base_rate, t.max_occupancy
+    $rStmt = $pdo->prepare('SELECT r.room_id, r.room_number, r.floor, b.building_id, COALESCE(b.name, "Standalone (No building)") AS building, t.room_type_id, t.type_name, t.base_rate, t.max_occupancy
                               FROM room r
-                              JOIN building b ON b.building_id = r.building_id
+                              LEFT JOIN building b ON b.building_id = r.building_id
                               JOIN room_type t ON t.room_type_id = r.room_type_id
                              WHERE r.resort_id = ?
-                             ORDER BY b.name, t.base_rate, t.type_name, r.floor, r.room_number
+                             ORDER BY (b.building_id IS NULL), b.name, t.base_rate, t.type_name, r.floor, r.room_number
                              LIMIT 300');
     $rStmt->execute([$rid]);
     $rooms = $rStmt->fetchAll();
 
-    $roomTree = [];
+    $roomTree = [0 => ['row' => ['name' => 'Standalone (No building)'], 'types' => []]];
     foreach ($buildingsList as $bRow) {
         $roomTree[(int)$bRow['building_id']] = ['row' => $bRow, 'types' => []];
     }
     foreach ($rooms as $rm) {
-        $bid = (int)$rm['building_id'];
+        $bid = (int)($rm['building_id'] ?? 0);
         $tid = (int)$rm['room_type_id'];
         if (!isset($roomTree[$bid]['types'][$tid])) {
             $roomTree[$bid]['types'][$tid] = [
@@ -593,14 +599,17 @@ if ($step === 1):
 
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>3 · Add rooms <small class="muted">(<?= count($rooms) ?>)</small></h2></div>
-  <?php if (!$buildingsList || !$typesList): ?>
-    <p class="panel-note">Add at least one <strong>Building</strong> and one <strong>Room type</strong> above before adding room numbers.</p>
+  <?php if (!$typesList): ?>
+    <p class="panel-note">Add at least one <strong>Room type</strong> above before adding room numbers (Building is optional for standalone rooms).</p>
   <?php else: ?>
-    <p class="panel-note">Assign room numbers to a building and room type. Use commas or dashes: <code>101, 102, 105-110</code>.</p>
+    <p class="panel-note">Assign room numbers to a Room type (and optionally a Building, or leave as Standalone). Use commas or dashes: <code>101, 102, 105-110</code>.</p>
     <form method="post" class="grid-form">
       <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_rooms">
-      <label><span>Building</span>
-        <select name="building_id" required><?php foreach ($buildingsList as $b): ?><option value="<?= (int)$b['building_id'] ?>"<?= (int)($form['building_id'] ?? 0) === (int)$b['building_id'] ? ' selected' : '' ?>><?= h($b['name']) ?></option><?php endforeach; ?></select>
+      <label><span>Building <small class="muted">(optional)</small></span>
+        <select name="building_id">
+          <option value="">Standalone (No building)</option>
+          <?php foreach ($buildingsList as $b): ?><option value="<?= (int)$b['building_id'] ?>"<?= (int)($form['building_id'] ?? 0) === (int)$b['building_id'] ? ' selected' : '' ?>><?= h($b['name']) ?></option><?php endforeach; ?>
+        </select>
       </label>
       <label><span>Room type</span>
         <select name="room_type_id" required><?php foreach ($typesList as $t): ?><option value="<?= (int)$t['room_type_id'] ?>"<?= (int)($form['room_type_id'] ?? 0) === (int)$t['room_type_id'] ? ' selected' : '' ?>><?= h($t['type_name']) ?> (<?= h(money($t['base_rate'])) ?>)</option><?php endforeach; ?></select>
