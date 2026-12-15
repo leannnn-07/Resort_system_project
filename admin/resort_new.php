@@ -12,7 +12,7 @@ $self = 'resort_new.php';
 $STEPS = [
     1 => ['basics',        'The basics',                     'Basics'],
     2 => ['contact',       'Contact and stay rules',         'Contact'],
-    3 => ['accommodation', 'Buildings, room types & rooms',  'Rooms'],
+    3 => ['accommodation', 'Structures, room types & rooms', 'Structures'],
     4 => ['cottages',      'Cottages (day use)',             'Cottages'],
     5 => ['pools',         'Pools',                          'Pools'],
     6 => ['services',      'Services',                       'Services'],
@@ -251,9 +251,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['name' => 'description',   'label' => 'Short description', 'type' => 'text',   'max' => 300],
             ];
             if ($action === 'add_building') {
-                $data = wiz_read($bFields, $_POST);
-                $pdo->prepare('INSERT INTO building (resort_id, name, description) VALUES (?, ?, ?)')->execute([$rid, $data['name'], $data['description']]);
-                flash('Building added.');
+                $data  = wiz_read($bFields, $_POST);
+                $sType = trim((string)($_POST['structure_type'] ?? 'Building'));
+                if ($sType === '' || mb_strlen($sType) > 40) {
+                    throw new RuntimeException('Enter a structure type under 40 characters (e.g. Building, Nipa Hut, Resthouse).');
+                }
+                $bMode = (string)($_POST['booking_mode'] ?? 'multi_room') === 'single_unit' ? 'single_unit' : 'multi_room';
+                $exRate = trim((string)($_POST['exclusive_rate'] ?? ''));
+                $maxG   = (int)($_POST['max_guests'] ?? 4);
+                if ($bMode === 'single_unit') {
+                    if ($exRate === '' || !is_numeric($exRate) || (float)$exRate <= 0) {
+                        throw new RuntimeException('Enter a nightly rate greater than 0 for a single standalone unit.');
+                    }
+                    if ($maxG < 1 || $maxG > 100) {
+                        throw new RuntimeException('Max guests must be between 1 and 100.');
+                    }
+                }
+                $pdo->prepare('INSERT INTO building (resort_id, name, structure_type, booking_mode, exclusive_rate, max_guests, description) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$rid, $data['name'], $sType, $bMode, ($exRate !== '' && is_numeric($exRate)) ? (float)$exRate : null, max(1, $maxG), $data['description']]);
+                flash(h($sType) . ' added.');
                 redirect($to($step));
             } elseif ($action === 'remove_building') {
                 $pdo->prepare('DELETE FROM building WHERE building_id = ? AND resort_id = ?')->execute([(int)($_POST['item'] ?? 0), $rid]);
@@ -528,6 +544,8 @@ if ($step === 1):
     $bStmt->execute([$rid]);
     $buildingsList = $bStmt->fetchAll();
 
+    $multiBuildings = array_values(array_filter($buildingsList, fn($b) => ($b['booking_mode'] ?? 'multi_room') !== 'single_unit'));
+
     $tStmt = $pdo->prepare('SELECT t.*, b.name AS building_name FROM room_type t LEFT JOIN building b ON b.building_id = t.building_id WHERE t.resort_id = ? ORDER BY t.base_rate, t.type_name');
     $tStmt->execute([$rid]);
     $typesList = $tStmt->fetchAll();
@@ -561,21 +579,58 @@ if ($step === 1):
     }
 ?>
 <section class="panel wiz-panel">
-  <div class="panel-head"><h2>1 · Buildings or areas <small class="muted">(<?= count($buildingsList) ?>)</small></h2></div>
-  <p class="panel-note">Group your rooms by building or wing (e.g. “Main House”, “Beach Row”).</p>
+  <div class="panel-head"><h2>1 · Structures / Buildings <small class="muted">(<?= count($buildingsList) ?>)</small></h2></div>
+  <p class="panel-note">Add multi-room buildings (e.g. “Main Wing”) or standalone units (e.g. “Nipa Hut 1”, “Resthouse”, “Beach Villa”).</p>
   <form method="post" class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_building">
-    <label class="wide"><span>Building name</span><input name="name" maxlength="80" placeholder="e.g. Main Building" required></label>
+    <label><span>Name</span><input name="name" maxlength="80" placeholder="e.g. Main Building, Nipa Hut 1, Resthouse" required></label>
+    <label><span>Structure type</span>
+      <input name="structure_type" list="wiz-struct-types" value="Building" maxlength="40" placeholder="Building, Nipa Hut, Resthouse, Villa…" required>
+      <datalist id="wiz-struct-types">
+        <option value="Building">
+        <option value="Nipa Hut">
+        <option value="Resthouse">
+        <option value="Villa">
+        <option value="Cabana">
+        <option value="Casita">
+      </datalist>
+    </label>
+    <label class="wide"><span>Booking setup</span>
+      <select name="booking_mode" id="wiz-bldg-mode">
+        <option value="multi_room">Has multiple rooms (create Room types &amp; Rooms inside it)</option>
+        <option value="single_unit">Single standalone unit (booked whole, no sub-rooms needed)</option>
+      </select>
+    </label>
+    <div id="wiz-single-unit-fields" class="grid-form two-col wide" hidden>
+      <label><span>Rate per night</span><input type="number" name="exclusive_rate" min="0" step="0.01" placeholder="e.g. 3500.00"></label>
+      <label><span>Max guests</span><input type="number" name="max_guests" value="4" min="1" max="100" step="1"></label>
+    </div>
     <label class="wide"><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Near the beachfront"></label>
-    <div class="actions wide"><button class="btn primary" type="submit">Add building</button></div>
+    <div class="actions wide"><button class="btn primary" type="submit">Add structure</button></div>
   </form>
+  <script>
+  (function () {
+    var mSel = document.getElementById('wiz-bldg-mode');
+    var box = document.getElementById('wiz-single-unit-fields');
+    if (mSel && box) {
+      function sync() { box.hidden = (mSel.value !== 'single_unit'); }
+      mSel.addEventListener('change', sync);
+      sync();
+    }
+  })();
+  </script>
   <?php if ($buildingsList): ?>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
-      <?php foreach ($buildingsList as $b): ?>
+      <?php foreach ($buildingsList as $b):
+        $isSU = ($b['booking_mode'] ?? 'multi_room') === 'single_unit';
+      ?>
         <form method="post" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line, #e2e8f0);border-radius:6px;background:#f8fafc">
           <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove_building"><input type="hidden" name="item" value="<?= (int)$b['building_id'] ?>">
-          <strong><?= h($b['name']) ?></strong>
-          <button type="submit" class="btn sm danger" style="padding:2px 6px" data-confirm="Remove building <?= h($b['name']) ?>?" data-confirm-title="Remove building" data-confirm-ok="Remove" data-confirm-tone="danger">&times;</button>
+          <span>
+            <strong><?= h($b['name']) ?></strong>
+            <small class="muted"> · <?= h($b['structure_type'] ?? 'Building') ?><?= $isSU ? (' · Single unit · ' . h(money((float)($b['exclusive_rate'] ?? 0))) . '/night · ' . (int)($b['max_guests'] ?? 4) . ' pax') : ' · Multi-room' ?></small>
+          </span>
+          <button type="submit" class="btn sm danger" style="padding:2px 6px" data-confirm="Remove <?= h($b['name']) ?>?" data-confirm-title="Remove structure" data-confirm-ok="Remove" data-confirm-tone="danger">&times;</button>
         </form>
       <?php endforeach; ?>
     </div>
@@ -584,16 +639,16 @@ if ($step === 1):
 
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>2 · Room types <small class="muted">(<?= count($typesList) ?>)</small></h2></div>
-  <p class="panel-note">Define the room categories and nightly rates (e.g. “Standard Room”, “Family Suite”).</p>
-  <?php if (!$buildingsList): ?>
-    <p class="panel-note">Add at least one <strong>Building</strong> above before adding room types.</p>
+  <p class="panel-note">Define the room categories and nightly rates inside your multi-room buildings.</p>
+  <?php if (!$multiBuildings): ?>
+    <p class="panel-note">Add a <strong>Multi-room</strong> building above to create room types, or skip to the next step if you only have single standalone units.</p>
   <?php else: ?>
   <form method="post" class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_type">
     <label><span>Room type name</span><input name="type_name" maxlength="60" placeholder="e.g. Deluxe Sea View" required></label>
     <label><span>Building</span>
       <select name="building_id" required>
-        <?php foreach ($buildingsList as $b): ?>
+        <?php foreach ($multiBuildings as $b): ?>
           <option value="<?= (int)$b['building_id'] ?>"><?= h($b['name']) ?></option>
         <?php endforeach; ?>
       </select>
@@ -619,15 +674,15 @@ if ($step === 1):
 
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>3 · Add rooms <small class="muted">(<?= count($rooms) ?>)</small></h2></div>
-  <?php if (!$buildingsList || !$typesList): ?>
-    <p class="panel-note">Add at least one <strong>Building</strong> and one <strong>Room type</strong> above before adding room numbers.</p>
+  <?php if (!$multiBuildings || !$typesList): ?>
+    <p class="panel-note">Add a <strong>Multi-room building</strong> and a <strong>Room type</strong> above to assign individual rooms.</p>
   <?php else: ?>
     <p class="panel-note">Assign room numbers to a Building and its Room type. Use commas or dashes: <code>101, 102, 105-110</code>.</p>
     <form method="post" class="grid-form">
       <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_rooms">
       <label><span>Building</span>
         <select name="building_id" id="wiz-room-bldg" required>
-          <?php foreach ($buildingsList as $b): ?><option value="<?= (int)$b['building_id'] ?>"<?= (int)($form['building_id'] ?? 0) === (int)$b['building_id'] ? ' selected' : '' ?>><?= h($b['name']) ?></option><?php endforeach; ?>
+          <?php foreach ($multiBuildings as $b): ?><option value="<?= (int)$b['building_id'] ?>"<?= (int)($form['building_id'] ?? 0) === (int)$b['building_id'] ? ' selected' : '' ?>><?= h($b['name']) ?></option><?php endforeach; ?>
         </select>
       </label>
       <label><span>Room type</span>

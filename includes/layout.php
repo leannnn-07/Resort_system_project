@@ -786,7 +786,7 @@ function admin_hubs(): array
 function facilities_subnav(string $current): string
 {
     $tabs = [
-        'buildings'  => ['buildings.php',  'Buildings'],
+        'buildings'  => ['buildings.php',  'Structures'],
         'rooms'      => ['rooms.php',      'All rooms'],
         'room_types' => ['room_types.php', 'Room types'],
         'pools'      => ['pools.php',      'Pools'],

@@ -2,24 +2,28 @@
 require __DIR__ . '/../includes/crud.php';
 
 crud_page($pdo, [
-    'title' => 'Buildings', 'singular' => 'Building', 'active' => 'buildings', 'scoped' => true, 'archive' => true, 'archive_col' => 'b.archived_at',
+    'title' => 'Structures & Buildings', 'singular' => 'Structure', 'active' => 'buildings', 'scoped' => true, 'archive' => true, 'archive_col' => 'b.archived_at',
     'table' => 'building', 'pk' => 'building_id', 'order' => 'name',
     'before_panel' => fn(): string => facilities_subnav('buildings'),
     'fields' => [
-        ['name' => 'name',           'label' => 'Name',        'type' => 'text',   'required' => true, 'placeholder' => 'e.g. Lakeside Wing'],
-        ['name' => 'exclusive_rate', 'label' => 'Whole-building price per night', 'type' => 'number', 'step' => '0.01', 'placeholder' => 'Optional, e.g. 12000'],
+        ['name' => 'name',           'label' => 'Name',           'type' => 'text',   'required' => true, 'placeholder' => 'e.g. Lakeside Wing, Nipa Hut 1, Resthouse'],
+        ['name' => 'structure_type', 'label' => 'Structure type', 'type' => 'text',   'required' => true, 'default' => 'Building', 'placeholder' => 'e.g. Building, Nipa Hut, Resthouse, Villa'],
+        ['name' => 'booking_mode',   'label' => 'Booking mode',   'type' => 'select', 'required' => true, 'default' => 'multi_room', 'options' => ['multi_room' => 'Has multiple rooms', 'single_unit' => 'Single standalone unit (booked whole)']],
+        ['name' => 'exclusive_rate', 'label' => 'Rate per night (whole unit / building)', 'type' => 'number', 'step' => '0.01', 'placeholder' => 'Required for single unit; optional for whole-building'],
+        ['name' => 'max_guests',     'label' => 'Max guests (for single unit)', 'type' => 'number', 'step' => '1', 'default' => 4],
         ['name' => 'status',         'label' => 'Status', 'type' => 'select', 'required' => true, 'default' => 'Active', 'options' => ['Active', 'Maintenance']],
         ['name' => 'description',    'label' => 'Description', 'type' => 'textarea', 'placeholder' => 'e.g. Two-storey wing facing the lake'],
-        ['name' => 'photo',          'label' => 'Building photo', 'type' => 'image', 'dir' => 'buildings'],
+        ['name' => 'photo',          'label' => 'Photo', 'type' => 'image', 'dir' => 'buildings'],
     ],
     'list_sql' => 'SELECT b.*, (SELECT COUNT(*) FROM room r WHERE r.building_id = b.building_id AND r.archived_at IS NULL) AS rooms
                      FROM building b WHERE b.resort_id = :rid AND {archived} ORDER BY b.name',
     'columns' => [
-        ['label' => 'Photo', 'key' => 'photo', 'format' => 'image'],
-        ['label' => 'Name',  'key' => 'name'],
-        ['label' => 'Rooms', 'key' => 'rooms'],
-        ['label' => 'Whole building per night', 'key' => 'exclusive_rate', 'format' => 'money'],
-        ['label' => 'Status',      'key' => 'status',      'format' => 'badge'],
+        ['label' => 'Photo',  'key' => 'photo', 'format' => 'image'],
+        ['label' => 'Name',   'key' => 'name'],
+        ['label' => 'Type',   'key' => 'structure_type'],
+        ['label' => 'Rooms',  'key' => 'rooms'],
+        ['label' => 'Rate per night', 'key' => 'exclusive_rate', 'format' => 'money'],
+        ['label' => 'Status', 'key' => 'status', 'format' => 'badge'],
         ['label' => 'Description', 'key' => 'description', 'muted' => true],
     ],
     'row_actions' => function (array $r): string {

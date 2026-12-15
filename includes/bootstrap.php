@@ -91,6 +91,16 @@ try {
     if (!$pdo->query("SHOW COLUMNS FROM room_type LIKE 'building_id'")->fetch()) {
         $pdo->exec('ALTER TABLE room_type ADD COLUMN building_id INT NULL AFTER resort_id');
     }
+    $bExtraCols = $pdo->query("SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'building' AND column_name IN ('structure_type','booking_mode','max_guests')")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('structure_type', $bExtraCols, true)) {
+        $pdo->exec("ALTER TABLE building ADD COLUMN structure_type VARCHAR(40) NOT NULL DEFAULT 'Building' AFTER name");
+    }
+    if (!in_array('booking_mode', $bExtraCols, true)) {
+        $pdo->exec("ALTER TABLE building ADD COLUMN booking_mode VARCHAR(20) NOT NULL DEFAULT 'multi_room' AFTER structure_type");
+    }
+    if (!in_array('max_guests', $bExtraCols, true)) {
+        $pdo->exec('ALTER TABLE building ADD COLUMN max_guests SMALLINT UNSIGNED NOT NULL DEFAULT 4 AFTER exclusive_rate');
+    }
 } catch (Throwable $e) {
     // The columns are optional: without them every resort keeps allowing free cancellation by its free-cancellation days.
 }

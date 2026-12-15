@@ -382,13 +382,20 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
             $t['why']  = 'This building is currently suspended / under maintenance.';
             return $t;
         }
-        $t['name']  = $b['name'];
-        $t['info']  = (string)$b['description'];
-        $t['photo'] = exclusive_photo_url($b['photo'] ?? null);
-        $t['rooms'] = $roomStmt('AND r.building_id = ?', [$id]);
-        $t['hold']  = $holdStmt('AND building_id = ?', [$id]);
-        $t['rate']  = (float)($b['exclusive_rate'] ?? 0);
-        if ($t['rate'] <= 0) { $t['rate'] = (float)array_sum(array_column($t['rooms'], 'base_rate')); }
+        $t['name']           = $b['name'];
+        $t['structure_type'] = (string)($b['structure_type'] ?? 'Building');
+        $t['is_single_unit'] = ($b['booking_mode'] ?? 'multi_room') === 'single_unit';
+        $t['info']           = (string)$b['description'];
+        $t['photo']          = exclusive_photo_url($b['photo'] ?? null);
+        $t['rooms']          = $t['is_single_unit'] ? [] : $roomStmt('AND r.building_id = ?', [$id]);
+        $t['hold']           = $holdStmt('AND building_id = ?', [$id]);
+        $t['rate']           = (float)($b['exclusive_rate'] ?? 0);
+        if (!$t['is_single_unit'] && $t['rate'] <= 0) {
+            $t['rate'] = (float)array_sum(array_column($t['rooms'], 'base_rate'));
+        }
+        if ($t['is_single_unit']) {
+            $t['capacity'] = max(1, (int)($b['max_guests'] ?? 4));
+        }
     } elseif ($scope === 'Pool') {
         $rows = $poolStmt('AND pool_id = ?', [$id]);
         if (!$rows || (float)($rows[0]['rate_per_day'] ?? 0) <= 0) { return null; }   // no price = the pool isn't offered whole
@@ -423,8 +430,20 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
     } else {
         return null;
     }
-    if ($scope !== 'Pool') {
+    if ($scope !== 'Pool' && empty($t['is_single_unit'])) {
         $t['capacity'] = (int)array_sum(array_column($t['rooms'], 'max_occupancy'));
+    }
+    if (!empty($t['is_single_unit'])) {
+        if ($t['rate'] <= 0) {
+            $t['why'] = 'No nightly rate set yet.';
+            return $t;
+        }
+        if (in_array($id, $busy['buildings'], true)) {
+            $t['why'] = 'Already booked for those dates.';
+        } else {
+            $t['free'] = true;
+        }
+        return $t;
     }
     if ($scope !== 'Pool' && !$t['rooms']) {
         $t['why'] = 'Nothing here can be booked right now.';
@@ -454,7 +473,7 @@ function exclusive_options(PDO $pdo, string $in, string $out): array
     $st->execute([$rid]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $bid) {
         $t = exclusive_target($pdo, 'Building', (int)$bid, $in, $out);
-        if ($t && $t['rooms']) { $opts['Building'][] = $t; }
+        if ($t && ($t['rooms'] || !empty($t['is_single_unit']))) { $opts['Building'][] = $t; }
     }
     $st = $pdo->prepare('SELECT pool_id FROM pool WHERE resort_id = ? AND archived_at IS NULL ORDER BY name');
     $st->execute([$rid]);
