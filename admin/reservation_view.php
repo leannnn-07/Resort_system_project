@@ -328,7 +328,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $mMap   = ['cash' => 'Cash', 'gcash' => 'GCash', 'maya' => 'Maya'];
                 $method = $mMap[$mode] ?? '';
-                $amt    = round((float)($_POST['amount'] ?? 0), 2);
+                $curBal = max(0.0, round((float)$res['total_amount'] - amount_paid($pdo, $id), 2));
+                $amt    = $curBal > 0.004 ? $curBal : round((float)($_POST['amount'] ?? 0), 2);
                 $refNo  = trim((string)($_POST['reference_no'] ?? ''));
                 $legs[] = ['method' => $method, 'amount' => $amt, 'reference_no' => $refNo];
             }
@@ -429,7 +430,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (RuntimeException $e) {
         flash($e->getMessage(), 'error');
     }
+    if (!empty($_POST['from_counter_modal'])) {
+        $_SESSION['reopen_counter_modal'] = $id;
+    }
     redirect($self);
+}
+
+$reopenCounterModal = ((int)($_SESSION['reopen_counter_modal'] ?? 0) === $id);
+if ($reopenCounterModal) {
+    unset($_SESSION['reopen_counter_modal']);
 }
 
 // ---------- Load details ----------
@@ -641,48 +650,35 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       $needsDiscReview = ($hasDisc && $discSt !== 'Approved' && $discSt !== 'Rejected');
       $needsPayVerify  = ($paySum['pending'] > 0.004);
       $canCollect      = ($res['status'] !== 'Cancelled' && $balance > 0.004);
+      $hasCounterFlow  = $needsDiscReview || $needsPayVerify || $canCollect;
+      $cfLabelParts    = [];
+      if ($needsDiscReview) $cfLabelParts[] = 'Verify ID';
+      if ($needsPayVerify)  $cfLabelParts[] = 'Approve payment';
+      if ($canCollect)      $cfLabelParts[] = 'Collect balance';
     ?>
     <div class="bill-actions-wrap no-print">
-      <?php if ($needsDiscReview): ?>
+      <?php if ($hasCounterFlow): ?>
         <div class="bill-step-card is-priority">
           <div class="bill-step-head">
-            <span class="bill-step-num">Step 1</span>
-            <strong>Review discount first</strong>
+            <span class="bill-step-num"><?= count($cfLabelParts) > 1 ? 'Counter Flow' : 'Action' ?></span>
+            <strong><?= h(implode(' → ', $cfLabelParts)) ?></strong>
           </div>
-          <p class="bill-step-note">Verify or reject this discount before collecting payment so the final balance is accurate.</p>
+          <p class="bill-step-note">
+            <?= $needsDiscReview
+              ? 'Verify IDs, approve pending payments, and collect any remaining balance in one guided flow.'
+              : ($needsPayVerify
+                ? 'Approve pending payment proof and collect any remaining balance.'
+                : 'Collect the remaining balance of ' . h(money($balance)) . '.') ?>
+          </p>
           <div class="detail-triggers">
-            <?php if ($isSeniorClaim): ?>
-              <button type="button" class="btn sm primary" data-form-open="verify-senior-modal">Verify &amp; approve discount</button>
-            <?php else: ?>
-              <form method="post">
-                <?= csrf_field() ?>
-                <input type="hidden" name="id" value="<?= $id ?>">
-                <input type="hidden" name="action" value="approve_discount">
-                <button class="btn sm primary" type="submit" data-confirm="Approve this <?= h($res['discount_label'] ?: 'discount') ?> over the counter and deduct <?= h(money($discAmt)) ?>?" data-confirm-title="Approve discount" data-confirm-ok="Yes, approve">Approve discount</button>
-              </form>
-            <?php endif; ?>
-            <button type="button" class="btn sm danger" data-form-open="reject-discount-modal">Reject</button>
-          </div>
-        </div>
-      <?php elseif ($needsPayVerify): ?>
-        <div class="bill-step-card is-priority">
-          <div class="bill-step-head">
-            <span class="bill-step-num">Step 1</span>
-            <strong>Verify pending payment (<?= h(money($paySum['pending'])) ?>)</strong>
-          </div>
-          <p class="bill-step-note">Review the uploaded payment proof and confirm or reject it before collecting any remaining balance.</p>
-          <div class="detail-triggers">
-            <button type="button" class="btn sm primary" data-form-open="review-pending-payments-modal">Verify pending payment</button>
+            <button type="button" class="btn sm primary" id="open-counter-flow-btn" data-form-open="counter-flow-modal">
+              <?= count($cfLabelParts) > 1 ? 'Start (' . h(implode(' · ', $cfLabelParts)) . ')' : h($cfLabelParts[0]) ?>
+            </button>
           </div>
         </div>
       <?php endif; ?>
 
       <div class="detail-triggers">
-        <?php if ($canCollect): ?>
-          <button type="button" class="btn sm<?= (!$needsDiscReview && !$needsPayVerify) ? ' primary' : '' ?>" data-form-open="collect-pay-modal">
-            <?= $needsDiscReview ? 'Step 2 · Collect balance' : 'Collect balance' ?>
-          </button>
-        <?php endif; ?>
         <button type="button" class="btn sm" data-form-open="manage-discount-modal"><?= ($hasDisc || $hasVouchers) ? 'Edit vouchers / discount' : 'Add voucher / discount' ?></button>
         <?php if ($hasDisc && $discSt === 'Rejected'): ?>
           <?php if ($isSeniorClaim): ?>
@@ -1223,55 +1219,222 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
   <?php endif; ?>
   <?php endif; ?>
 
+  <?php if (!$closed && ($needsDiscReview || $needsPayVerify || $canCollect)):
+    $cfSteps = [];
+    if ($needsDiscReview) $cfSteps[] = ['key' => 'discount', 'label' => 'Verify ID & Discount'];
+    if ($needsPayVerify)  $cfSteps[] = ['key' => 'payment',  'label' => 'Approve Payment'];
+    if ($canCollect)      $cfSteps[] = ['key' => 'collect',  'label' => 'Collect Balance'];
+    $cfTotalSteps = count($cfSteps);
+  ?>
+  <div class="modal" id="counter-flow-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="cf-title">
+    <div class="modal-card form-card" style="max-width:600px;width:94vw">
+      <div class="modal-head">
+        <h2 id="cf-title">Counter Verification &amp; Payment</h2>
+        <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+      </div>
+
+      <?php if ($cfTotalSteps > 1): ?>
+      <div class="cf-tabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line, #e2e8f0)">
+        <?php foreach ($cfSteps as $ci => $cs): ?>
+          <button type="button" class="btn sm<?= $ci === 0 ? ' primary' : '' ?>" data-cf-tab="<?= h($cs['key']) ?>">
+            <?= ($ci + 1) ?>. <?= h($cs['label']) ?>
+          </button>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($needsDiscReview): ?>
+      <div class="cf-panel stack" data-cf-panel="discount">
+        <h3 style="margin:0;font-size:1rem">Step 1 · Verify ID &amp; Discount</h3>
+        <?php if ($isSeniorClaim): ?>
+          <form method="post" class="stack">
+            <?= csrf_field() ?>
+            <input type="hidden" name="id" value="<?= $id ?>">
+            <input type="hidden" name="action" value="approve_discount">
+            <input type="hidden" name="from_counter_modal" value="1">
+            <div class="notice" style="margin:0">
+              <strong>Pro-Rated Calculation (<?= $totalPax ?> total guests):</strong><br>
+              Regular Total: <strong><?= h(money($grossTotal)) ?></strong><br>
+              Claimed Senior / PWD (<?= $claimedSrCnt ?> pax · 20% off + VAT-exempt): <strong><?= h(money($raCalc['senior_share_total'])) ?></strong><br>
+              Discounted Total: <strong><?= h(money($raCalc['final_discounted_total'])) ?></strong> (Savings: <strong><?= h(money($raCalc['total_savings'])) ?></strong>)
+            </div>
+            <label><span>Verified Senior / PWD Guest Count <small class="muted">(out of <?= $totalPax ?> total guests)</small></span>
+              <input type="number" name="verified_senior_count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1" required>
+            </label>
+            <label><span>Verification Note <small class="muted">(optional)</small></span>
+              <input type="text" name="discount_note" value="<?= h((string)($res['discount_note'] ?? '')) ?>" maxlength="255" placeholder="e.g. Verified over the counter upon arrival">
+            </label>
+            <div class="modal-actions" style="justify-content:space-between">
+              <button type="button" class="btn danger" data-form-open="reject-discount-modal">Reject ID / Revert Price</button>
+              <div style="display:flex;gap:8px">
+                <?php if ($cfTotalSteps > 1): ?>
+                  <button type="button" class="btn" data-cf-next>Next &rarr;</button>
+                <?php endif; ?>
+                <button type="submit" class="btn primary">Verify &amp; Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
+              </div>
+            </div>
+          </form>
+        <?php else: ?>
+          <form method="post" class="stack">
+            <?= csrf_field() ?>
+            <input type="hidden" name="id" value="<?= $id ?>">
+            <input type="hidden" name="action" value="approve_discount">
+            <input type="hidden" name="from_counter_modal" value="1">
+            <p class="muted" style="margin:0">Approve <strong><?= h($res['discount_label'] ?: $res['discount_type']) ?></strong> (−<?= h(money($discAmt)) ?>) or reject it to revert to the regular price.</p>
+            <div class="modal-actions" style="justify-content:space-between">
+              <button type="button" class="btn danger" data-form-open="reject-discount-modal">Reject</button>
+              <div style="display:flex;gap:8px">
+                <?php if ($cfTotalSteps > 1): ?>
+                  <button type="button" class="btn" data-cf-next>Next &rarr;</button>
+                <?php endif; ?>
+                <button type="submit" class="btn primary">Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
+              </div>
+            </div>
+          </form>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($needsPayVerify): ?>
+      <div class="cf-panel stack" data-cf-panel="payment"<?= $needsDiscReview ? ' hidden' : '' ?>>
+        <h3 style="margin:0;font-size:1rem">Approve Pending Payment</h3>
+        <p class="muted" style="margin:0">Confirm you received the payment below before marking it Paid.</p>
+        <?php foreach ($payments as $p):
+          if ($p['payment_status'] !== 'Pending') continue;
+          $proofUrl = payment_proof_url($p['proof_image'] ?? null, '../');
+        ?>
+        <div style="border:1px solid var(--line, #e2e8f0);border-radius:10px;padding:.9rem 1rem;background:var(--surface-soft, #fafaf8);display:flex;flex-direction:column;gap:.75rem">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
+            <div>
+              <strong><?= h($p['method']) ?></strong>
+              <span class="muted"> · <?= h(fdate($p['payment_date'])) ?></span>
+              <?php if (!empty($p['reference_no']) || !empty($p['sender_name'])): ?>
+                <div style="margin-top:.25rem;font-size:.9rem">
+                  <?php if (!empty($p['reference_no'])): ?>Ref: <code class="ref-code"><?= h($p['reference_no']) ?></code><?php endif; ?>
+                  <?php if (!empty($p['sender_name'])): ?><span class="muted"><?= !empty($p['reference_no']) ? ' · ' : '' ?><?= h($p['sender_name']) ?></span><?php endif; ?>
+                </div>
+              <?php endif; ?>
+            </div>
+            <strong style="font-size:1.1rem"><?= h(money($p['amount'])) ?></strong>
+          </div>
+          <?php if ($proofUrl !== ''): ?>
+            <a href="<?= h($proofUrl) ?>" target="_blank" rel="noopener" title="Open full screenshot in new tab" style="display:block;border:1px solid var(--line, #e2e8f0);border-radius:8px;overflow:hidden;background:#fff;max-height:240px;text-align:center">
+              <img src="<?= h($proofUrl) ?>" alt="Payment proof screenshot" style="max-width:100%;max-height:240px;object-fit:contain;display:block;margin:0 auto">
+            </a>
+          <?php else: ?>
+            <p class="muted" style="margin:0;font-size:.88rem">No proof screenshot uploaded.</p>
+          <?php endif; ?>
+          <div class="modal-actions" style="margin-top:.25rem">
+            <button type="button" class="btn sm danger" data-form-open="reject-modal-<?= (int)$p['payment_id'] ?>">Reject</button>
+            <form method="post" style="margin:0">
+              <?= csrf_field() ?>
+              <input type="hidden" name="id" value="<?= $id ?>">
+              <input type="hidden" name="action" value="verify_payment">
+              <input type="hidden" name="payment_id" value="<?= (int)$p['payment_id'] ?>">
+              <input type="hidden" name="from_counter_modal" value="1">
+              <button class="btn sm primary" type="submit">Approve payment<?= $canCollect ? ' &amp; Next &rarr;' : '' ?></button>
+            </form>
+          </div>
+        </div>
+        <?php endforeach; ?>
+        <?php if ($cfTotalSteps > 1): ?>
+        <div class="modal-actions" style="justify-content:space-between">
+          <div>
+            <?php if ($needsDiscReview): ?><button type="button" class="btn" data-cf-prev>&larr; Back</button><?php endif; ?>
+          </div>
+          <div>
+            <?php if ($canCollect): ?><button type="button" class="btn" data-cf-next>Next &rarr;</button><?php endif; ?>
+          </div>
+        </div>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($canCollect): ?>
+      <div class="cf-panel stack" data-cf-panel="collect"<?= ($needsDiscReview || $needsPayVerify) ? ' hidden' : '' ?>>
+        <h3 style="margin:0;font-size:1rem">Collect Balance · <?= h(money($balance)) ?></h3>
+        <form method="post" class="stack" id="collect-pay-form">
+          <?= csrf_field() ?>
+          <input type="hidden" name="id" value="<?= $id ?>">
+          <input type="hidden" name="action" value="record_balance_payment">
+          <label><span>Payment mode</span>
+            <select name="pay_mode" id="cp-mode">
+              <option value="cash">Cash</option>
+              <option value="gcash">GCash</option>
+              <option value="maya">Maya</option>
+              <option value="split_gcash_cash">Split: GCash + Cash</option>
+              <option value="split_maya_cash">Split: Maya + Cash</option>
+            </select>
+          </label>
+
+          <div id="cp-single" class="stack">
+            <label><span>Amount (<?= h($config['currency']) ?>)</span>
+              <input type="number" name="amount" id="cp-amount" value="<?= h(number_format($balance, 2, '.', '')) ?>" step="0.01" readonly required style="background:#f8fafc;cursor:not-allowed">
+            </label>
+            <label id="cp-ref-wrap" hidden><span>Reference number</span>
+              <input name="reference_no" id="cp-ref" maxlength="80" placeholder="e.g. 1029 3847 56123" disabled>
+            </label>
+          </div>
+
+          <div id="cp-split" class="stack" hidden>
+            <label><span id="cp-ew-label">GCash amount (<?= h($config['currency']) ?>)</span>
+              <input type="number" name="ewallet_amount" id="cp-ew-amt" value="<?= h(number_format(round($balance / 2, 2), 2, '.', '')) ?>" min="0.01" max="<?= h(number_format(max(0.01, $balance - 0.01), 2, '.', '')) ?>" step="0.01" disabled>
+            </label>
+            <label><span id="cp-ew-ref-label">GCash reference number</span>
+              <input name="ewallet_ref" id="cp-ew-ref" maxlength="80" placeholder="e.g. 1029 3847 56123" disabled>
+            </label>
+            <label><span>Cash amount (<?= h($config['currency']) ?>)</span>
+              <input type="number" name="cash_amount" id="cp-cash-amt" value="<?= h(number_format(round($balance - round($balance / 2, 2), 2), 2, '.', '')) ?>" min="0.01" max="<?= h(number_format(max(0.01, $balance - 0.01), 2, '.', '')) ?>" step="0.01" disabled>
+            </label>
+          </div>
+
+          <label><span>Note</span>
+            <input name="note" maxlength="255" placeholder="Optional: e.g. Paid upon arrival">
+          </label>
+          <div class="modal-actions" style="justify-content:space-between">
+            <div>
+              <?php if ($needsDiscReview || $needsPayVerify): ?><button type="button" class="btn" data-cf-prev>&larr; Back</button><?php endif; ?>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn" type="button" data-modal-close>Cancel</button>
+              <button class="btn primary" type="submit">Save payment</button>
+            </div>
+          </div>
+        </form>
+      </div>
+      <?php endif; ?>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var modal = document.getElementById('counter-flow-modal');
+    if (!modal) return;
+    var panels = [].slice.call(modal.querySelectorAll('[data-cf-panel]'));
+    var tabs = [].slice.call(modal.querySelectorAll('[data-cf-tab]'));
+    var idx = 0;
+    function showStep(i) {
+      if (!panels.length) return;
+      idx = Math.max(0, Math.min(panels.length - 1, i));
+      panels.forEach(function (p, pi) { p.hidden = (pi !== idx); });
+      tabs.forEach(function (t, ti) { t.classList.toggle('primary', ti === idx); });
+    }
+    tabs.forEach(function (t, ti) { t.addEventListener('click', function () { showStep(ti); }); });
+    modal.querySelectorAll('[data-cf-next]').forEach(function (b) { b.addEventListener('click', function () { showStep(idx + 1); }); });
+    modal.querySelectorAll('[data-cf-prev]').forEach(function (b) { b.addEventListener('click', function () { showStep(idx - 1); }); });
+    <?php if ($reopenCounterModal): ?>
+    window.addEventListener('DOMContentLoaded', function () {
+      var btn = document.getElementById('open-counter-flow-btn');
+      if (btn) btn.click();
+    });
+    <?php endif; ?>
+  })();
+  </script>
+  <?php endif; ?>
+
   <?php if ($res['status'] !== 'Cancelled' && $balance > 0.004): ?>
   <div class="no-print" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)">
     <span class="muted">Remaining balance: <strong style="color:var(--ink)"><?= h(money($balance)) ?></strong></span>
     <span class="muted" style="font-size:12.5px">Use <strong>Collect balance</strong> in Billing above to record cash or e-wallet payment.</span>
-  </div>
-  <div class="modal" id="collect-pay-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="cp-title">
-    <div class="modal-card form-card narrow-card">
-      <div class="modal-head"><h2 id="cp-title">Collect balance · <?= h(money($balance)) ?></h2><button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button></div>
-      <form method="post" class="stack" id="collect-pay-form">
-        <?= csrf_field() ?>
-        <input type="hidden" name="id" value="<?= $id ?>">
-        <input type="hidden" name="action" value="record_balance_payment">
-        <label><span>Payment mode</span>
-          <select name="pay_mode" id="cp-mode">
-            <option value="cash">Cash</option>
-            <option value="gcash">GCash</option>
-            <option value="maya">Maya</option>
-            <option value="split_gcash_cash">Split: GCash + Cash</option>
-            <option value="split_maya_cash">Split: Maya + Cash</option>
-          </select>
-        </label>
-
-        <div id="cp-single" class="stack">
-          <label><span>Amount (<?= h($config['currency']) ?>)</span>
-            <input type="number" name="amount" id="cp-amount" value="<?= h(number_format($balance, 2, '.', '')) ?>" min="0.01" max="<?= h(number_format($balance, 2, '.', '')) ?>" step="0.01" required>
-          </label>
-          <label id="cp-ref-wrap" hidden><span>Reference number</span>
-            <input name="reference_no" id="cp-ref" maxlength="80" placeholder="e.g. 1029 3847 56123" disabled>
-          </label>
-        </div>
-
-        <div id="cp-split" class="stack" hidden>
-          <label><span id="cp-ew-label">GCash amount (<?= h($config['currency']) ?>)</span>
-            <input type="number" name="ewallet_amount" id="cp-ew-amt" value="<?= h(number_format(round($balance / 2, 2), 2, '.', '')) ?>" min="0.01" max="<?= h(number_format(max(0.01, $balance - 0.01), 2, '.', '')) ?>" step="0.01" disabled>
-          </label>
-          <label><span id="cp-ew-ref-label">GCash reference number</span>
-            <input name="ewallet_ref" id="cp-ew-ref" maxlength="80" placeholder="e.g. 1029 3847 56123" disabled>
-          </label>
-          <label><span>Cash amount (<?= h($config['currency']) ?>)</span>
-            <input type="number" name="cash_amount" id="cp-cash-amt" value="<?= h(number_format(round($balance - round($balance / 2, 2), 2), 2, '.', '')) ?>" min="0.01" max="<?= h(number_format(max(0.01, $balance - 0.01), 2, '.', '')) ?>" step="0.01" disabled>
-          </label>
-        </div>
-
-        <label><span>Note</span>
-          <input name="note" maxlength="255" placeholder="Optional: e.g. Paid upon arrival">
-        </label>
-        <div class="modal-actions"><button class="btn" type="button" data-modal-close>Cancel</button><button class="btn primary" type="submit">Save payment</button></div>
-      </form>
-    </div>
   </div>
   <script>
   (function () {
