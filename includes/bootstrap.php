@@ -92,6 +92,9 @@ try {
     if ($bCol === 'NO') {
         $pdo->exec('ALTER TABLE room MODIFY COLUMN building_id INT NULL');
     }
+    if (!$pdo->query("SHOW COLUMNS FROM room_type LIKE 'building_id'")->fetch()) {
+        $pdo->exec('ALTER TABLE room_type ADD COLUMN building_id INT NULL AFTER resort_id');
+    }
 } catch (Throwable $e) {
     // The columns are optional: without them every resort keeps allowing free cancellation by its free-cancellation days.
 }

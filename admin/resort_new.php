@@ -261,8 +261,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect($to($step));
             } elseif ($action === 'add_type') {
                 $data = wiz_read($tFields, $_POST);
-                $pdo->prepare('INSERT INTO room_type (resort_id, type_name, max_occupancy, base_rate, description) VALUES (?, ?, ?, ?, ?)')
-                    ->execute([$rid, $data['type_name'], $data['max_occupancy'], $data['base_rate'], $data['description']]);
+                $tBid = (int)($_POST['building_id'] ?? 0);
+                if ($tBid > 0) {
+                    $okTB = $pdo->prepare('SELECT COUNT(*) FROM building WHERE building_id = ? AND resort_id = ?');
+                    $okTB->execute([$tBid, $rid]);
+                    if (!(int)$okTB->fetchColumn()) {
+                        throw new RuntimeException('Selected building does not belong to this resort.');
+                    }
+                }
+                $pdo->prepare('INSERT INTO room_type (resort_id, building_id, type_name, max_occupancy, base_rate, description) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$rid, $tBid > 0 ? $tBid : null, $data['type_name'], $data['max_occupancy'], $data['base_rate'], $data['description']]);
                 flash('Room type added.');
                 redirect($to($step));
             } elseif ($action === 'remove_type') {
@@ -278,10 +286,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new RuntimeException('Selected building does not belong to this resort.');
                     }
                 }
-                $okT = $pdo->prepare('SELECT COUNT(*) FROM room_type WHERE room_type_id = ? AND resort_id = ?');
-                $okT->execute([(int)($_POST['room_type_id'] ?? 0), $rid]);
-                if (!(int)$okT->fetchColumn()) {
+                $tStmtCheck = $pdo->prepare('SELECT room_type_id, building_id FROM room_type WHERE room_type_id = ? AND resort_id = ?');
+                $tStmtCheck->execute([(int)($_POST['room_type_id'] ?? 0), $rid]);
+                $tRowCheck = $tStmtCheck->fetch();
+                if (!$tRowCheck) {
                     throw new RuntimeException('Choose a room type.');
+                }
+                $tExpectedBid = (int)($tRowCheck['building_id'] ?? 0);
+                if ($tExpectedBid > 0 && $bid !== $tExpectedBid) {
+                    throw new RuntimeException('That room type belongs to a specific building. Select its building first.');
+                }
+                if ($tExpectedBid === 0 && $bid > 0) {
+                    throw new RuntimeException('That is a standalone room type. Choose Standalone (No building).');
                 }
                 $floor = trim((string)($_POST['floor'] ?? '1'));
                 if (!preg_match('/^-?\d{1,2}$/', $floor)) {
@@ -519,7 +535,7 @@ if ($step === 1):
     $bStmt->execute([$rid]);
     $buildingsList = $bStmt->fetchAll();
 
-    $tStmt = $pdo->prepare('SELECT * FROM room_type WHERE resort_id = ? ORDER BY base_rate, type_name');
+    $tStmt = $pdo->prepare('SELECT t.*, COALESCE(b.name, "Standalone") AS building_name FROM room_type t LEFT JOIN building b ON b.building_id = t.building_id WHERE t.resort_id = ? ORDER BY t.base_rate, t.type_name');
     $tStmt->execute([$rid]);
     $typesList = $tStmt->fetchAll();
 
@@ -579,6 +595,14 @@ if ($step === 1):
   <form method="post" class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_type">
     <label><span>Room type name</span><input name="type_name" maxlength="60" placeholder="e.g. Deluxe Sea View" required></label>
+    <label><span>Location <small class="muted">(Standalone or inside a building)</small></span>
+      <select name="building_id">
+        <option value="">Standalone (No building)</option>
+        <?php foreach ($buildingsList as $b): ?>
+          <option value="<?= (int)$b['building_id'] ?>">Inside: <?= h($b['name']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </label>
     <label><span>Max guests</span><input type="number" name="max_occupancy" value="2" min="1" max="50" step="1" required></label>
     <label><span>Rate per night</span><input type="number" name="base_rate" min="0" step="0.01" placeholder="2500.00" required></label>
     <label class="wide"><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Queen bed, balcony"></label>
@@ -589,7 +613,7 @@ if ($step === 1):
       <?php foreach ($typesList as $t): ?>
         <form method="post" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line, #e2e8f0);border-radius:6px;background:#f8fafc">
           <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove_type"><input type="hidden" name="item" value="<?= (int)$t['room_type_id'] ?>">
-          <span><strong><?= h($t['type_name']) ?></strong> · <?= h(money($t['base_rate'])) ?> · <?= (int)$t['max_occupancy'] ?> pax</span>
+          <span><strong><?= h($t['type_name']) ?></strong> · <?= h($t['building_name'] ?? 'Standalone') ?> · <?= h(money($t['base_rate'])) ?> · <?= (int)$t['max_occupancy'] ?> pax</span>
           <button type="submit" class="btn sm danger" style="padding:2px 6px" data-confirm="Remove room type <?= h($t['type_name']) ?>?" data-confirm-title="Remove room type" data-confirm-ok="Remove" data-confirm-tone="danger">&times;</button>
         </form>
       <?php endforeach; ?>
@@ -605,19 +629,50 @@ if ($step === 1):
     <p class="panel-note">Assign room numbers to a Room type (and optionally a Building, or leave as Standalone). Use commas or dashes: <code>101, 102, 105-110</code>.</p>
     <form method="post" class="grid-form">
       <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_rooms">
-      <label><span>Building <small class="muted">(optional)</small></span>
-        <select name="building_id">
+      <label><span>Building <small class="muted">(or Standalone)</small></span>
+        <select name="building_id" id="wiz-room-bldg">
           <option value="">Standalone (No building)</option>
           <?php foreach ($buildingsList as $b): ?><option value="<?= (int)$b['building_id'] ?>"<?= (int)($form['building_id'] ?? 0) === (int)$b['building_id'] ? ' selected' : '' ?>><?= h($b['name']) ?></option><?php endforeach; ?>
         </select>
       </label>
       <label><span>Room type</span>
-        <select name="room_type_id" required><?php foreach ($typesList as $t): ?><option value="<?= (int)$t['room_type_id'] ?>"<?= (int)($form['room_type_id'] ?? 0) === (int)$t['room_type_id'] ? ' selected' : '' ?>><?= h($t['type_name']) ?> (<?= h(money($t['base_rate'])) ?>)</option><?php endforeach; ?></select>
+        <select name="room_type_id" id="wiz-room-type" required>
+          <?php foreach ($typesList as $t): ?>
+            <option value="<?= (int)$t['room_type_id'] ?>" data-building-id="<?= (int)($t['building_id'] ?? 0) ?>"<?= (int)($form['room_type_id'] ?? 0) === (int)$t['room_type_id'] ? ' selected' : '' ?>><?= h($t['type_name']) ?> (<?= h(money($t['base_rate'])) ?>)</option>
+          <?php endforeach; ?>
+        </select>
       </label>
       <label><span>Floor</span><input type="number" name="floor" value="<?= h($form['floor'] ?? '1') ?>" min="-9" max="99" step="1" required></label>
       <label class="wide"><span>Room numbers</span><input name="numbers" value="<?= h($form['numbers'] ?? '') ?>" placeholder="101, 102, 105-110" required></label>
       <div class="actions wide"><button class="btn primary" type="submit">Add rooms</button></div>
     </form>
+    <script>
+    (function () {
+      var bSel = document.getElementById('wiz-room-bldg');
+      var tSel = document.getElementById('wiz-room-type');
+      if (!bSel || !tSel) return;
+      var allOpts = [].slice.call(tSel.querySelectorAll('option'));
+      function filterTypes() {
+        var bid = bSel.value === '' ? '0' : bSel.value;
+        var firstVisible = null;
+        var selectedStillVisible = false;
+        allOpts.forEach(function (opt) {
+          var match = (opt.getAttribute('data-building-id') || '0') === bid;
+          opt.hidden = !match;
+          opt.disabled = !match;
+          if (match) {
+            if (!firstVisible) firstVisible = opt;
+            if (opt.selected) selectedStillVisible = true;
+          }
+        });
+        if (!selectedStillVisible) {
+          tSel.value = firstVisible ? firstVisible.value : '';
+        }
+      }
+      bSel.addEventListener('change', filterTypes);
+      filterTypes();
+    })();
+    </script>
   <?php endif; ?>
 
   <?php if ($rooms): ?>
