@@ -19501,3 +19501,22 @@ body.admin.admin-folio .badge.active { background: #e8f4f0; color: #0f5946; bord
 .auth-dir-email:hover code {
   text-decoration: underline;
 }
+
+body.admin.admin-folio .row-actions .btn.primary {
+  background: var(--mg-ochre);
+  border-color: var(--mg-ochre);
+  color: #ffffff;
+}
+body.admin.admin-folio .row-actions .btn.primary:hover {
+  background: var(--mg-ochre-hover);
+  border-color: var(--mg-ochre-hover);
+  color: #ffffff;
+}
+body.admin.admin-folio .row-actions .btn.danger {
+  color: #9e2a1f;
+  border-color: rgba(158, 42, 31, 0.3);
+}
+body.admin.admin-folio .row-actions .btn.danger:hover {
+  background: #fdf2f0;
+  border-color: #9e2a1f;
+}
