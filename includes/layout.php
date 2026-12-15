@@ -786,11 +786,12 @@ function admin_hubs(): array
 function facilities_subnav(string $current): string
 {
     $tabs = [
-        'buildings'  => ['buildings.php',  'Structures'],
-        'rooms'      => ['rooms.php',      'All rooms'],
-        'room_types' => ['room_types.php', 'Room types'],
-        'pools'      => ['pools.php',      'Pools'],
-        'pricelist'       => ['pricelist.php',       'Cottages & Entrance'],
+        'buildings'       => ['buildings.php',       'Structures'],
+        'rooms'           => ['rooms.php',           'All rooms'],
+        'room_types'      => ['room_types.php',      'Room types'],
+        'cottages'        => ['cottages.php',        'Cottages'],
+        'pools'           => ['pools.php',           'Pools'],
+        'pricelist'       => ['pricelist.php',       'Entrance fees'],
         'services'        => ['services.php',        'Add-ons'],
         'resort_vouchers' => ['resort_vouchers.php', 'Vouchers'],
     ];
@@ -827,6 +828,7 @@ function admin_start(string $title, string $active = ''): void
     $subMap = [
         'room_types'      => 'buildings',
         'pools'           => 'buildings',
+        'cottages'        => 'buildings',
         'pricelist'       => 'buildings',
         'services'        => 'buildings',
         'resort_vouchers' => 'buildings',
@@ -952,7 +954,7 @@ function admin_start(string $title, string $active = ''): void
     $isAdminRooms = ($adminScript === 'rooms.php' || $active === 'rooms');
     $isAdminPools = ($adminScript === 'pools.php' || $active === 'pools');
     $isAdminServices = ($adminScript === 'services.php' || $active === 'services');
-    $isAdminPricelist = ($adminScript === 'pricelist.php' || $adminScript === 'resort_vouchers.php' || $active === 'pricelist' || $active === 'resort_vouchers');
+    $isAdminPricelist = ($adminScript === 'pricelist.php' || $adminScript === 'cottages.php' || $adminScript === 'resort_vouchers.php' || $active === 'pricelist' || $active === 'cottages' || $active === 'resort_vouchers');
     $isAdminGallery = ($adminScript === 'gallery.php' || $active === 'gallery');
     $isAdminPhotos = ($adminScript === 'photos.php' || $active === 'photos');
     $isAdminReviews = ($adminScript === 'reviews.php' || $active === 'reviews');
