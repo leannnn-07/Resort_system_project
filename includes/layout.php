@@ -499,6 +499,10 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
           $topBackHref = back_url($resort ? ru('rooms.php') : 'resorts.php', ['room.php', 'checkout.php', 'payment.php', 'trip.php', 'trip_checkout.php', 'booking.php']);
       } elseif ($scriptName === 'search.php') {
           $topBackHref = back_url($resort ? ru('landing.php') : 'resorts.php', ['search.php', 'room.php', 'checkout.php', 'payment.php', 'trip.php', 'trip_checkout.php', 'booking.php']);
+      } elseif (in_array($scriptName, ['login.php', 'register.php'], true) && function_exists('auth_back_url')) {
+          $topBackHref = auth_back_url();
+      } elseif ($scriptName === 'forgot.php') {
+          $topBackHref = back_url(ru('login.php'), ['forgot.php', 'register.php']);
       } else {
           $topBackHref = $resort ? ru('landing.php') : 'resorts.php';
       }

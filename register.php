@@ -106,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-site_start('Create account', 'account', 'no-nav');
+site_start('Create account', 'account');
 $q = $next !== 'resorts.php' ? '?next=' . urlencode($next) : '';
 $authBg = platform_hero_url() ?: (is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg');
 $backUrl = auth_back_url();

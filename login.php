@@ -111,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-site_start('Log in', 'account', 'no-nav');
+site_start('Log in', 'account');
 echo auth_gate_popup($next);   // "Create an account first to book" when sent here from a booking page
 $q = $next !== 'resorts.php' ? '?next=' . urlencode($next) : '';
 $authBg = platform_hero_url() ?: (is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg');
