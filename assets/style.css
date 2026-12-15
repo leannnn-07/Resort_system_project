@@ -19524,3 +19524,16 @@ body.admin.admin-folio .row-actions .btn.danger:hover {
 /* Clickable booking stat cards in account.php */
 body.site.account-page button.acct-stat { text-align: left; width: 100%; font: inherit; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
 body.site.account-page button.acct-stat:hover, body.site.account-page button.acct-stat:focus-visible { border-color: var(--mg-ink); background: #fff; outline: none; }
+
+/* Per-item reviews on room/building/cottage/pool/resort detail pages */
+body.site.room-detail .rd-rating { margin: 6px 0 0; font-size: 14px; }
+body.site.room-detail .rd-rating a { color: inherit; text-decoration: none; }
+body.site.room-detail .rd-rating a:hover { text-decoration: underline; }
+body.site.room-detail .rd-reviews { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); }
+body.site.room-detail .rd-reviews-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+body.site.room-detail .rd-reviews-head h2 { margin: 0; }
+body.site.room-detail .rd-reviews-sub { margin: 4px 0 0; font-size: 14px; }
+body.site.room-detail .rd-reviews-all { font-size: 14px; font-weight: 600; color: var(--mg-reef, #065a6b); text-decoration: none; }
+body.site.room-detail .rd-reviews-all:hover { text-decoration: underline; }
+body.site.room-detail .rd-reviews-empty { margin: 4px 0 0; }
+body.site.room-detail .rd-reviews .review { background: var(--mg-surface, #ffffff); border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13)); border-radius: 3px; }

@@ -320,6 +320,98 @@ function review_booked_map(PDO $pdo, array $reviews): array
     return $out;
 }
 
+/**
+ * Published reviews for one specific bookable item ('RoomType', 'Cottage', 'Building', 'Pool', or 'Resort').
+ * Returns ['stats' => ['count', 'avg'], 'reviews' => array, 'media' => array, 'booked' => array].
+ */
+function item_reviews(PDO $pdo, int $resortId, string $scope, int $targetId = 0): array
+{
+    $params = [$resortId];
+    switch ($scope) {
+        case 'RoomType':
+            $filter = "v.booking_scope = 'Rooms' AND EXISTS (
+                SELECT 1 FROM reservation_room rr
+                JOIN room rm ON rm.room_id = rr.room_id
+                WHERE rr.reservation_id = v.reservation_id AND rm.room_type_id = ?
+            )";
+            $params[] = $targetId;
+            break;
+        case 'Cottage':
+            $filter = "v.booking_scope = 'Cottage' AND EXISTS (
+                SELECT 1 FROM reservation_cottage rc
+                WHERE rc.reservation_id = v.reservation_id AND rc.price_item_id = ?
+            )";
+            $params[] = $targetId;
+            break;
+        case 'Building':
+            $filter = "v.booking_scope = 'Building' AND v.building_id = ?";
+            $params[] = $targetId;
+            break;
+        case 'Pool':
+            $filter = "v.booking_scope = 'Pool' AND EXISTS (
+                SELECT 1 FROM reservation_pool rp
+                WHERE rp.reservation_id = v.reservation_id AND rp.pool_id = ?
+            )";
+            $params[] = $targetId;
+            break;
+        case 'Resort':
+            $filter = "v.booking_scope = 'Resort'";
+            break;
+        default:
+            return ['stats' => ['count' => 0, 'avg' => 0.0], 'reviews' => [], 'media' => [], 'booked' => []];
+    }
+
+    $sql = "SELECT w.*
+              FROM review w
+              INNER JOIN reservation v ON v.reservation_id = w.reservation_id
+             WHERE w.resort_id = ? AND w.status = 'Published' AND ($filter)
+             ORDER BY (w.comment IS NULL OR w.comment = ''), w.created_at DESC, w.review_id DESC";
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
+    $rows = $st->fetchAll();
+
+    $count = count($rows);
+    $sum = 0;
+    foreach ($rows as $r) {
+        $sum += (int)$r['rating'];
+    }
+
+    return [
+        'stats'   => ['count' => $count, 'avg' => $count > 0 ? $sum / $count : 0.0],
+        'reviews' => $rows,
+        'media'   => review_media_map($pdo, $rows),
+        'booked'  => review_booked_map($pdo, $rows),
+    ];
+}
+
+/** Render the Guest reviews block for a room, cottage, building, pool, or entire-resort detail page. */
+function item_reviews_section(array $itemRev, string $allReviewsUrl): string
+{
+    $reviews = $itemRev['reviews'] ?? [];
+    $stats   = $itemRev['stats'] ?? ['count' => 0, 'avg' => 0.0];
+    $media   = $itemRev['media'] ?? [];
+    $booked  = $itemRev['booked'] ?? [];
+
+    $html  = '<div class="rd-reviews" id="reviews">';
+    $html .= '<div class="rd-reviews-head">';
+    $html .= '<div><h2>Guest reviews</h2><p class="rd-reviews-sub">' . rating_line($stats) . '</p></div>';
+    $html .= '<a class="rd-reviews-all" href="' . h($allReviewsUrl) . '">All resort reviews</a>';
+    $html .= '</div>';
+
+    if ($reviews) {
+        $html .= '<div class="review-list">';
+        foreach ($reviews as $r) {
+            $ridKey = (int)$r['review_id'];
+            $html .= review_card($r, $media[$ridKey] ?? [], $booked[$ridKey] ?? '');
+        }
+        $html .= '</div>';
+    } else {
+        $html .= '<p class="muted rd-reviews-empty">No guest reviews for this stay yet.</p>';
+    }
+
+    return $html . '</div>';
+}
+
 /** Photos as small pictures that open full size, then videos with a play button. */
 function review_media_html(array $media, string $author, string $prefix = ''): string
 {

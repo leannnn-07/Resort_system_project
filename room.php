@@ -2,6 +2,7 @@
 require __DIR__ . '/includes/layout.php';
 require __DIR__ . '/includes/booking.php';
 require_once __DIR__ . '/includes/gallery.php';
+require_once __DIR__ . '/includes/reviews.php';
 require_resort($pdo);
 
 $exScope   = (string)($_GET['exclusive'] ?? '');
@@ -197,12 +198,15 @@ if ($isEx) {
         ];
     }
 
+    $itemRev = item_reviews($pdo, $RID, $exScope, $exTargetId);
+
     site_start($title . ' · ' . $kindLbl, 'rooms', 'room-detail');
     ?>
 <div class="page-head">
   <div>
     <p class="rd-kicker"><?= h($kindLbl) ?></p>
     <h1><?= h($title) ?></h1>
+    <p class="rd-rating"><?= rating_line($itemRev['stats'], '#reviews') ?></p>
   </div>
 </div>
 
@@ -515,6 +519,8 @@ if ($isEx) {
       <?php endif; ?>
     </div>
 
+    <?= item_reviews_section($itemRev, ru('reviews.php')) ?>
+
     <?php if ($otherExLinks): ?>
     <div class="rp-others">
       <span class="muted">Other whole-place options</span>
@@ -574,10 +580,15 @@ if ($isCottage) {
     $others->execute([$cottageId, resort_id()]);
     $others = $others->fetchAll();
 
+    $itemRev = item_reviews($pdo, resort_id(), 'Cottage', $cottageId);
+
     site_start($title, 'rooms', 'room-detail');
     ?>
 <div class="page-head">
-  <h1><?= h($title) ?></h1>
+  <div>
+    <h1><?= h($title) ?></h1>
+    <p class="rd-rating"><?= rating_line($itemRev['stats'], '#reviews') ?></p>
+  </div>
 </div>
 
 <div class="rd">
@@ -672,6 +683,8 @@ if ($isCottage) {
       <dt>Type</dt><dd>Single cottage · Day use</dd>
     </dl>
 
+    <?= item_reviews_section($itemRev, ru('reviews.php')) ?>
+
     <?php if ($others): ?>
     <div class="rp-others">
       <span class="muted">Other cottages</span>
@@ -733,10 +746,15 @@ $others = $pdo->prepare('SELECT room_type_id, type_name, base_rate FROM room_typ
 $others->execute([$id, resort_id()]);
 $others = $others->fetchAll();
 
+$itemRev = item_reviews($pdo, resort_id(), 'RoomType', $id);
+
 site_start($type['type_name'], 'rooms', 'room-detail');
 ?>
 <div class="page-head">
-  <h1><?= h($type['type_name']) ?></h1>
+  <div>
+    <h1><?= h($type['type_name']) ?></h1>
+    <p class="rd-rating"><?= rating_line($itemRev['stats'], '#reviews') ?></p>
+  </div>
 </div>
 
 <div class="rd">
@@ -847,6 +865,8 @@ site_start($type['type_name'], 'rooms', 'room-detail');
       <dt>Check-in</dt><dd>From <?= h($config['checkin_time']) ?></dd>
       <dt>Check-out</dt><dd>By <?= h($config['checkout_time']) ?></dd>
     </dl>
+
+    <?= item_reviews_section($itemRev, ru('reviews.php')) ?>
 
     <div class="rp-others">
       <span class="muted">Other stays</span>
