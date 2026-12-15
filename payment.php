@@ -96,9 +96,11 @@ $dpAmt              = 0.0;
 $anyAwaiting        = false;
 $estSeniorDiscTotal = 0.0;
 $origBeforeDiscTot  = 0.0;
+$baseGrossTotal     = 0.0;
 $hasPendingSenior   = false;
 $pendingSeniorClaim = 0;
 $pendingSeniorPax   = 0;
+$totalPaxPay        = 0;
 
 $lineStmt = $pdo->prepare(
     'SELECT t.type_name, COUNT(*) AS qty
@@ -133,11 +135,13 @@ foreach ($resList as $r) {
     $r['_dp_share']  = $sDpRem;
     $payableStays[]  = $r;
 
-    $combinedTotal = round($combinedTotal + (float)$r['total_amount'], 2);
-    $combinedReqDp = round($combinedReqDp + $sum['required_downpayment'], 2);
-    $combinedPaid  = round($combinedPaid + $sum['paid'], 2);
-    $unclaimedBal  = round($unclaimedBal + $sUnclaimed, 2);
-    $dpAmt         = round($dpAmt + $sDpRem, 2);
+    $combinedTotal  = round($combinedTotal + (float)$r['total_amount'], 2);
+    $combinedReqDp  = round($combinedReqDp + $sum['required_downpayment'], 2);
+    $combinedPaid   = round($combinedPaid + $sum['paid'], 2);
+    $unclaimedBal   = round($unclaimedBal + $sUnclaimed, 2);
+    $dpAmt          = round($dpAmt + $sDpRem, 2);
+    $baseGrossTotal = round($baseGrossTotal + reservation_gross_subtotal($pdo, $rid), 2);
+    $totalPaxPay   += max(1, (int)($r['num_guests'] ?? 1));
 
     $rDiscType = (string)($r['discount_type'] ?? '');
     $rDiscStat = (string)($r['discount_status'] ?? 'None');
@@ -181,6 +185,15 @@ $refNo     = '';
 $sender    = trim($firstRes['first_name'] . ' ' . $firstRes['last_name']);
 $error     = '';
 
+$canApplyVouchers    = $combinedPaid <= 0.004;
+$firstStay           = $payableStays[0];
+$resortVoucherCode   = (string)($firstStay['resort_voucher_code'] ?? '');
+$platformVoucherCode = (string)($firstStay['platform_voucher_code'] ?? '');
+$discountChoice      = (!empty($firstStay['discount_type']) && in_array($firstStay['discount_type'], ['Senior', 'PWD'], true) && ($firstStay['discount_status'] ?? '') !== 'Rejected')
+    ? (string)$firstStay['discount_type']
+    : 'none';
+$claimedSeniors      = max(1, min(max(1, $totalPaxPay), (int)($firstStay['claimed_senior_count'] ?: 1)));
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $rawPlan   = (string)($_POST['pay_plan'] ?? $payPlan);
@@ -190,8 +203,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $refNo     = trim((string)($_POST['reference_no'] ?? ''));
     $sender    = trim((string)($_POST['sender_name'] ?? ''));
 
+    if ($canApplyVouchers) {
+        $resortVoucherCode   = normalize_voucher_code((string)($_POST['resort_voucher_code'] ?? ''));
+        $platformVoucherCode = normalize_voucher_code((string)($_POST['platform_voucher_code'] ?? ''));
+        $rawDisc             = (string)($_POST['discount_choice'] ?? 'none');
+        $discountChoice      = in_array($rawDisc, ['Senior', 'PWD'], true) ? $rawDisc : 'none';
+        $claimedSeniors      = max(1, min(max(1, $totalPaxPay), (int)($_POST['claimed_senior_count'] ?? 1)));
+    }
+
     $savedProof = '';
     try {
+        if ($canApplyVouchers) {
+            $guestIdForVoucher = (int)($firstStay['guest_id'] ?? 0);
+            $newUnclaimedBal   = 0.0;
+            $newDpAmt          = 0.0;
+            foreach ($payableStays as $psIdx => $ps) {
+                $sRid   = (int)$ps['reservation_id'];
+                $sGross = reservation_gross_subtotal($pdo, $sRid);
+                $sIn    = (string)$ps['check_in_date'];
+                $rvRow  = $resortVoucherCode !== ''
+                    ? validate_voucher_code($pdo, $resortVoucherCode, 'resort', (int)$ps['resort_id'], $sIn, $sGross, $sRid, true, $guestIdForVoucher)
+                    : null;
+                $pvRow  = $platformVoucherCode !== ''
+                    ? validate_voucher_code($pdo, $platformVoucherCode, 'platform', (int)$ps['resort_id'], $sIn, $sGross, $sRid, true, $guestIdForVoucher)
+                    : null;
+                apply_reservation_vouchers($pdo, $sRid, $rvRow, $pvRow);
+
+                if (in_array($discountChoice, ['Senior', 'PWD'], true)) {
+                    $sPax   = max(1, (int)($ps['num_guests'] ?? 1));
+                    $sClaim = min($sPax, $claimedSeniors);
+                    apply_reservation_discount_data($pdo, $sRid, [
+                        'discount_type'        => $discountChoice,
+                        'discount_label'       => $discountChoice === 'PWD' ? 'PWD Discount (20%)' : 'Senior Citizen Discount (RA 9994)',
+                        'discount_percent'     => STATUTORY_DISCOUNT_PERCENT,
+                        'claimed_senior_count' => $sClaim,
+                    ]);
+                } else {
+                    $pdo->prepare("UPDATE reservation SET discount_type = NULL, discount_label = NULL, discount_percent = 0.00, discount_amount = 0.00, discount_status = 'None', has_senior_claim = 0, claimed_senior_count = 0, verified_senior_count = 0, senior_verification_status = 'none', vat_exempt_sales = 0.00, senior_discount_amount = 0.00 WHERE reservation_id = ?")
+                        ->execute([$sRid]);
+                }
+
+                recalc_total($pdo, $sRid);
+                $updRowStmt = $pdo->prepare('SELECT total_amount FROM reservation WHERE reservation_id = ?');
+                $updRowStmt->execute([$sRid]);
+                $sTotal = (float)($updRowStmt->fetchColumn() ?: 0.0);
+                $sReqDp = calc_downpayment($sTotal, $dpPct);
+                $pdo->prepare('UPDATE reservation SET required_downpayment = ? WHERE reservation_id = ?')
+                    ->execute([$sReqDp, $sRid]);
+
+                $payableStays[$psIdx]['total_amount']         = $sTotal;
+                $payableStays[$psIdx]['required_downpayment'] = $sReqDp;
+                $payableStays[$psIdx]['_unclaimed']           = $sTotal;
+                $payableStays[$psIdx]['_dp_share']            = $sReqDp > 0.004 ? min($sTotal, $sReqDp) : $sTotal;
+                $newUnclaimedBal = round($newUnclaimedBal + $sTotal, 2);
+                $newDpAmt        = round($newDpAmt + $payableStays[$psIdx]['_dp_share'], 2);
+            }
+            $unclaimedBal = $newUnclaimedBal;
+            $dpAmt        = $newDpAmt > 0.004 ? $newDpAmt : $unclaimedBal;
+            $hasDpChoice  = $dpAmt > 0.004 && $unclaimedBal > $dpAmt + 0.004;
+            $payPlan      = ($hasDpChoice && $rawPlan === 'downpayment') ? 'downpayment' : 'full';
+        }
+
         $cleanRef = clean_payment_reference($refNo);
         if (mb_strlen($sender) > 100) {
             throw new RuntimeException('Keep the sender name or mobile number under 100 characters.');
@@ -311,17 +383,17 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
           <input type="radio" name="pay_plan" value="downpayment"<?= $payPlan === 'downpayment' ? ' checked' : '' ?>>
           <span class="pay-opt-body">
             <span class="pay-opt-top">
-              <span class="pay-opt-amt"><?= h(money($dpAmt)) ?></span>
+              <span class="pay-opt-amt" id="opt-dp-amt"><?= h(money($dpAmt)) ?></span>
               <span class="pay-opt-ring" aria-hidden="true"></span>
             </span>
-            <strong><?= $dpPct > 0 && $dpPct < 100 ? $dpPct . '% Downpayment' : 'Downpayment' ?> · <small style="display:inline;font-weight:400"><?= h(money(max(0, $unclaimedBal - $dpAmt))) ?> at resort</small></strong>
+            <strong><?= $dpPct > 0 && $dpPct < 100 ? $dpPct . '% Downpayment' : 'Downpayment' ?> · <small style="display:inline;font-weight:400"><span id="opt-dp-rem"><?= h(money(max(0, $unclaimedBal - $dpAmt))) ?></span> at resort</small></strong>
           </span>
         </label>
         <label class="pay-opt">
           <input type="radio" name="pay_plan" value="full"<?= $payPlan === 'full' ? ' checked' : '' ?>>
           <span class="pay-opt-body">
             <span class="pay-opt-top">
-              <span class="pay-opt-amt"><?= h(money($unclaimedBal)) ?></span>
+              <span class="pay-opt-amt" id="opt-full-amt"><?= h(money($unclaimedBal)) ?></span>
               <span class="pay-opt-ring" aria-hidden="true"></span>
             </span>
             <strong>Full payment · <small style="display:inline;font-weight:400">₱0.00 balance</small></strong>
@@ -378,6 +450,92 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
       </div>
     </div>
 
+    <?php
+      $voucherJsMap = ['resort' => [], 'platform' => []];
+      if ($canApplyVouchers):
+        $payGuestId      = (int)($firstStay['guest_id'] ?? 0);
+        $payCheckIn      = (string)($firstStay['check_in_date'] ?? today());
+        $publicVouchers  = active_vouchers_for_checkout($pdo, (int)$rr['resort_id'], $payCheckIn, true, $payGuestId);
+        $allLiveVouchers = active_vouchers_for_checkout($pdo, (int)$rr['resort_id'], $payCheckIn, false, $payGuestId);
+        foreach (['resort', 'platform'] as $vScope) {
+            foreach ($allLiveVouchers[$vScope] as $vv) {
+                if (isset($vv['req_met']) && !$vv['req_met']) {
+                    continue;
+                }
+                $voucherJsMap[$vScope][$vv['code']] = [
+                    'code'         => (string)$vv['code'],
+                    'title'        => (string)$vv['title'],
+                    'kind'         => (string)$vv['discount_kind'],
+                    'value'        => (float)$vv['discount_value'],
+                    'max_discount' => !empty($vv['max_discount']) ? (float)$vv['max_discount'] : 0.0,
+                    'min_spend'    => (float)$vv['min_spend'],
+                ];
+            }
+        }
+    ?>
+    <div class="pay-section">
+      <div class="pay-sec-head">
+        <span class="pay-sec-num"><?= $secNum++ ?></span>
+        <div>
+          <h2 class="pay-sec-title">Vouchers &amp; Over-the-Counter Discounts <small class="muted">(optional)</small></h2>
+          <p class="pay-sec-sub">Redeem a <strong>Resort Voucher</strong> and/or <strong>Platform Voucher</strong>, or declare a Senior Citizen (RA 9994) / PWD discount (IDs verified at the resort counter).</p>
+        </div>
+      </div>
+
+      <div class="grid-form two-col" style="margin-bottom:14px">
+        <div>
+          <label><span>Resort voucher code <small class="muted">(optional)</small></span>
+            <input type="text" name="resort_voucher_code" id="resort-voucher-code" value="<?= h($resortVoucherCode) ?>" maxlength="30" placeholder="e.g. SUMMER10" style="text-transform:uppercase" autocapitalize="characters" autocomplete="off">
+          </label>
+          <?php if ($publicVouchers['resort']): ?>
+          <div class="voucher-chips" aria-label="Available resort vouchers">
+            <?php foreach ($publicVouchers['resort'] as $rv):
+              $rvLocked = empty($rv['req_met']);
+              $rvReqLbl = (string)($rv['req_label'] ?? '');
+            ?>
+              <button type="button" class="voucher-chip<?= $rvLocked ? ' is-locked' : '' ?>" data-voucher-pick="resort-voucher-code" data-code="<?= h($rv['code']) ?>"<?= $rvLocked ? ' disabled title="' . h((string)($rv['req_message'] ?? '')) . '"' : '' ?>>
+                <strong><?= h($rv['code']) ?></strong> · <?= h(voucher_value_label($rv)) ?><?= (float)$rv['min_spend'] > 0.004 ? ' (min ' . h(money($rv['min_spend'])) . ')' : '' ?><?= $rvReqLbl !== '' ? ' · ' . h($rvReqLbl) : '' ?><?= $rvLocked ? ' (Not eligible)' : '' ?>
+              </button>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+        </div>
+        <div>
+          <label><span>Platform voucher code <small class="muted">(optional)</small></span>
+            <input type="text" name="platform_voucher_code" id="platform-voucher-code" value="<?= h($platformVoucherCode) ?>" maxlength="30" placeholder="e.g. ZAMBO15" style="text-transform:uppercase" autocapitalize="characters" autocomplete="off">
+          </label>
+          <?php if ($publicVouchers['platform']): ?>
+          <div class="voucher-chips" aria-label="Available platform vouchers">
+            <?php foreach ($publicVouchers['platform'] as $pv):
+              $pvLocked = empty($pv['req_met']);
+              $pvReqLbl = (string)($pv['req_label'] ?? '');
+            ?>
+              <button type="button" class="voucher-chip is-platform<?= $pvLocked ? ' is-locked' : '' ?>" data-voucher-pick="platform-voucher-code" data-code="<?= h($pv['code']) ?>"<?= $pvLocked ? ' disabled title="' . h((string)($pv['req_message'] ?? '')) . '"' : '' ?>>
+                <strong><?= h($pv['code']) ?></strong> · <?= h(voucher_value_label($pv)) ?><?= (float)$pv['min_spend'] > 0.004 ? ' (min ' . h(money($pv['min_spend'])) . ')' : '' ?><?= $pvReqLbl !== '' ? ' · ' . h($pvReqLbl) : '' ?><?= $pvLocked ? ' (Not eligible)' : '' ?>
+              </button>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+        </div>
+      </div>
+
+      <label><span>Over-the-counter discount / claim type</span>
+        <select name="discount_choice" id="discount-choice" data-discount-select>
+          <option value="none" data-is-statutory="0"<?= $discountChoice === 'none' ? ' selected' : '' ?>>No discount (regular rate)</option>
+          <option value="Senior" data-is-statutory="1"<?= $discountChoice === 'Senior' ? ' selected' : '' ?>>Senior Citizen Discount — RA 9994 (20% off + 12% VAT-exempt pro-rated share · verified at counter)</option>
+          <option value="PWD" data-is-statutory="1"<?= $discountChoice === 'PWD' ? ' selected' : '' ?>>PWD Discount (20% off + 12% VAT-exempt pro-rated share · verified at counter)</option>
+        </select>
+      </label>
+
+      <div id="discount-id-wrap" style="margin-top:12px"<?= in_array($discountChoice, ['Senior', 'PWD'], true) ? '' : ' hidden' ?>>
+        <label><span>Number of Senior / PWD occupants <small class="muted">(out of <?= $totalPaxPay ?> total guests)</small></span>
+          <input type="number" name="claimed_senior_count" id="claimed-senior-count" value="<?= $claimedSeniors ?>" min="1" max="<?= max(1, $totalPaxPay) ?>" step="1">
+        </label>
+        <p class="muted" style="margin:6px 0 0;font-size:13px">Discounted amount applies now. Valid Senior / PWD IDs must be presented at check-in, otherwise the price reverts to the regular rate.</p>
+      </div>
+    </div>
+    <?php endif; ?>
+
     <div class="actions pay-submit-row">
       <button class="btn primary" type="submit" id="pay-submit-btn">Submit payment · <span id="pay-btn-amt"><?= h(money($payingNowAmt)) ?></span></button>
       <a class="btn" href="<?= h($backUrl) ?>">Pay later</a>
@@ -422,14 +580,15 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
       </dl>
     <?php endif; ?>
     <dl class="facts totals">
-      <?php if ($hasPendingSenior && $estSeniorDiscTotal > 0.004): ?>
-        <dt>Original total</dt><dd class="num"><?= h(money($origBeforeDiscTot)) ?></dd>
-        <dt>Senior / PWD discount <small class="muted">(<?= $pendingSeniorClaim ?>/<?= $pendingSeniorPax ?> IDs · verify at counter)</small></dt>
-        <dd class="num">−<?= h(money($estSeniorDiscTotal)) ?></dd>
-      <?php endif; ?>
-      <dt>Total</dt><dd class="num strong"><?= h(money($combinedTotal)) ?></dd>
+      <dt id="pay-sum-orig-lbl"<?= ($hasPendingSenior && $estSeniorDiscTotal > 0.004) ? '' : ' hidden' ?>>Original total</dt>
+      <dd class="num" id="pay-sum-orig-val"<?= ($hasPendingSenior && $estSeniorDiscTotal > 0.004) ? '' : ' hidden' ?>><?= h(money($origBeforeDiscTot)) ?></dd>
+      <dt id="pay-sum-v-lbl" hidden>Vouchers</dt>
+      <dd class="num" id="pay-sum-v-val" hidden>−<?= h(money(0)) ?></dd>
+      <dt id="pay-sum-disc-lbl"<?= ($hasPendingSenior && $estSeniorDiscTotal > 0.004) ? '' : ' hidden' ?>>Senior / PWD discount <small class="muted" id="pay-sum-disc-note">(<?= $pendingSeniorClaim ?>/<?= $pendingSeniorPax ?> IDs · verify at counter)</small></dt>
+      <dd class="num" id="pay-sum-disc-val"<?= ($hasPendingSenior && $estSeniorDiscTotal > 0.004) ? '' : ' hidden' ?>>−<?= h(money($estSeniorDiscTotal)) ?></dd>
+      <dt>Total</dt><dd class="num strong" id="pay-sum-net-val"><?= h(money($combinedTotal)) ?></dd>
       <?php if ($combinedReqDp > 0.004): ?>
-        <dt>Required downpayment</dt><dd class="num"><?= h(money($combinedReqDp)) ?></dd>
+        <dt>Required downpayment</dt><dd class="num" id="pay-sum-reqdp-val"><?= h(money($combinedReqDp)) ?></dd>
       <?php endif; ?>
       <?php if ($combinedPaid > 0.004): ?>
         <dt>Already paid</dt><dd class="num"><?= h(money($combinedPaid)) ?></dd>
@@ -444,11 +603,9 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
         <span>Balance after</span>
         <span id="sum-bal-after"><?= h(money(max(0, round($unclaimedBal - $payingNowAmt, 2)))) ?></span>
       </div>
-      <?php if ($hasPendingSenior && $estSeniorDiscTotal > 0.004): ?>
-      <p class="muted" style="margin:6px 0 0;padding-top:6px;border-top:1px dashed var(--mg-line, #e2e8f0);font-size:12px">
-        IDs are verified at the resort counter. If invalid or not presented, total reverts to <?= h(money($origBeforeDiscTot)) ?>.
+      <p class="muted" id="pay-sum-revert-note" style="margin:6px 0 0;padding-top:6px;border-top:1px dashed var(--mg-line, #e2e8f0);font-size:12px"<?= ($hasPendingSenior && $estSeniorDiscTotal > 0.004) ? '' : ' hidden' ?>>
+        IDs are verified at the resort counter. If invalid or not presented, total reverts to <span id="pay-sum-revert-amt"><?= h(money($origBeforeDiscTot)) ?></span>.
       </p>
-      <?php endif; ?>
     </div>
   </aside>
 </div>
@@ -456,14 +613,89 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
 <script>
 (function () {
   var cur = <?= json_encode($config['currency'], JSON_UNESCAPED_UNICODE) ?>;
+  var canApplyVouchers = <?= json_encode($canApplyVouchers) ?>;
+  var baseGross = <?= json_encode($baseGrossTotal) ?>;
+  var totalPax = <?= json_encode(max(1, $totalPaxPay)) ?>;
+  var dpPct = <?= json_encode($dpPct) ?>;
   var dpAmt = <?= json_encode($dpAmt) ?>;
   var fullAmt = <?= json_encode($unclaimedBal) ?>;
+  var voucherMap = <?= json_encode($voucherJsMap, JSON_UNESCAPED_UNICODE) ?>;
   var radios = document.querySelectorAll('input[name="pay_plan"]');
   var transferEls = document.querySelectorAll('[data-transfer-amt]');
   var btnAmtEl = document.getElementById('pay-btn-amt');
   var sumNowEl = document.getElementById('sum-pay-now');
   var sumBalEl = document.getElementById('sum-bal-after');
+  var optDpEl = document.getElementById('opt-dp-amt');
+  var optDpRemEl = document.getElementById('opt-dp-rem');
+  var optFullEl = document.getElementById('opt-full-amt');
+  var rvIn = document.getElementById('resort-voucher-code');
+  var pvIn = document.getElementById('platform-voucher-code');
+  var discSel = document.getElementById('discount-choice');
+  var discWrap = document.getElementById('discount-id-wrap');
+  var srCountIn = document.getElementById('claimed-senior-count');
+  var origLbl = document.getElementById('pay-sum-orig-lbl');
+  var origVal = document.getElementById('pay-sum-orig-val');
+  var vLbl = document.getElementById('pay-sum-v-lbl');
+  var vVal = document.getElementById('pay-sum-v-val');
+  var discLbl = document.getElementById('pay-sum-disc-lbl');
+  var discNote = document.getElementById('pay-sum-disc-note');
+  var discVal = document.getElementById('pay-sum-disc-val');
+  var netVal = document.getElementById('pay-sum-net-val');
+  var reqDpVal = document.getElementById('pay-sum-reqdp-val');
+  var revertNote = document.getElementById('pay-sum-revert-note');
+  var revertAmt = document.getElementById('pay-sum-revert-amt');
+
   function fmt(v) { return cur + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function calcVoucher(vObj, gross, cap) {
+    if (!vObj || gross + 0.004 < (vObj.min_spend || 0)) return 0;
+    var d = vObj.kind === 'fixed' ? (vObj.value || 0) : Math.round(gross * (vObj.value || 0)) / 100;
+    if (vObj.kind === 'percent' && vObj.max_discount > 0 && d > vObj.max_discount) d = vObj.max_discount;
+    return Math.min(cap, Math.max(0, Math.round(d * 100) / 100));
+  }
+  function recalcFromDiscounts() {
+    if (!canApplyVouchers) return;
+    var rvCode = rvIn ? rvIn.value.trim().toUpperCase() : '';
+    var pvCode = pvIn ? pvIn.value.trim().toUpperCase() : '';
+    var rvObj = voucherMap.resort && voucherMap.resort[rvCode] ? voucherMap.resort[rvCode] : null;
+    var pvObj = voucherMap.platform && voucherMap.platform[pvCode] ? voucherMap.platform[pvCode] : null;
+    var rvAmt = calcVoucher(rvObj, baseGross, baseGross);
+    var pvAmt = calcVoucher(pvObj, baseGross, Math.max(0, baseGross - rvAmt));
+    var vSum = Math.round((rvAmt + pvAmt) * 100) / 100;
+    var afterV = Math.max(0, Math.round((baseGross - vSum) * 100) / 100);
+    var isStat = discSel && (discSel.value === 'Senior' || discSel.value === 'PWD');
+    if (discWrap) discWrap.hidden = !isStat;
+    var srCnt = srCountIn ? Math.max(1, Math.min(totalPax, parseInt(srCountIn.value, 10) || 1)) : 1;
+    var discAmt = 0;
+    var netTotal = afterV;
+    if (isStat && afterV > 0) {
+      var perPax = (afterV / 1.12) / totalPax;
+      var srShare = (perPax * 0.80) * srCnt;
+      var regShare = (perPax * 1.12) * (totalPax - srCnt);
+      netTotal = Math.round((srShare + regShare) * 100) / 100;
+      discAmt = Math.max(0, Math.round((afterV - netTotal) * 100) / 100);
+    }
+    fullAmt = netTotal;
+    dpAmt = dpPct >= 100 ? fullAmt : (dpPct > 0 ? Math.round(fullAmt * dpPct) / 100 : fullAmt);
+    if (optDpEl) optDpEl.textContent = fmt(dpAmt);
+    if (optDpRemEl) optDpRemEl.textContent = fmt(Math.max(0, Math.round((fullAmt - dpAmt) * 100) / 100));
+    if (optFullEl) optFullEl.textContent = fmt(fullAmt);
+    var hasAny = vSum > 0.004 || discAmt > 0.004;
+    if (origLbl && origVal) { origLbl.hidden = !hasAny; origVal.hidden = !hasAny; origVal.textContent = fmt(baseGross); }
+    if (vLbl && vVal) { vLbl.hidden = !(vSum > 0.004); vVal.hidden = !(vSum > 0.004); vVal.textContent = '−' + fmt(vSum); }
+    if (discLbl && discVal) {
+      discLbl.hidden = !(discAmt > 0.004);
+      discVal.hidden = !(discAmt > 0.004);
+      discVal.textContent = '−' + fmt(discAmt);
+      if (discNote) discNote.textContent = '(' + srCnt + '/' + totalPax + ' IDs · verify at counter)';
+    }
+    if (netVal) netVal.textContent = fmt(netTotal);
+    if (reqDpVal) reqDpVal.textContent = fmt(dpAmt);
+    if (revertNote && revertAmt) {
+      revertNote.hidden = !(discAmt > 0.004);
+      revertAmt.textContent = fmt(afterV);
+    }
+    syncAmt();
+  }
   function syncAmt() {
     var checked = document.querySelector('input[name="pay_plan"]:checked');
     var amt = (checked && checked.value === 'downpayment') ? dpAmt : fullAmt;
@@ -474,6 +706,20 @@ site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
     if (sumBalEl) sumBalEl.textContent = fmt(rem);
   }
   radios.forEach(function (r) { r.addEventListener('change', syncAmt); });
+  if (rvIn) { rvIn.addEventListener('input', recalcFromDiscounts); rvIn.addEventListener('change', recalcFromDiscounts); }
+  if (pvIn) { pvIn.addEventListener('input', recalcFromDiscounts); pvIn.addEventListener('change', recalcFromDiscounts); }
+  if (discSel) discSel.addEventListener('change', recalcFromDiscounts);
+  if (srCountIn) { srCountIn.addEventListener('input', recalcFromDiscounts); srCountIn.addEventListener('change', recalcFromDiscounts); }
+  document.addEventListener('click', function (e) {
+    var chip = e.target.closest ? e.target.closest('[data-voucher-pick]') : null;
+    if (!chip) return;
+    var targetIn = document.getElementById(chip.getAttribute('data-voucher-pick'));
+    if (!targetIn) return;
+    var code = chip.getAttribute('data-code') || '';
+    targetIn.value = targetIn.value.trim().toUpperCase() === code ? '' : code;
+    recalcFromDiscounts();
+  });
+  recalcFromDiscounts();
   syncAmt();
 
   var methodRadios = document.querySelectorAll('input[name="pay_method"]');

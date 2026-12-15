@@ -440,27 +440,8 @@ site_start('Book your trip', 'trip');
         <?php endif; ?>
         <?= companion_fields($row['adults'], $row['children'], $compValues[$id] ?? [], true, $ns, (int)$row['capacity']) ?>
 
-        <details class="tfs-more"<?= ($has || !empty($resortVoucherCodes[$id])) ? ' open' : '' ?>>
-          <summary>Resort voucher, add-ons &amp; requests <small class="muted">(optional)</small></summary>
-          <?php
-            $tripGuestId = $acct ? (int)$acct['guest_id'] : 0;
-            $stayResVouchers = active_vouchers_for_checkout($pdo, (int)$row['resort']['resort_id'], (string)$row['check_in'], true, $tripGuestId)['resort'];
-          ?>
-          <label style="margin-bottom:10px"><span>Resort voucher code <small class="muted">(<?= h($row['resort']['name']) ?>)</small></span>
-            <input type="text" id="rv-stay-<?= h($id) ?>" name="<?= h($ns) ?>[resort_voucher_code]" value="<?= h($resortVoucherCodes[$id] ?? '') ?>" maxlength="30" placeholder="Optional resort voucher code" style="text-transform:uppercase" autocapitalize="characters">
-          </label>
-          <?php if ($stayResVouchers): ?>
-          <div class="voucher-chips" style="margin-bottom:10px">
-            <?php foreach ($stayResVouchers as $srv):
-              $srvLocked = empty($srv['req_met']);
-              $srvReqLbl = (string)($srv['req_label'] ?? '');
-            ?>
-              <button type="button" class="voucher-chip<?= $srvLocked ? ' is-locked' : '' ?>" data-voucher-pick="rv-stay-<?= h($id) ?>" data-code="<?= h($srv['code']) ?>"<?= $srvLocked ? ' disabled title="' . h((string)($srv['req_message'] ?? '')) . '"' : '' ?>>
-                <strong><?= h($srv['code']) ?></strong> · <?= h(voucher_value_label($srv)) ?><?= $srvReqLbl !== '' ? ' · ' . h($srvReqLbl) : '' ?><?= $srvLocked ? ' (Not eligible)' : '' ?>
-              </button>
-            <?php endforeach; ?>
-          </div>
-          <?php endif; ?>
+        <details class="tfs-more"<?= $has ? ' open' : '' ?>>
+          <summary>Add-ons &amp; requests <small class="muted">(optional)</small></summary>
           <?php if ($services[$row['slug']]): ?>
           <div class="addon-pick">
             <?php foreach ($services[$row['slug']] as $s): $sid = (int)$s['service_id']; ?>
@@ -480,47 +461,6 @@ site_start('Book your trip', 'trip');
         </details>
       </fieldset>
       <?php endforeach; ?>
-      </div>
-
-      <?php $tripPlatVouchers = active_vouchers_for_checkout($pdo, null, (string)($rows[0]['check_in'] ?? today()), true, $acct ? (int)$acct['guest_id'] : 0)['platform']; ?>
-      <div class="pay-section">
-        <div class="pay-sec-head">
-          <span class="pay-sec-num">3</span>
-          <div>
-            <h2 class="pay-sec-title">Platform Voucher &amp; Over-the-Counter Discounts <small class="muted">(optional)</small></h2>
-            <p class="pay-sec-sub">Apply a <strong>Platform Voucher</strong> (created by Superadmin and valid across resorts), or declare a Senior Citizen (RA 9994) / PWD over-the-counter discount.</p>
-          </div>
-        </div>
-        <div style="margin-bottom:14px">
-          <label><span>Platform voucher code <small class="muted">(optional · applies across eligible stays)</small></span>
-            <input type="text" name="platform_voucher_code" id="trip-platform-voucher" value="<?= h($platformVoucherCode) ?>" maxlength="30" placeholder="e.g. ZAMBO15" style="text-transform:uppercase" autocapitalize="characters" autocomplete="off">
-          </label>
-          <?php if ($tripPlatVouchers): ?>
-          <div class="voucher-chips">
-            <?php foreach ($tripPlatVouchers as $tpv):
-              $tpvLocked = empty($tpv['req_met']);
-              $tpvReqLbl = (string)($tpv['req_label'] ?? '');
-            ?>
-              <button type="button" class="voucher-chip is-platform<?= $tpvLocked ? ' is-locked' : '' ?>" data-voucher-pick="trip-platform-voucher" data-code="<?= h($tpv['code']) ?>"<?= $tpvLocked ? ' disabled title="' . h((string)($tpv['req_message'] ?? '')) . '"' : '' ?>>
-                <strong><?= h($tpv['code']) ?></strong> · <?= h(voucher_value_label($tpv)) ?><?= (float)$tpv['min_spend'] > 0.004 ? ' (min ' . h(money($tpv['min_spend'])) . ')' : '' ?><?= $tpvReqLbl !== '' ? ' · ' . h($tpvReqLbl) : '' ?><?= $tpvLocked ? ' (Not eligible)' : '' ?>
-              </button>
-            <?php endforeach; ?>
-          </div>
-          <?php endif; ?>
-        </div>
-        <label><span>Over-the-counter discount / claim type</span>
-          <select name="discount_choice" id="discount-choice">
-            <option value="none" data-is-statutory="0"<?= $discountChoice === 'none' ? ' selected' : '' ?>>No discount (regular rate)</option>
-            <option value="Senior" data-is-statutory="1"<?= $discountChoice === 'Senior' ? ' selected' : '' ?>>Senior Citizen Discount — RA 9994 (20% off + 12% VAT-exempt pro-rated share · verified over the counter)</option>
-            <option value="PWD" data-is-statutory="1"<?= $discountChoice === 'PWD' ? ' selected' : '' ?>>PWD Discount (20% off + 12% VAT-exempt pro-rated share · verified over the counter)</option>
-          </select>
-        </label>
-        <div id="discount-id-wrap" style="margin-top:12px"<?= in_array($discountChoice, ['Senior', 'PWD'], true) ? '' : ' hidden' ?>>
-          <label><span>Number of Senior / PWD occupants</span>
-            <input type="number" name="claimed_senior_count" value="1" min="1" max="50" step="1">
-          </label>
-          <p class="muted" style="margin:6px 0 0;font-size:13px">No ID upload needed online. Staff, admin, or superadmin will verify and approve the discount over the counter.</p>
-        </div>
       </div>
 
       <div class="ck-terms-box">
