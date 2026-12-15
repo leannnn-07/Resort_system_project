@@ -684,10 +684,11 @@ if ($step === 1):
         <option value="single_unit">Single standalone unit (booked whole, no sub-rooms needed)</option>
       </select>
     </label>
-    <div id="wiz-single-unit-fields" class="grid-form two-col wide" hidden>
-      <label><span>Rate per night</span><input type="number" name="exclusive_rate" min="0" step="0.01" placeholder="e.g. 3500.00"></label>
-      <label><span>Max guests</span><input type="number" name="max_guests" value="4" min="1" max="100" step="1"></label>
-    </div>
+    <label>
+      <span id="wiz-ex-rate-lbl">Whole-building rate per night <small class="muted">(optional)</small></span>
+      <input type="number" name="exclusive_rate" id="wiz-ex-rate" min="0" step="0.01" placeholder="Optional, e.g. 12000.00">
+    </label>
+    <label id="wiz-single-max-wrap" hidden><span>Max guests</span><input type="number" name="max_guests" value="4" min="1" max="100" step="1"></label>
     <label class="wide"><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Near the beachfront"></label>
     <label class="wide"><span>Photo <small class="muted">(optional, JPG/PNG/WebP)</small></span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
     <div class="actions wide"><button class="btn primary" type="submit">Add structure</button></div>
@@ -695,9 +696,19 @@ if ($step === 1):
   <script>
   (function () {
     var mSel = document.getElementById('wiz-bldg-mode');
-    var box = document.getElementById('wiz-single-unit-fields');
-    if (mSel && box) {
-      function sync() { box.hidden = (mSel.value !== 'single_unit'); }
+    var maxWrap = document.getElementById('wiz-single-max-wrap');
+    var rateLbl = document.getElementById('wiz-ex-rate-lbl');
+    var rateIn = document.getElementById('wiz-ex-rate');
+    if (mSel && maxWrap) {
+      function sync() {
+        var isSingle = (mSel.value === 'single_unit');
+        maxWrap.hidden = !isSingle;
+        if (rateLbl) rateLbl.innerHTML = isSingle ? 'Rate per night' : 'Whole-building rate per night <small class="muted">(optional)</small>';
+        if (rateIn) {
+          rateIn.required = isSingle;
+          rateIn.placeholder = isSingle ? 'e.g. 3500.00' : 'Optional, e.g. 12000.00';
+        }
+      }
       mSel.addEventListener('change', sync);
       sync();
     }
@@ -712,7 +723,7 @@ if ($step === 1):
           <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="remove_building"><input type="hidden" name="item" value="<?= (int)$b['building_id'] ?>">
           <span>
             <strong><?= h($b['name']) ?></strong>
-            <small class="muted"> · <?= h($b['structure_type'] ?? 'Building') ?><?= $isSU ? (' · Single unit · ' . h(money((float)($b['exclusive_rate'] ?? 0))) . '/night · ' . (int)($b['max_guests'] ?? 4) . ' pax') : ' · Multi-room' ?></small>
+            <small class="muted"> · <?= h($b['structure_type'] ?? 'Building') ?><?= $isSU ? (' · Single unit · ' . h(money((float)($b['exclusive_rate'] ?? 0))) . '/night · ' . (int)($b['max_guests'] ?? 4) . ' pax') : (' · Multi-room' . ((float)($b['exclusive_rate'] ?? 0) > 0 ? ' · Whole: ' . h(money((float)$b['exclusive_rate'])) . '/night' : '')) ?></small>
           </span>
           <button type="submit" class="btn sm danger" style="padding:2px 6px" data-confirm="Remove <?= h($b['name']) ?>?" data-confirm-title="Remove structure" data-confirm-ok="Remove" data-confirm-tone="danger">&times;</button>
         </form>
