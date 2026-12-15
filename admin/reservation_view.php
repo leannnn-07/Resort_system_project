@@ -355,8 +355,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Payment rejected and voided. The guest can submit a corrected reference number on their booking page.');
 
         } elseif ($action === 'void_payment') {
-            // Payments are never deleted: a voided one stays on the record but no longer counts.
-            $pdo->prepare("UPDATE payment SET payment_status = 'Voided' WHERE payment_id = ? AND reservation_id = ? AND payment_status <> 'Voided'")
+            // Paid/verified payments cannot be voided; only pending payments can be voided.
+            $chkP = $pdo->prepare('SELECT payment_status FROM payment WHERE payment_id = ? AND reservation_id = ?');
+            $chkP->execute([(int)($_POST['payment_id'] ?? 0), $id]);
+            $pStat = (string)$chkP->fetchColumn();
+            if ($pStat !== 'Pending') {
+                throw new RuntimeException('Paid or already-processed payments cannot be voided.');
+            }
+            $pdo->prepare("UPDATE payment SET payment_status = 'Voided' WHERE payment_id = ? AND reservation_id = ? AND payment_status = 'Pending'")
                 ->execute([(int)($_POST['payment_id'] ?? 0), $id]);
             flash('Payment voided. It stays on the record but no longer counts.');
 
@@ -1125,14 +1131,8 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
                           data-confirm-title="Verify payment" data-confirm-ok="Yes, verify &amp; approve">Verify &amp; approve</button>
                 </form>
                 <button type="button" class="btn sm danger" data-form-open="reject-modal-<?= (int)$p['payment_id'] ?>">Reject</button>
-              <?php elseif ($p['payment_status'] !== 'Voided'): ?>
-              <form method="post">
-                <?= csrf_field() ?>
-                <input type="hidden" name="id" value="<?= $id ?>">
-                <input type="hidden" name="action" value="void_payment">
-                <input type="hidden" name="payment_id" value="<?= (int)$p['payment_id'] ?>">
-                <button class="btn sm danger" type="submit" data-confirm="Void this payment? It stays on the record but no longer counts." data-confirm-title="Void payment" data-confirm-ok="Yes, void it" data-confirm-tone="danger">Void</button>
-              </form>
+              <?php else: ?>
+                <span class="muted">—</span>
               <?php endif; ?>
             </div>
           </td>
