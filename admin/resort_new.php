@@ -237,7 +237,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($step === 2) {
-            $d = resort_read_post($_POST + ['name' => $res['name']]);
+            $d = resort_read_post($_POST + [
+                'name'     => $res['name'],
+                'location' => $res['location'],
+                'province' => $res['province'],
+            ]);
             $pdo->prepare('UPDATE resort SET contact_email = ?, contact_phone = ?, checkin_time = ?, checkout_time = ?, free_cancel_days = ?, cancellation_fee_percent = ?, allow_cancellation = ?, online_payment_enabled = ?, downpayment_percent = ?, gcash_name = ?, gcash_number = ?, maya_name = ?, maya_number = ? WHERE resort_id = ?')
                 ->execute([$d['contact_email'], $d['contact_phone'], $d['checkin_time'], $d['checkout_time'], $d['free_cancel_days'], $d['cancellation_fee_percent'], $d['allow_cancellation'], $d['online_payment_enabled'], $d['downpayment_percent'], $d['gcash_name'], $d['gcash_number'], $d['maya_name'], $d['maya_number'], $rid]);
             flash('Saved.');
