@@ -15,12 +15,13 @@ crud_page($pdo, [
         ['name' => 'description',    'label' => 'Description', 'type' => 'textarea', 'placeholder' => 'e.g. Two-storey wing facing the lake'],
         ['name' => 'photo',          'label' => 'Photo', 'type' => 'image', 'dir' => 'buildings'],
     ],
-    'list_sql' => 'SELECT b.*, (SELECT COUNT(*) FROM room r WHERE r.building_id = b.building_id AND r.archived_at IS NULL) AS rooms
+    'list_sql' => 'SELECT b.*, CASE WHEN b.booking_mode = \'single_unit\' THEN \'Single unit\' ELSE \'Multi-room\' END AS mode_label, (SELECT COUNT(*) FROM room r WHERE r.building_id = b.building_id AND r.archived_at IS NULL) AS rooms
                      FROM building b WHERE b.resort_id = :rid AND {archived} ORDER BY b.name',
     'columns' => [
         ['label' => 'Photo',  'key' => 'photo', 'format' => 'image'],
         ['label' => 'Name',   'key' => 'name'],
         ['label' => 'Type',   'key' => 'structure_type'],
+        ['label' => 'Mode',   'key' => 'mode_label'],
         ['label' => 'Rooms',  'key' => 'rooms'],
         ['label' => 'Rate per night', 'key' => 'exclusive_rate', 'format' => 'money'],
         ['label' => 'Status', 'key' => 'status', 'format' => 'badge'],
