@@ -54,11 +54,12 @@ $platRevCount  = (int)($platRatingRow['cnt'] ?? 0);
 $recentApps = $pdo->query(
     "SELECT app_id, resort_name, location, contact_name, contact_email, status, created_at, created_resort_id
        FROM resort_application
+      WHERE status <> 'Draft'
       ORDER BY (status = 'Pending') DESC, created_at DESC, app_id DESC
       LIMIT 5"
 )->fetchAll();
 $pendingAppsCnt = (int)$pdo->query("SELECT COUNT(*) FROM resort_application WHERE status = 'Pending'")->fetchColumn();
-$totalAppsCnt   = (int)$pdo->query("SELECT COUNT(*) FROM resort_application")->fetchColumn();
+$totalAppsCnt   = (int)$pdo->query("SELECT COUNT(*) FROM resort_application WHERE status <> 'Draft'")->fetchColumn();
 
 admin_start('Platform overview', 'platform');
 admin_head(

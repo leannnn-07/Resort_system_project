@@ -39,23 +39,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->beginTransaction();
-            $slug = unique_slug($pdo, (string)$app['resort_name']);
-            $insR = $pdo->prepare(
-                "INSERT INTO resort (slug, name, description, location, province, region, island_group, contact_email, contact_phone, is_active, sort_order)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, (SELECT COALESCE(MAX(r.sort_order), 0) + 1 FROM resort r))"
-            );
-            $insR->execute([
-                $slug,
-                $app['resort_name'],
-                $app['description'],
-                $app['location'],
-                $app['province'],
-                $app['region'],
-                $app['island_group'],
-                $app['contact_email'],
-                $app['contact_phone'],
-            ]);
-            $newRid = (int)$pdo->lastInsertId();
+            $newRid = (int)($app['created_resort_id'] ?? 0);
+            if ($newRid > 0) {
+                $pdo->prepare('UPDATE resort SET is_active = 1, contact_email = ?, contact_phone = ? WHERE resort_id = ?')
+                    ->execute([$app['contact_email'], $app['contact_phone'], $newRid]);
+            } else {
+                $slug = unique_slug($pdo, (string)$app['resort_name']);
+                $insR = $pdo->prepare(
+                    "INSERT INTO resort (slug, name, description, location, province, region, island_group, contact_email, contact_phone, is_active, sort_order)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, (SELECT COALESCE(MAX(r.sort_order), 0) + 1 FROM resort r))"
+                );
+                $insR->execute([
+                    $slug,
+                    $app['resort_name'],
+                    $app['description'],
+                    $app['location'],
+                    $app['province'],
+                    $app['region'],
+                    $app['island_group'],
+                    $app['contact_email'],
+                    $app['contact_phone'],
+                ]);
+                $newRid = (int)$pdo->lastInsertId();
+            }
 
             $cFirst = trim((string)($app['contact_first_name'] ?? ''));
             $cMid   = trim((string)($app['contact_middle_name'] ?? ''));
@@ -134,7 +140,7 @@ if (!in_array($status, ['Pending', 'Approved', 'Rejected'], true)) {
 }
 $q = trim((string)($_GET['q'] ?? ''));
 
-$where  = [];
+$where  = ["a.status <> 'Draft'"];
 $params = [];
 if ($isl !== null) {
     $where[]  = 'a.island_group = ?';
@@ -165,7 +171,7 @@ $st = $pdo->prepare(
 $st->execute($params);
 $rows = $st->fetchAll();
 
-$statSql = 'SELECT status, COUNT(*) AS cnt FROM resort_application' . ($isl !== null ? ' WHERE island_group = ?' : '') . ' GROUP BY status';
+$statSql = "SELECT status, COUNT(*) AS cnt FROM resort_application WHERE status <> 'Draft'" . ($isl !== null ? ' AND island_group = ?' : '') . ' GROUP BY status';
 $statSt  = $pdo->prepare($statSql);
 $statSt->execute($isl !== null ? [$isl] : []);
 $counts  = ['Pending' => 0, 'Approved' => 0, 'Rejected' => 0];
@@ -237,9 +243,14 @@ admin_head(
             <?php if (!empty($r['permit_type']) || !empty($r['permit_number'])): ?>
               <strong><?= h((string)($r['permit_type'] ?? 'Permit')) ?></strong>
               <small class="muted-line"><?= h((string)($r['permit_number'] ?? '')) ?></small>
-              <?php if (!empty($r['permit_file'])): ?>
-                <a class="btn sm" style="margin-top:6px" href="permit_view.php?id=<?= $aid ?>" target="_blank" rel="noopener">View permit</a>
-              <?php endif; ?>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
+                <?php if (!empty($r['permit_file'])): ?>
+                  <a class="btn sm" href="permit_view.php?id=<?= $aid ?>&doc=permit" target="_blank" rel="noopener">View permit</a>
+                <?php endif; ?>
+                <?php if (!empty($r['valid_id_file'])): ?>
+                  <a class="btn sm" href="permit_view.php?id=<?= $aid ?>&doc=id" target="_blank" rel="noopener">View ID<?= !empty($r['valid_id_type']) ? ' (' . h((string)$r['valid_id_type']) . ')' : '' ?></a>
+                <?php endif; ?>
+              </div>
             <?php else: ?>
               <span class="muted">Not uploaded</span>
             <?php endif; ?>
@@ -254,6 +265,9 @@ admin_head(
           <td class="row-actions">
             <?php if ($r['status'] === 'Pending'): ?>
               <div class="act-group">
+                <?php if (!empty($r['created_resort_id'])): ?>
+                  <button type="button" class="btn sm" data-form-open="resort-details-modal-<?= (int)$r['created_resort_id'] ?>">Details</button>
+                <?php endif; ?>
                 <form method="post" style="display:inline">
                   <?= csrf_field() ?>
                   <input type="hidden" name="action" value="approve">
