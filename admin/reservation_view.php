@@ -661,9 +661,9 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
             <span class="bill-step-num">Step 1</span>
             <strong>Verify pending payment (<?= h(money($paySum['pending'])) ?>)</strong>
           </div>
-          <p class="bill-step-note">Review the uploaded payment proof below before collecting any remaining balance.</p>
+          <p class="bill-step-note">Review the uploaded payment proof and confirm or reject it before collecting any remaining balance.</p>
           <div class="detail-triggers">
-            <a class="btn sm primary" href="#payments">Review in Payments &darr;</a>
+            <button type="button" class="btn sm primary" data-form-open="review-pending-payments-modal">Verify pending payment</button>
           </div>
         </div>
       <?php endif; ?>
@@ -1159,6 +1159,59 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
     </div>
   </div>
   <?php endforeach; ?>
+  <?php if ($needsPayVerify): ?>
+  <div class="modal" id="review-pending-payments-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="rpp-title">
+    <div class="modal-card form-card">
+      <div class="modal-head">
+        <h2 id="rpp-title">Verify pending payment</h2>
+        <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+      </div>
+      <div class="stack">
+        <p class="muted" style="margin:0">Confirm you received the payment below before marking it Paid. Full payment is required to confirm the booking.</p>
+        <?php foreach ($payments as $p):
+          if ($p['payment_status'] !== 'Pending') continue;
+          $proofUrl = payment_proof_url($p['proof_image'] ?? null, '../');
+        ?>
+        <div style="border:1px solid var(--line, #e2e8f0);border-radius:10px;padding:.9rem 1rem;background:var(--surface-soft, #fafaf8);display:flex;flex-direction:column;gap:.75rem">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap">
+            <div>
+              <strong><?= h($p['method']) ?></strong>
+              <span class="muted"> · <?= h(fdate($p['payment_date'])) ?></span>
+              <?php if (!empty($p['reference_no']) || !empty($p['sender_name'])): ?>
+                <div style="margin-top:.25rem;font-size:.9rem">
+                  <?php if (!empty($p['reference_no'])): ?>Ref: <code class="ref-code"><?= h($p['reference_no']) ?></code><?php endif; ?>
+                  <?php if (!empty($p['sender_name'])): ?><span class="muted"><?= !empty($p['reference_no']) ? ' · ' : '' ?><?= h($p['sender_name']) ?></span><?php endif; ?>
+                </div>
+              <?php endif; ?>
+            </div>
+            <strong style="font-size:1.1rem"><?= h(money($p['amount'])) ?></strong>
+          </div>
+          <?php if ($proofUrl !== ''): ?>
+            <a href="<?= h($proofUrl) ?>" target="_blank" rel="noopener" title="Open full screenshot in new tab" style="display:block;border:1px solid var(--line, #e2e8f0);border-radius:8px;overflow:hidden;background:#fff;max-height:280px;text-align:center">
+              <img src="<?= h($proofUrl) ?>" alt="Payment proof screenshot" style="max-width:100%;max-height:280px;object-fit:contain;display:block;margin:0 auto">
+            </a>
+          <?php else: ?>
+            <p class="muted" style="margin:0;font-size:.88rem">No proof screenshot uploaded.</p>
+          <?php endif; ?>
+          <div class="modal-actions" style="margin-top:.25rem">
+            <button type="button" class="btn sm danger" data-form-open="reject-modal-<?= (int)$p['payment_id'] ?>">Reject</button>
+            <form method="post" style="margin:0">
+              <?= csrf_field() ?>
+              <input type="hidden" name="id" value="<?= $id ?>">
+              <input type="hidden" name="action" value="verify_payment">
+              <input type="hidden" name="payment_id" value="<?= (int)$p['payment_id'] ?>">
+              <button class="btn sm primary" type="submit">Verify &amp; approve</button>
+            </form>
+          </div>
+        </div>
+        <?php endforeach; ?>
+        <div class="modal-actions">
+          <button class="btn" type="button" data-modal-close>Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
   <?php endif; ?>
 
   <?php if ($res['status'] !== 'Cancelled' && $balance > 0.004): ?>
