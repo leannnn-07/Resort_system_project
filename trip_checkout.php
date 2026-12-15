@@ -398,8 +398,8 @@ site_start('Book your trip', 'trip', 'no-nav');
         <div class="pay-sec-head">
           <span class="pay-sec-num">1</span>
           <div>
-            <h2 class="pay-sec-title">Guest details</h2>
-            <p class="pay-sec-sub">Format: Last name, First name. Applied to all stays in this trip.</p>
+            <h2 class="pay-sec-title">Who’s the lead guest?</h2>
+            <p class="pay-sec-sub">Name must match the valid ID used at check-in. Applied to all stays in this trip.</p>
           </div>
         </div>
         <div class="grid-form three-col-mix">
