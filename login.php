@@ -116,6 +116,22 @@ echo auth_gate_popup($next);   // "Create an account first to book" when sent he
 $q = $next !== 'resorts.php' ? '?next=' . urlencode($next) : '';
 $authBg = platform_hero_url() ?: (is_file(__DIR__ . '/assets/resorts/vista-del-mar.jpg') ? 'assets/resorts/vista-del-mar.jpg' : 'assets/landing.jpg');
 $backUrl = auth_back_url();
+$staffGroups = [];
+try {
+    $stRows = $pdo->query(
+        "SELECT s.staff_id, s.resort_id, r.name AS resort_name, s.full_name, s.access, s.role, s.email, s.login_enabled
+           FROM staff s
+           LEFT JOIN resort r ON r.resort_id = s.resort_id
+          WHERE s.archived_at IS NULL AND (s.resort_id IS NULL OR r.archived_at IS NULL)
+          ORDER BY s.resort_id IS NOT NULL, r.name, FIELD(s.access,'Admin','Staff'), s.full_name"
+    )->fetchAll();
+    foreach ($stRows as $sr) {
+        $gName = $sr['resort_id'] === null ? 'Platform (Superadmin)' : (string)$sr['resort_name'];
+        $staffGroups[$gName][] = $sr;
+    }
+} catch (Throwable $e) {
+    $staffGroups = [];
+}
 ?>
 <div class="auth-outer-bar">
   <a class="btn sm page-back auth-back-btn" href="<?= h($backUrl) ?>" data-auth-back>&larr; Back</a>
@@ -171,4 +187,50 @@ $backUrl = auth_back_url();
     <p class="auth-foot">New here? <a href="<?= h(ru('register.php' . $q)) ?>">Create an account</a></p>
   </section>
 </div>
+
+<?php if ($staffGroups): ?>
+<section class="panel auth-staff-dir" aria-label="Staff and admin accounts">
+  <div class="auth-dir-head">
+    <h2>Admin &amp; staff accounts</h2>
+    <p class="muted">Click any email to fill the login form above.</p>
+  </div>
+  <div class="auth-dir-grid">
+    <?php foreach ($staffGroups as $gName => $members): ?>
+      <div class="auth-dir-group">
+        <h3><?= h($gName) ?></h3>
+        <ul class="auth-dir-list">
+          <?php foreach ($members as $m):
+              $isSup = $m['resort_id'] === null;
+              $roleLbl = $isSup ? 'Superadmin' : (string)$m['access'];
+              $badgeCls = $isSup ? 'confirmed' : ($m['access'] === 'Admin' ? 'yes' : 'pending');
+          ?>
+            <li>
+              <div class="auth-dir-meta">
+                <strong><?= h($m['full_name']) ?></strong>
+                <span class="badge <?= $badgeCls ?>"><?= h($roleLbl) ?></span>
+                <?php if (!(int)$m['login_enabled']): ?><span class="badge no">Disabled</span><?php endif; ?>
+              </div>
+              <button type="button" class="auth-dir-email" data-fill-email="<?= h($m['email']) ?>" title="Use <?= h($m['email']) ?>">
+                <code><?= h($m['email']) ?></code>
+              </button>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endforeach; ?>
+  </div>
+</section>
+<script>
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest ? e.target.closest('[data-fill-email]') : null;
+  if (!btn) return;
+  var inp = document.querySelector('.auth-form input[name="email"]');
+  if (inp) {
+    inp.value = btn.getAttribute('data-fill-email') || '';
+    var pw = document.querySelector('.auth-form input[name="password"]');
+    if (pw) pw.focus();
+  }
+});
+</script>
+<?php endif; ?>
 <?php site_end();

@@ -19422,3 +19422,82 @@ body.admin.admin-folio .badge.active { background: #e8f4f0; color: #0f5946; bord
     min-height: 170px;
   }
 }
+
+.auth-staff-dir {
+  max-width: 960px;
+  margin: 20px auto 0;
+  padding: 20px 22px;
+}
+.auth-dir-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+}
+.auth-dir-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.auth-dir-head p {
+  margin: 0;
+  font-size: 13px;
+}
+.auth-dir-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.auth-dir-group {
+  padding: 12px 14px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.02);
+}
+.auth-dir-group h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink, #0f172a);
+}
+.auth-dir-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.auth-dir-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(15, 23, 42, 0.1);
+}
+.auth-dir-list li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.auth-dir-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.auth-dir-email {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: #0b7f97;
+  font-size: 12.5px;
+}
+.auth-dir-email:hover code {
+  text-decoration: underline;
+}
