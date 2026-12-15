@@ -762,7 +762,7 @@ function admin_hubs(): array
             'messages'     => ['messages.php',     'Messages',     'staff'],
             'guests'               => ['guests.php',                       'Guests',       'staff'],
             'rooms'                => ['rooms.php',                        'Rooms',        'staff'],
-            'reservations_archive' => ['reservations.php?filter=archived', 'Archive',      'staff'],
+            'reservations_archive' => ['reservations.php?filter=archived', 'Booking archive', 'staff'],
         ]],
         'services' => ['title' => 'Facilities', 'icon' => 'services', 'pages' => [
             'buildings' => ['buildings.php', 'Facilities', 'admin'],
@@ -774,7 +774,7 @@ function admin_hubs(): array
         'team' => ['title' => 'Team & Logs', 'icon' => 'staff', 'pages' => [
             'staff'    => ['staff.php',    'Staff',        'admin'],
             'activity' => ['activity.php', 'Activity log', 'admin'],
-            'archive'  => ['archive.php',  'Archive',      'admin'],
+            'archive'  => ['archive.php',  'Item archive', 'admin'],
         ]],
         'accounts' => ['title' => 'Accounts', 'icon' => 'shield', 'group' => 'Platform', 'pages' => [
             'admins' => ['accounts.php', 'Staff & admins', 'super'],
