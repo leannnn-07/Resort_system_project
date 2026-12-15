@@ -9,14 +9,22 @@ $q      = trim((string)($_GET['q'] ?? ''));
 
 $where  = ['v.resort_id = ' . resort_id()];
 $params = [];
+$archivedStatuses = ['Checked-out', 'Cancelled'];
+$activeStatuses   = ['Pending', 'Confirmed', 'Checked-in'];
+$isArchivedView   = ($filter === 'archived');
 if ($filter === 'arrivals') {
     $where[]  = "v.check_in_date = ? AND v.status IN ('Pending','Confirmed')";
     $params[] = today();
 } elseif ($filter === 'departures') {
     $where[]  = "v.check_out_date = ? AND v.status = 'Checked-in'";
     $params[] = today();
+} elseif ($isArchivedView) {
+    $where[] = "v.status IN ('Checked-out','Cancelled')";
 } else {
     $filter = '';
+    if ($status === '') {
+        $where[] = "v.status IN ('Pending','Confirmed','Checked-in')";
+    }
 }
 if ($status !== '' && array_key_exists($status, RESERVATION_FLOW)) {
     $where[]  = 'v.status = ?';
@@ -69,29 +77,32 @@ if (($_GET['export'] ?? '') === 'csv') {
     );
 }
 
-admin_start('Reservations', 'reservations');
+admin_start($isArchivedView ? 'Archived Reservations' : 'Reservations', $isArchivedView ? 'reservations_archive' : 'reservations');
 ?>
 <?php
 $subLabel = $filter === 'arrivals'
     ? 'Today’s arrivals · ' . plural(count($rows), 'reservation')
     : ($filter === 'departures'
         ? 'Today’s departures · ' . plural(count($rows), 'reservation')
-        : (($q !== '' || $status !== '') ? plural(count($rows), 'reservation') . ' match' . (count($rows) === 1 ? 'es' : '') : ''));
+        : ($isArchivedView
+            ? 'Checked-out & cancelled · ' . plural(count($rows), 'reservation')
+            : (($q !== '' || $status !== '') ? plural(count($rows), 'reservation') . ' match' . (count($rows) === 1 ? 'es' : '') : '')));
 $exportUrl = 'reservations.php?' . http_build_query(array_filter(['q' => $q, 'status' => $status, 'filter' => $filter, 'export' => 'csv']));
-admin_head('Reservations', $subLabel, '<div class="act-group"><a class="btn" href="' . h($exportUrl) . '">Export CSV</a><a class="btn primary" href="reservation_new.php" data-qb-toggle aria-expanded="false" aria-controls="qb-panel">New reservation</a></div>'); ?>
+admin_head($isArchivedView ? 'Archived Reservations' : 'Reservations', $subLabel, '<div class="act-group"><a class="btn" href="' . h($exportUrl) . '">Export CSV</a><a class="btn primary" href="reservation_new.php" data-qb-toggle aria-expanded="false" aria-controls="qb-panel">New reservation</a></div>'); ?>
 
 <?= admin_quick_book_bar(true) ?>
 
 <form method="get" class="filters" data-live-table-filters>
+  <?php if ($isArchivedView): ?><input type="hidden" name="filter" value="archived"><?php endif; ?>
   <input type="search" name="q" value="<?= h($q) ?>" placeholder="Filter by guest name, email, stay, or booking ref…" aria-label="Search" data-dt-q>
   <select name="status" aria-label="Status" onchange="this.form.submit()">
-    <option value="">All statuses</option>
-    <?php foreach (array_keys(RESERVATION_FLOW) as $s): ?>
+    <option value=""><?= $isArchivedView ? 'All archived' : 'All active' ?></option>
+    <?php foreach (($isArchivedView ? $archivedStatuses : $activeStatuses) as $s): ?>
       <option<?= $s === $status ? ' selected' : '' ?>><?= h($s) ?></option>
     <?php endforeach; ?>
   </select>
   <button class="btn" type="submit">Filter</button>
-  <?php if ($q !== '' || $status !== '' || $filter !== ''): ?><a class="btn" href="reservations.php">Clear</a><?php endif; ?>
+  <?php if ($q !== '' || $status !== '' || ($filter !== '' && !$isArchivedView)): ?><a class="btn" href="<?= $isArchivedView ? 'reservations.php?filter=archived' : 'reservations.php' ?>">Clear</a><?php endif; ?>
 </form>
 
 <section class="panel flush">

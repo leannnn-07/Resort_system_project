@@ -760,8 +760,9 @@ function admin_hubs(): array
             'calendar'     => ['calendar.php',     'Calendar',     'staff'],
             'records'      => ['records.php',      'Payments',     'staff'],
             'messages'     => ['messages.php',     'Messages',     'staff'],
-            'guests'       => ['guests.php',       'Guests',       'staff'],
-            'rooms'        => ['rooms.php',        'Rooms',        'staff'],
+            'guests'               => ['guests.php',                       'Guests',       'staff'],
+            'rooms'                => ['rooms.php',                        'Rooms',        'staff'],
+            'reservations_archive' => ['reservations.php?filter=archived', 'Archive',      'staff'],
         ]],
         'services' => ['title' => 'Facilities', 'icon' => 'services', 'pages' => [
             'buildings' => ['buildings.php', 'Facilities', 'admin'],
