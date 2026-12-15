@@ -336,7 +336,13 @@ function busy_ids(PDO $pdo, string $in, string $out): array
     $stmt = $pdo->prepare("SELECT rp.pool_id FROM reservation_pool rp JOIN reservation v ON v.reservation_id = rp.reservation_id
                             WHERE v.status <> 'Cancelled' AND v.check_in_date < :d_out AND v.check_out_date > :d_in");
     $stmt->execute($p);
-    return ['rooms' => $rooms, 'pools' => array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN))];
+    $pools = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    $stmt = $pdo->prepare("SELECT DISTINCT building_id FROM reservation
+                            WHERE building_id IS NOT NULL AND status <> 'Cancelled'
+                              AND check_in_date < :d_out AND check_out_date > :d_in");
+    $stmt->execute($p);
+    $buildings = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    return ['rooms' => $rooms, 'pools' => $pools, 'buildings' => $buildings];
 }
 
 /**
@@ -438,7 +444,7 @@ function exclusive_target(PDO $pdo, string $scope, int $id, string $in, string $
             $t['why'] = 'No nightly rate set yet.';
             return $t;
         }
-        if (in_array($id, $busy['buildings'], true)) {
+        if (in_array($id, $busy['buildings'] ?? [], true)) {
             $t['why'] = 'Already booked for those dates.';
         } else {
             $t['free'] = true;
