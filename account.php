@@ -78,18 +78,20 @@ $stmt = $pdo->prepare(
 $stmt->execute([$gid]);
 $bookings = $stmt->fetchAll();
 
-$today       = today();
-$activeCnt   = 0;
-$unpaidCnt   = 0;
+$today          = today();
+$activeBookings = [];
+$unpaidBookings = [];
 foreach ($bookings as $b) {
     $_SESSION['grants'][$b['booking_ref']] = true;
     if (in_array($b['status'], ['Pending', 'Confirmed', 'Checked-in'], true) && $b['check_out_date'] >= $today) {
-        $activeCnt++;
+        $activeBookings[] = $b;
     }
     if ($b['status'] === 'Pending' && ((float)$b['total_amount'] - (float)$b['paid']) > 0.004 && (float)($b['pending_paid'] ?? 0) <= 0.004) {
-        $unpaidCnt++;
+        $unpaidBookings[] = $b;
     }
 }
+$activeCnt     = count($activeBookings);
+$unpaidCnt     = count($unpaidBookings);
 $totalBookings = count($bookings);
 $hasMore       = $totalBookings > 5;
 $fullName      = format_full_name((string)$guest['first_name'], (string)($guest['middle_name'] ?? ''), (string)$guest['last_name']);
@@ -115,18 +117,18 @@ site_start('My account', 'account');
 </section>
 
 <div class="acct-stats" aria-label="Booking overview">
-  <div class="acct-stat">
+  <button type="button" class="acct-stat" data-form-open="acct-modal-all">
     <b><?= $totalBookings ?></b>
     <span>Total bookings</span>
-  </div>
-  <div class="acct-stat">
+  </button>
+  <button type="button" class="acct-stat" data-form-open="acct-modal-active">
     <b><?= $activeCnt ?></b>
     <span>Upcoming &amp; active</span>
-  </div>
-  <div class="acct-stat">
+  </button>
+  <button type="button" class="acct-stat" data-form-open="acct-modal-unpaid">
     <b><?= $unpaidCnt ?></b>
     <span>Awaiting payment</span>
-  </div>
+  </button>
 </div>
 
 <section class="panel flush acct-bookings" id="bookings">
@@ -140,7 +142,72 @@ site_start('My account', 'account');
     <a class="btn sm primary" href="resorts.php">Book a cottage</a>
   </div>
 
-  <?php if ($hasMore): ?>
+  <?php
+$statModals = [
+    ['id' => 'acct-modal-all',    'title' => 'All bookings (' . $totalBookings . ')',          'empty' => 'You haven’t booked any stay yet.',     'rows' => $bookings],
+    ['id' => 'acct-modal-active', 'title' => 'Upcoming & active (' . $activeCnt . ')',         'empty' => 'No upcoming or active bookings.',      'rows' => $activeBookings],
+    ['id' => 'acct-modal-unpaid', 'title' => 'Awaiting payment (' . $unpaidCnt . ')',          'empty' => 'No bookings awaiting payment.',        'rows' => $unpaidBookings],
+];
+foreach ($statModals as $sm):
+?>
+<div class="modal" id="<?= h($sm['id']) ?>" data-form-modal role="dialog" aria-modal="true" aria-labelledby="<?= h($sm['id']) ?>-title">
+  <div class="modal-card form-card" style="max-width:720px;width:94vw">
+    <div class="modal-head">
+      <h2 id="<?= h($sm['id']) ?>-title"><?= h($sm['title']) ?></h2>
+      <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+    </div>
+    <?php if (!$sm['rows']): ?>
+      <p class="muted" style="margin:0 0 12px"><?= h($sm['empty']) ?></p>
+    <?php else: ?>
+      <div class="table-scroll" style="max-height:60vh;overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Resort &amp; stay</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th class="right">Amount</th>
+              <th class="right"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($sm['rows'] as $b):
+              $isCot    = ($b['booking_scope'] ?? '') === 'Cottage';
+              $balance  = max(0.0, round((float)$b['total_amount'] - (float)$b['paid'], 2));
+              $hasPend  = (float)($b['pending_paid'] ?? 0) > 0.004;
+              $needsPay = $b['status'] === 'Pending' && ($b['source'] ?? '') === 'Online'
+                       && $balance > 0.004 && !$hasPend
+                       && (int)($b['online_payment_enabled'] ?? 1) === 1;
+              $viewUrl  = 'booking.php?ref=' . urlencode($b['booking_ref']);
+            ?>
+              <tr>
+                <td class="nowrap"><strong><?= h($b['booking_ref']) ?></strong></td>
+                <td><strong><?= h($b['resort_name']) ?></strong><?php if (!empty($b['rooms'])): ?><br><small class="muted"><?= h($b['rooms']) ?></small><?php endif; ?></td>
+                <td class="nowrap"><?= h(fdate($b['check_in_date'])) ?><?= $isCot ? '<br><small class="muted">Day use</small>' : '<br><small class="muted">to ' . h(fdate($b['check_out_date'])) . '</small>' ?></td>
+                <td class="nowrap"><?= badge($b['status']) ?></td>
+                <td class="right nowrap"><?= h(money((float)$b['total_amount'])) ?></td>
+                <td class="right nowrap">
+                  <?php if ($needsPay): ?>
+                    <a class="btn sm primary" href="payment.php?ref=<?= urlencode($b['booking_ref']) ?>">Pay</a>
+                  <?php else: ?>
+                    <a class="btn sm" href="<?= h($viewUrl) ?>">View</a>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+    <div class="modal-actions">
+      <button class="btn" type="button" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+<?php endforeach; ?>
+
+<?php if ($hasMore): ?>
   <div class="acct-search-bar" id="acct-search-bar" hidden>
     <input type="search" id="acct-search-input" placeholder="Search by reference, resort, cottage/room, or status…" aria-label="Search bookings" autocomplete="off">
     <button type="button" class="btn sm" id="acct-collapse-btn">Show less</button>
@@ -234,7 +301,72 @@ site_start('My account', 'account');
     <p class="empty" id="acct-no-match" hidden>No bookings match your search.</p>
   </div>
 
-  <?php if ($hasMore): ?>
+  <?php
+$statModals = [
+    ['id' => 'acct-modal-all',    'title' => 'All bookings (' . $totalBookings . ')',          'empty' => 'You haven’t booked any stay yet.',     'rows' => $bookings],
+    ['id' => 'acct-modal-active', 'title' => 'Upcoming & active (' . $activeCnt . ')',         'empty' => 'No upcoming or active bookings.',      'rows' => $activeBookings],
+    ['id' => 'acct-modal-unpaid', 'title' => 'Awaiting payment (' . $unpaidCnt . ')',          'empty' => 'No bookings awaiting payment.',        'rows' => $unpaidBookings],
+];
+foreach ($statModals as $sm):
+?>
+<div class="modal" id="<?= h($sm['id']) ?>" data-form-modal role="dialog" aria-modal="true" aria-labelledby="<?= h($sm['id']) ?>-title">
+  <div class="modal-card form-card" style="max-width:720px;width:94vw">
+    <div class="modal-head">
+      <h2 id="<?= h($sm['id']) ?>-title"><?= h($sm['title']) ?></h2>
+      <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+    </div>
+    <?php if (!$sm['rows']): ?>
+      <p class="muted" style="margin:0 0 12px"><?= h($sm['empty']) ?></p>
+    <?php else: ?>
+      <div class="table-scroll" style="max-height:60vh;overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Resort &amp; stay</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th class="right">Amount</th>
+              <th class="right"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($sm['rows'] as $b):
+              $isCot    = ($b['booking_scope'] ?? '') === 'Cottage';
+              $balance  = max(0.0, round((float)$b['total_amount'] - (float)$b['paid'], 2));
+              $hasPend  = (float)($b['pending_paid'] ?? 0) > 0.004;
+              $needsPay = $b['status'] === 'Pending' && ($b['source'] ?? '') === 'Online'
+                       && $balance > 0.004 && !$hasPend
+                       && (int)($b['online_payment_enabled'] ?? 1) === 1;
+              $viewUrl  = 'booking.php?ref=' . urlencode($b['booking_ref']);
+            ?>
+              <tr>
+                <td class="nowrap"><strong><?= h($b['booking_ref']) ?></strong></td>
+                <td><strong><?= h($b['resort_name']) ?></strong><?php if (!empty($b['rooms'])): ?><br><small class="muted"><?= h($b['rooms']) ?></small><?php endif; ?></td>
+                <td class="nowrap"><?= h(fdate($b['check_in_date'])) ?><?= $isCot ? '<br><small class="muted">Day use</small>' : '<br><small class="muted">to ' . h(fdate($b['check_out_date'])) . '</small>' ?></td>
+                <td class="nowrap"><?= badge($b['status']) ?></td>
+                <td class="right nowrap"><?= h(money((float)$b['total_amount'])) ?></td>
+                <td class="right nowrap">
+                  <?php if ($needsPay): ?>
+                    <a class="btn sm primary" href="payment.php?ref=<?= urlencode($b['booking_ref']) ?>">Pay</a>
+                  <?php else: ?>
+                    <a class="btn sm" href="<?= h($viewUrl) ?>">View</a>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+    <div class="modal-actions">
+      <button class="btn" type="button" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+<?php endforeach; ?>
+
+<?php if ($hasMore): ?>
   <div class="acct-more-bar" id="acct-more-bar">
     <button type="button" class="btn" id="acct-see-more">See more (<?= $totalBookings - 5 ?> more booking<?= $totalBookings - 5 === 1 ? '' : 's' ?>)</button>
   </div>
@@ -294,6 +426,71 @@ site_start('My account', 'account');
     </form>
   </section>
 </div>
+
+<?php
+$statModals = [
+    ['id' => 'acct-modal-all',    'title' => 'All bookings (' . $totalBookings . ')',          'empty' => 'You haven’t booked any stay yet.',     'rows' => $bookings],
+    ['id' => 'acct-modal-active', 'title' => 'Upcoming & active (' . $activeCnt . ')',         'empty' => 'No upcoming or active bookings.',      'rows' => $activeBookings],
+    ['id' => 'acct-modal-unpaid', 'title' => 'Awaiting payment (' . $unpaidCnt . ')',          'empty' => 'No bookings awaiting payment.',        'rows' => $unpaidBookings],
+];
+foreach ($statModals as $sm):
+?>
+<div class="modal" id="<?= h($sm['id']) ?>" data-form-modal role="dialog" aria-modal="true" aria-labelledby="<?= h($sm['id']) ?>-title">
+  <div class="modal-card form-card" style="max-width:720px;width:94vw">
+    <div class="modal-head">
+      <h2 id="<?= h($sm['id']) ?>-title"><?= h($sm['title']) ?></h2>
+      <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+    </div>
+    <?php if (!$sm['rows']): ?>
+      <p class="muted" style="margin:0 0 12px"><?= h($sm['empty']) ?></p>
+    <?php else: ?>
+      <div class="table-scroll" style="max-height:60vh;overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Resort &amp; stay</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th class="right">Amount</th>
+              <th class="right"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($sm['rows'] as $b):
+              $isCot    = ($b['booking_scope'] ?? '') === 'Cottage';
+              $balance  = max(0.0, round((float)$b['total_amount'] - (float)$b['paid'], 2));
+              $hasPend  = (float)($b['pending_paid'] ?? 0) > 0.004;
+              $needsPay = $b['status'] === 'Pending' && ($b['source'] ?? '') === 'Online'
+                       && $balance > 0.004 && !$hasPend
+                       && (int)($b['online_payment_enabled'] ?? 1) === 1;
+              $viewUrl  = 'booking.php?ref=' . urlencode($b['booking_ref']);
+            ?>
+              <tr>
+                <td class="nowrap"><strong><?= h($b['booking_ref']) ?></strong></td>
+                <td><strong><?= h($b['resort_name']) ?></strong><?php if (!empty($b['rooms'])): ?><br><small class="muted"><?= h($b['rooms']) ?></small><?php endif; ?></td>
+                <td class="nowrap"><?= h(fdate($b['check_in_date'])) ?><?= $isCot ? '<br><small class="muted">Day use</small>' : '<br><small class="muted">to ' . h(fdate($b['check_out_date'])) . '</small>' ?></td>
+                <td class="nowrap"><?= badge($b['status']) ?></td>
+                <td class="right nowrap"><?= h(money((float)$b['total_amount'])) ?></td>
+                <td class="right nowrap">
+                  <?php if ($needsPay): ?>
+                    <a class="btn sm primary" href="payment.php?ref=<?= urlencode($b['booking_ref']) ?>">Pay</a>
+                  <?php else: ?>
+                    <a class="btn sm" href="<?= h($viewUrl) ?>">View</a>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+    <div class="modal-actions">
+      <button class="btn" type="button" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+<?php endforeach; ?>
 
 <?php if ($hasMore): ?>
 <script>

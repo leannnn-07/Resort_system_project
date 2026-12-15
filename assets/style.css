@@ -19520,3 +19520,7 @@ body.admin.admin-folio .row-actions .btn.danger:hover {
   background: #fdf2f0;
   border-color: #9e2a1f;
 }
+
+/* Clickable booking stat cards in account.php */
+body.site.account-page button.acct-stat { text-align: left; width: 100%; font: inherit; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+body.site.account-page button.acct-stat:hover, body.site.account-page button.acct-stat:focus-visible { border-color: var(--mg-ink); background: #fff; outline: none; }
