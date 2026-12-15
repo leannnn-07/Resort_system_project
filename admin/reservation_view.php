@@ -660,15 +660,12 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
       <?php if ($hasCounterFlow): ?>
         <div class="bill-step-card is-priority">
           <div class="bill-step-head">
-            <span class="bill-step-num"><?= count($cfLabelParts) > 1 ? 'Counter Flow' : 'Action' ?></span>
-            <strong><?= h(implode(' → ', $cfLabelParts)) ?></strong>
+            <span class="bill-step-num">Counter</span>
+            <strong><?= h(implode(' · ', $cfLabelParts)) ?></strong>
           </div>
-          <p class="bill-step-note">
-            Verify the guest’s valid ID<?= $needsDiscReview ? ' &amp; discount' : '' ?>, approve any pending payment, and collect any remaining balance in one guided flow.
-          </p>
           <div class="detail-triggers">
             <button type="button" class="btn sm primary" id="open-counter-flow-btn" data-form-open="counter-flow-modal">
-              <?= count($cfLabelParts) > 1 ? 'Start (' . h(implode(' · ', $cfLabelParts)) . ')' : h($cfLabelParts[0]) ?>
+              <?= h(implode(' → ', $cfLabelParts)) ?>
             </button>
           </div>
         </div>
@@ -1224,30 +1221,20 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
     $leadGuestDisplay = format_name_inv((string)$res['last_name'], (string)$res['first_name'], (string)($res['middle_name'] ?? ''));
   ?>
   <div class="modal" id="counter-flow-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="cf-title">
-    <div class="modal-card form-card" style="max-width:600px;width:94vw">
+    <div class="modal-card form-card narrow-card">
       <div class="modal-head">
         <h2 id="cf-title">Counter Verification &amp; Payment</h2>
         <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
       </div>
 
-      <?php if ($cfTotalSteps > 1): ?>
-      <div class="cf-tabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line, #e2e8f0)">
-        <?php foreach ($cfSteps as $ci => $cs): ?>
-          <button type="button" class="btn sm<?= $ci === 0 ? ' primary' : '' ?>" data-cf-tab="<?= h($cs['key']) ?>">
-            <?= ($ci + 1) ?>. <?= h($cs['label']) ?>
-          </button>
-        <?php endforeach; ?>
-      </div>
-      <?php endif; ?>
-
       <div class="cf-panel stack" data-cf-panel="verify_id">
-        <h3 style="margin:0;font-size:1rem">Step 1 · Verify Guest ID<?= $needsDiscReview ? ' &amp; Discount' : '' ?></h3>
-        <div style="border:1px solid var(--line, #e2e8f0);border-radius:8px;padding:.85rem 1rem;background:#f8fafc">
-          <div class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.04em">Lead guest (must match valid ID at check-in)</div>
-          <strong style="font-size:1.05rem;display:block;margin-top:2px"><?= h($leadGuestDisplay) ?></strong>
-          <label class="check" style="margin:8px 0 0">
+        <p class="muted" style="margin:0"><strong>Step 1 of <?= $cfTotalSteps ?></strong> · Verify ID</p>
+        <div style="border:1px solid var(--line, #e2e8f0);border-radius:8px;padding:.75rem .9rem;background:#f8fafc">
+          <div class="muted" style="font-size:12px">Lead guest</div>
+          <strong><?= h($leadGuestDisplay) ?></strong>
+          <label class="check" style="margin:6px 0 0">
             <input type="checkbox" id="cf-lead-id-ok">
-            <span>Valid government ID presented and matches lead guest name</span>
+            <span>Valid ID matches lead guest</span>
           </label>
         </div>
         <?php if ($needsDiscReview): ?>
@@ -1257,25 +1244,17 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
               <input type="hidden" name="id" value="<?= $id ?>">
               <input type="hidden" name="action" value="approve_discount">
               <input type="hidden" name="from_counter_modal" value="1">
-              <div class="notice" style="margin:0">
-                <strong>Pro-Rated Calculation (<?= $totalPax ?> total guests):</strong><br>
-                Regular Total: <strong><?= h(money($grossTotal)) ?></strong><br>
-                Claimed Senior / PWD (<?= $claimedSrCnt ?> pax · 20% off + VAT-exempt): <strong><?= h(money($raCalc['senior_share_total'])) ?></strong><br>
-                Discounted Total: <strong><?= h(money($raCalc['final_discounted_total'])) ?></strong> (Savings: <strong><?= h(money($raCalc['total_savings'])) ?></strong>)
-              </div>
-              <label><span>Verified Senior / PWD Guest Count <small class="muted">(out of <?= $totalPax ?> total guests)</small></span>
+              <p class="muted" style="margin:0">Claimed Senior/PWD: <strong><?= $claimedSrCnt ?>/<?= $totalPax ?> pax</strong> · Discounted total: <strong><?= h(money($raCalc['final_discounted_total'])) ?></strong></p>
+              <label><span>Verified Senior / PWD IDs <small class="muted">(max <?= $totalPax ?>)</small></span>
                 <input type="number" name="verified_senior_count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1" required>
               </label>
-              <label><span>Verification Note <small class="muted">(optional)</small></span>
-                <input type="text" name="discount_note" value="<?= h((string)($res['discount_note'] ?? '')) ?>" maxlength="255" placeholder="e.g. Verified over the counter upon arrival">
-              </label>
               <div class="modal-actions" style="justify-content:space-between">
-                <button type="button" class="btn danger" data-form-open="reject-discount-modal">Reject ID / Revert Price</button>
+                <button type="button" class="btn sm danger" data-form-open="reject-discount-modal">Reject</button>
                 <div style="display:flex;gap:8px">
                   <?php if ($cfTotalSteps > 1): ?>
-                    <button type="button" class="btn" data-cf-next>Next &rarr;</button>
+                    <button type="button" class="btn sm" data-cf-next>Next &rarr;</button>
                   <?php endif; ?>
-                  <button type="submit" class="btn primary">Verify &amp; Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
+                  <button type="submit" class="btn sm primary">Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
                 </div>
               </div>
             </form>
@@ -1285,23 +1264,23 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
               <input type="hidden" name="id" value="<?= $id ?>">
               <input type="hidden" name="action" value="approve_discount">
               <input type="hidden" name="from_counter_modal" value="1">
-              <p class="muted" style="margin:0">Approve <strong><?= h($res['discount_label'] ?: $res['discount_type']) ?></strong> (−<?= h(money($discAmt)) ?>) or reject it to revert to the regular price.</p>
+              <p class="muted" style="margin:0"><strong><?= h($res['discount_label'] ?: $res['discount_type']) ?></strong> (−<?= h(money($discAmt)) ?>)</p>
               <div class="modal-actions" style="justify-content:space-between">
-                <button type="button" class="btn danger" data-form-open="reject-discount-modal">Reject</button>
+                <button type="button" class="btn sm danger" data-form-open="reject-discount-modal">Reject</button>
                 <div style="display:flex;gap:8px">
                   <?php if ($cfTotalSteps > 1): ?>
-                    <button type="button" class="btn" data-cf-next>Next &rarr;</button>
+                    <button type="button" class="btn sm" data-cf-next>Next &rarr;</button>
                   <?php endif; ?>
-                  <button type="submit" class="btn primary">Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
+                  <button type="submit" class="btn sm primary">Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
                 </div>
               </div>
             </form>
           <?php endif; ?>
         <?php else: ?>
           <div class="modal-actions" style="justify-content:space-between">
-            <button type="button" class="btn" data-modal-close>Close</button>
+            <button type="button" class="btn sm" data-modal-close>Close</button>
             <?php if ($cfTotalSteps > 1): ?>
-              <button type="button" class="btn primary" data-cf-next>Next &rarr;</button>
+              <button type="button" class="btn sm primary" data-cf-next>Next &rarr;</button>
             <?php endif; ?>
           </div>
         <?php endif; ?>
@@ -1309,8 +1288,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
 
       <?php if ($needsPayVerify): ?>
       <div class="cf-panel stack" data-cf-panel="payment" hidden>
-        <h3 style="margin:0;font-size:1rem">Approve Pending Payment</h3>
-        <p class="muted" style="margin:0">Confirm you received the payment below before marking it Paid.</p>
+        <p class="muted" style="margin:0"><strong>Step 2 of <?= $cfTotalSteps ?></strong> · Approve Payment</p>
         <?php foreach ($payments as $p):
           if ($p['payment_status'] !== 'Pending') continue;
           $proofUrl = payment_proof_url($p['proof_image'] ?? null, '../');
@@ -1364,7 +1342,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
 
       <?php if ($canCollect): ?>
       <div class="cf-panel stack" data-cf-panel="collect" hidden>
-        <h3 style="margin:0;font-size:1rem">Collect Balance · <?= h(money($balance)) ?></h3>
+        <p class="muted" style="margin:0"><strong>Step <?= $cfTotalSteps ?> of <?= $cfTotalSteps ?></strong> · Collect Balance (<?= h(money($balance)) ?>)</p>
         <form method="post" class="stack" id="collect-pay-form">
           <?= csrf_field() ?>
           <input type="hidden" name="id" value="<?= $id ?>">
