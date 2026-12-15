@@ -836,15 +836,22 @@
     var btn = form.querySelector('[data-search-btn]');
 
     function apply() {
-      var isCot = sel.value === 'cottage';
-      form.classList.toggle('is-cottage', isCot);
-      if (outWrap) outWrap.hidden = isCot;
+      var val = sel.value;
+      var isDay = (val === 'cottage' || val === 'pool');
+      form.classList.toggle('is-cottage', isDay);
+      if (outWrap) outWrap.hidden = isDay;
       if (outInput) {
-        outInput.disabled = isCot;
-        outInput.required = !isCot;
+        outInput.disabled = isDay;
+        outInput.required = !isDay;
       }
-      if (inLabel) inLabel.textContent = isCot ? 'Visit date' : 'Check-in';
-      if (btn) btn.textContent = isCot ? 'Find cottages' : 'Check rooms';
+      if (inLabel) inLabel.textContent = isDay ? 'Visit date' : 'Check-in';
+      if (btn) {
+        btn.textContent = val === 'cottage' ? 'Find cottages'
+          : (val === 'pool' ? 'Find pools'
+          : (val === 'units' ? 'Find units'
+          : (val === 'building' ? 'Check availability'
+          : (val === 'all' ? 'Search all' : 'Check rooms'))));
+      }
     }
 
     sel.addEventListener('change', apply);

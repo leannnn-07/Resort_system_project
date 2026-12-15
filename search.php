@@ -5,7 +5,11 @@ require_once __DIR__ . '/includes/trips.php';
 
 $singleResort = optional_resort($pdo);
 
-$mode       = (($_GET['mode'] ?? '') === 'rooms' || (empty($_GET['mode']) && !empty($_GET['check_out']))) ? 'rooms' : 'cottage';
+$validModes = ['all', 'cottage', 'rooms', 'units', 'building', 'pool'];
+$rawMode    = (string)($_GET['mode'] ?? '');
+$mode       = in_array($rawMode, $validModes, true)
+    ? $rawMode
+    : (!empty($_GET['check_out']) ? 'rooms' : 'cottage');
 $in         = (string)($_GET['check_in'] ?? add_days(today(), 1));
 $out        = (string)($_GET['check_out'] ?? add_days($in ?: today(), 2));
 $adults     = max(1, (int)($_GET['adults'] ?? 2));
@@ -17,14 +21,15 @@ $nearOnly   = !empty($_GET['near']) || $locParam === '__near__';
 $guestLoc   = !$singleResort ? guest_saved_location($pdo) : ['city' => '', 'province' => '', 'label' => ''];
 $activeLoc  = $nearOnly ? ($guestLoc['city'] !== '' ? $guestLoc['city'] : $guestLoc['province']) : $locParam;
 
-$problems    = [];
-$allCottages = [];   // each item has 'resort' => row + cottage fields + 'ent' + 'thumb'
-$allRooms    = [];   // each item has 'resort' => row + room_type fields + 'thumb'
-$n           = 1;
+$problems     = [];
+$allCottages  = [];
+$allRooms     = [];
+$allExclusive = [];
+$n            = 1;
 
-if ($mode === 'cottage') {
+if ($mode === 'cottage' || $mode === 'pool') {
     $out      = valid_date($in) ? add_days($in, 1) : add_days(today(), 2);
-    $problems = validate_stay($in, $out, $adults, $children, 50);
+    $problems = validate_stay($in, $out, $adults, $children, $mode === 'pool' ? 500 : 50);
 } else {
     $problems = validate_stay($in, $out, $adults, $children);
     if (!$problems) {
@@ -46,8 +51,8 @@ if (!$problems) {
     }
 
     foreach ($resortList as $rRow) {
-        with_resort($rRow, function () use ($pdo, $rRow, $mode, $in, $out, $adults, $children, &$allCottages, &$allRooms): void {
-            if ($mode === 'cottage') {
+        with_resort($rRow, function () use ($pdo, $rRow, $mode, $in, $out, $adults, $children, &$allCottages, &$allRooms, &$allExclusive): void {
+            if ($mode === 'cottage' || $mode === 'all') {
                 $ent = cottage_entrance_total($pdo, (int)$rRow['resort_id'], $adults, $children);
                 foreach (cottage_availability($pdo, $in) as $c) {
                     $ph = room_photos((string)$c['item_name']);
@@ -57,12 +62,30 @@ if (!$problems) {
                     $c['thumb']  = $ph ? $ph[0]['url'] : resort_hero();
                     $allCottages[] = $c;
                 }
-            } else {
+            }
+            if ($mode === 'rooms' || $mode === 'all') {
                 foreach (room_type_availability($pdo, $in, $out) as $t) {
                     $ph = room_photos((string)$t['type_name']);
                     $t['resort'] = $rRow;
                     $t['thumb']  = $ph ? $ph[0]['url'] : resort_hero();
                     $allRooms[]  = $t;
+                }
+            }
+            if (in_array($mode, ['units', 'building', 'pool', 'all'], true)) {
+                $exOpts = exclusive_options($pdo, $in, $out);
+                if (($mode === 'building' || $mode === 'all') && !empty($exOpts['Resort']) && !empty($exOpts['Resort']['rooms'])) {
+                    $allExclusive[] = ['resort' => $rRow, 'item' => $exOpts['Resort']];
+                }
+                foreach ($exOpts['Building'] ?? [] as $bEx) {
+                    $isSU = !empty($bEx['is_single_unit']);
+                    if ($mode === 'units' && !$isSU) continue;
+                    if ($mode === 'building' && $isSU) continue;
+                    $allExclusive[] = ['resort' => $rRow, 'item' => $bEx];
+                }
+                if ($mode === 'pool' || $mode === 'all') {
+                    foreach ($exOpts['Pool'] ?? [] as $pEx) {
+                        $allExclusive[] = ['resort' => $rRow, 'item' => $pEx];
+                    }
                 }
             }
         });
@@ -89,19 +112,26 @@ if (!$problems) {
     }
 }
 
-$pageTitle = $mode === 'cottage'
-    ? ($singleResort ? 'Available cottages' : 'Available cottages across all resorts')
-    : ($singleResort ? 'Available rooms' : 'Available rooms across all resorts');
+$titleMap = [
+    'all'      => 'All stays & day use',
+    'cottage'  => 'Available cottages',
+    'rooms'    => 'Available rooms',
+    'units'    => 'Standalone units & villas',
+    'building' => 'Whole buildings & resorts',
+    'pool'     => 'Private pools',
+];
+$pageTitle = ($titleMap[$mode] ?? 'Available stays') . ($singleResort ? '' : ' across all resorts');
 site_start($pageTitle, $singleResort ? 'rooms' : 'all');
+$hasAnyResults = ($allCottages || $allRooms || $allExclusive);
 ?>
 <div class="page-head">
   <h1><?= h($pageTitle) ?></h1>
 </div>
 
-<?php if (!$problems && (($mode === 'cottage' && $allCottages) || ($mode !== 'cottage' && $allRooms))): ?>
+<?php if (!$problems && $hasAnyResults): ?>
 <div class="rooms-name-search" data-stay-filter-wrap>
   <span class="rns-ico" aria-hidden="true"><?= icon('search', 18) ?></span>
-  <input type="search" id="rooms-name-filter" value="<?= h(trim((string)($_GET['q'] ?? ''))) ?>" placeholder="<?= $mode === 'cottage' ? 'Filter by cottage or resort name…' : 'Filter by room or resort name…' ?>" aria-label="Filter results by name" maxlength="80" autocomplete="off" data-stay-filter>
+  <input type="search" id="rooms-name-filter" value="<?= h(trim((string)($_GET['q'] ?? ''))) ?>" placeholder="Filter by name or resort…" aria-label="Filter results by name" maxlength="80" autocomplete="off" data-stay-filter>
   <button type="button" class="btn sm" data-stay-filter-clear<?= trim((string)($_GET['q'] ?? '')) === '' ? ' hidden' : '' ?>>Clear</button>
 </div>
 <?php endif; ?>
@@ -208,6 +238,23 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
     · <a href="<?= h(ru('exclusive.php?' . http_build_query(['check_in' => $in, 'check_out' => add_days($in, 1), 'adults' => $adults, 'children' => $children]))) ?>">Book whole pool, building or resort</a>
   </p>
   <?php endif; ?>
+<?php elseif (in_array($mode, ['units', 'building', 'pool'], true)): ?>
+  <p class="stay-line">
+    <?= $mode === 'pool' ? h(fdate($in)) . ' · Day use' : h(fdate($in)) . ' to ' . h(fdate($out)) . ' · ' . h(plural($n, 'night')) ?> · <?= h(plural($guests, 'guest')) ?><?= $activeLoc !== '' ? ' · ' . h($activeLoc) : '' ?>
+  </p>
+  <?php if (!$allExclusive): ?>
+    <div class="notice error" role="alert">No matching options found for those dates.</div>
+  <?php else:
+    $exStay = ['check_in' => $in, 'check_out' => $out, 'adults' => $adults, 'children' => $children];
+  ?>
+    <div class="type-list">
+      <?php foreach ($allExclusive as $exEntry): ?>
+        <?php with_resort($exEntry['resort'], function () use ($exEntry, $exStay): void {
+            echo exclusive_card($exEntry['item'], $exStay);
+        }); ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
 <?php else: ?>
   <p class="stay-line">
     <?= h(fdate($in)) ?> to <?= h(fdate($out)) ?> ·
@@ -305,7 +352,29 @@ site_start($pageTitle, $singleResort ? 'rooms' : 'all');
       </article>
     <?php endforeach; ?>
   </div>
+  <?php if ($allExclusive):
+    $exStay = ['check_in' => $in, 'check_out' => $out, 'adults' => $adults, 'children' => $children];
+  ?>
+    <h2 style="margin:24px 0 12px;font-size:1.15rem">Standalone units, whole buildings &amp; pools</h2>
+    <div class="type-list">
+      <?php foreach ($allExclusive as $exEntry): ?>
+        <?php with_resort($exEntry['resort'], function () use ($exEntry, $exStay): void {
+            echo exclusive_card($exEntry['item'], $exStay);
+        }); ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+  <?php if ($mode === 'all' && $allCottages): ?>
+    <h2 style="margin:24px 0 12px;font-size:1.15rem">Day-use cottages (<?= h(fdate($in)) ?>)</h2>
+    <div class="type-list">
+      <?php foreach ($allCottages as $c): ?>
+        <?php with_resort($c['resort'], function () use ($c, $in, $adults, $children): void {
+            echo cottage_card($c, $in, $adults, $children);
+        }); ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
 <?php endif; ?>
-<p class="panel empty" data-stay-filter-empty hidden>No matching cottages or rooms found.</p>
+<p class="panel empty" data-stay-filter-empty hidden>No matching stays found.</p>
 </div>
 <?php site_end();

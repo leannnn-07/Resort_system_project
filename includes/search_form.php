@@ -5,17 +5,24 @@
  */
 $action     = $action ?? 'search.php';
 $allowMode  = $action === 'search.php';
-$searchMode = $allowMode ? (($searchMode ?? ($_GET['mode'] ?? 'cottage')) === 'rooms' ? 'rooms' : 'cottage') : 'rooms';
-$isCotMode  = $searchMode === 'cottage';
+$validModes = ['all', 'cottage', 'rooms', 'units', 'building', 'pool'];
+$rawMode    = (string)($searchMode ?? ($_GET['mode'] ?? 'cottage'));
+$searchMode = $allowMode ? (in_array($rawMode, $validModes, true) ? $rawMode : 'cottage') : 'rooms';
+$isDayMode  = in_array($searchMode, ['cottage', 'pool'], true);
+$isCotMode  = $isDayMode;
 $showDest   = false;
 ?>
-<form method="get" action="<?= h($action) ?>" class="search-card<?= $isCotMode ? ' is-cottage' : '' ?>" data-stay id="<?= h($formId ?? 'book') ?>">
+<form method="get" action="<?= h($action) ?>" class="search-card<?= $isDayMode ? ' is-cottage' : '' ?>" data-stay id="<?= h($formId ?? 'book') ?>">
   <?= rhidden() ?>
   <?php if ($allowMode): ?>
   <label><span>Type</span>
     <select name="mode" data-mode-select>
-      <option value="cottage"<?= $isCotMode ? ' selected' : '' ?>>Cottage (Day use)</option>
-      <option value="rooms"<?= !$isCotMode ? ' selected' : '' ?>>Overnight room</option>
+      <option value="all"<?= $searchMode === 'all' ? ' selected' : '' ?>>All stays &amp; day use</option>
+      <option value="cottage"<?= $searchMode === 'cottage' ? ' selected' : '' ?>>Cottage (Day use)</option>
+      <option value="rooms"<?= $searchMode === 'rooms' ? ' selected' : '' ?>>Overnight room</option>
+      <option value="units"<?= $searchMode === 'units' ? ' selected' : '' ?>>Standalone units &amp; Villas</option>
+      <option value="building"<?= $searchMode === 'building' ? ' selected' : '' ?>>Whole building / Resort</option>
+      <option value="pool"<?= $searchMode === 'pool' ? ' selected' : '' ?>>Private pool (Day use)</option>
     </select>
   </label>
   <?php endif; ?>
