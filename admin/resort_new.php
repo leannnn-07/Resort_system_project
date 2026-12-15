@@ -26,14 +26,16 @@ $LISTS = [
     'cottages' => [
         'table' => 'price_item', 'pk' => 'price_item_id', 'singular' => 'Cottage', 'order' => 'sort_order, item_name', 'optional' => true,
         'fixed_category' => 'Cottage (day use)', 'where' => "category = 'Cottage (day use)'",
+        'photo_field' => 'cottage_photos',
         'intro' => 'Day-use cottages guests can reserve. Skip this if the resort has no day-use cottages.',
         'fields' => [
-            ['name' => 'item_name', 'label' => 'Cottage name', 'type' => 'text',   'required' => true, 'max' => 80],
-            ['name' => 'price',     'label' => 'Price',        'type' => 'number', 'required' => true, 'min' => 0, 'step' => '0.01'],
-            ['name' => 'unit',      'label' => 'Per',          'type' => 'text',   'required' => true, 'max' => 40, 'default' => 'per day'],
-            ['name' => 'note',      'label' => 'Note (shown under the name)', 'type' => 'text', 'max' => 160],
+            ['name' => 'item_name',      'label' => 'Cottage name', 'type' => 'text',   'required' => true, 'max' => 80],
+            ['name' => 'price',          'label' => 'Price',        'type' => 'number', 'required' => true, 'min' => 0, 'step' => '0.01'],
+            ['name' => 'unit',           'label' => 'Per',          'type' => 'text',   'required' => true, 'max' => 40, 'default' => 'per day'],
+            ['name' => 'note',           'label' => 'Note (shown under the name)', 'type' => 'text', 'max' => 160],
+            ['name' => 'cottage_photos', 'label' => 'Cottage photos (optional)', 'type' => 'file_multi'],
         ],
-        'cols' => [['Name', 'item_name'], ['Price', 'price', 'money'], ['Per', 'unit']],
+        'cols' => [['Photo', 'item_name', 'room_photo'], ['Name', 'item_name'], ['Price', 'price', 'money'], ['Per', 'unit']],
     ],
     'pools' => [
         'table' => 'pool', 'pk' => 'pool_id', 'singular' => 'Pool', 'order' => 'name', 'optional' => true,
@@ -75,6 +77,9 @@ function wiz_read(array $fields, array $post): array
 {
     $data = [];
     foreach ($fields as $f) {
+        if (($f['type'] ?? '') === 'file_multi') {
+            continue;
+        }
         $v = trim((string)($post[$f['name']] ?? ''));
         $label = mb_strtolower($f['label']);
         if (!empty($f['required']) && $v === '') {
@@ -150,8 +155,11 @@ function wiz_field(array $f, array $vals): void
     $name = h($f['name']);
     $val = h($vals[$f['name']] ?? ($f['default'] ?? ''));
     $req = !empty($f['required']) ? ' required' : '';
-    echo '<label><span>' . h($f['label']) . '</span>';
-    if ($f['type'] === 'select') {
+    $wide = $f['type'] === 'file_multi' ? ' class="wide"' : '';
+    echo '<label' . $wide . '><span>' . h($f['label']) . '</span>';
+    if ($f['type'] === 'file_multi') {
+        echo '<input type="file" name="' . $name . '[]" accept="image/jpeg,image/png,image/webp" multiple>';
+    } elseif ($f['type'] === 'select') {
         echo '<select name="' . $name . '"' . $req . '>';
         foreach ($f['options'] as $o) {
             echo '<option value="' . h($o) . '"' . (($vals[$f['name']] ?? '') === $o ? ' selected' : '') . '>' . h($o) . '</option>';
@@ -347,6 +355,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cols = array_keys($data);
             $pdo->prepare('INSERT INTO ' . $L['table'] . ' (resort_id, ' . implode(', ', $cols) . ') VALUES (?, ' . implode(', ', array_fill(0, count($cols), '?')) . ')')
                 ->execute(array_merge([$rid], array_values($data)));
+            if (!empty($L['photo_field']) && !empty($res['slug']) && !empty($data['item_name'])) {
+                $up = $_FILES[$L['photo_field']] ?? null;
+                if ($up && is_array($up['name'] ?? null)) {
+                    $newSlug = slugify((string)$data['item_name']);
+                    $roomDir = __DIR__ . '/../assets/rooms/' . $res['slug'];
+                    $existing = ($newSlug !== '' && is_dir($roomDir)) ? (glob($roomDir . '/' . $newSlug . '-*') ?: []) : [];
+                    $nextNum = 1;
+                    foreach ($existing as $ep) {
+                        if (preg_match('/^' . preg_quote($newSlug, '/') . '-(\d+)\.(jpe?g|png|webp)$/i', basename($ep), $em)) {
+                            $nextNum = max($nextNum, (int)$em[1] + 1);
+                        }
+                    }
+                    foreach ($up['name'] as $idx => $origName) {
+                        $err = $up['error'][$idx] ?? UPLOAD_ERR_NO_FILE;
+                        if ($err === UPLOAD_ERR_NO_FILE) { continue; }
+                        if (in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($up['size'][$idx] ?? 0) > 8 * 1024 * 1024) {
+                            throw new RuntimeException('Each cottage photo must be under 8 MB.');
+                        }
+                        if ($err !== UPLOAD_ERR_OK) {
+                            throw new RuntimeException('One of the cottage photos could not be uploaded.');
+                        }
+                        $inf = @getimagesize($up['tmp_name'][$idx]);
+                        $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$inf[2] ?? 0] ?? null;
+                        if (!$ext) {
+                            throw new RuntimeException('Use JPG, PNG, or WebP photos only.');
+                        }
+                        if (!is_dir($roomDir) && !mkdir($roomDir, 0755, true)) {
+                            throw new RuntimeException('Could not create the cottage photos folder.');
+                        }
+                        move_uploaded_file($up['tmp_name'][$idx], $roomDir . '/' . $newSlug . '-' . $nextNum . '.' . $ext);
+                        $nextNum++;
+                    }
+                }
+            }
             flash($L['singular'] . ' added. Add another, or continue when you are done.');
             redirect($to($step));
         }
@@ -481,7 +523,8 @@ if ($step === 1):
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>Contact and stay rules</h2></div>
   <p class="panel-note">How guests reach the resort, and the times and cancellation rule shown on their booking. All optional except the times.</p>
-  <form method="post" class="grid-form">
+  <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
+  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?>
     <label><span>Contact email</span><input placeholder="e.g. hello@yourresort.com" type="email" name="contact_email" value="<?= $v('contact_email') ?>" maxlength="120"></label>
     <label><span>Contact phone</span><input placeholder="e.g. 0917 123 4567" name="contact_phone" value="<?= $v('contact_phone') ?>" maxlength="40"></label>
@@ -501,7 +544,8 @@ if ($step === 1):
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>Add <?= h(mb_strtolower($L['singular'])) ?></h2><?= $L['optional'] ? '<span class="badge">Optional</span>' : '' ?></div>
   <p class="panel-note"><?= h($L['intro']) ?></p>
-  <form method="post" class="grid-form">
+  <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
+  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add">
     <?php foreach ($L['fields'] as $f) { wiz_field($f, $form); } ?>
     <div class="actions wide"><button class="btn primary" type="submit">Add <?= h(mb_strtolower($L['singular'])) ?></button></div>
@@ -519,8 +563,14 @@ if ($step === 1):
       <tbody>
       <?php foreach ($items as $it): ?>
         <tr>
-          <?php foreach ($L['cols'] as $c): $cell = $it[$c[1]] ?? null; ?>
-            <td><?= $cell === null || $cell === '' ? '<span class="muted">-</span>' : h(($c[2] ?? '') === 'money' ? money($cell) : $cell) ?></td>
+          <?php foreach ($L['cols'] as $c): $cell = $it[$c[1]] ?? null; $fmt = $c[2] ?? ''; ?>
+            <?php if ($fmt === 'room_photo'):
+              $phs = room_photos((string)$cell, (string)($res['slug'] ?? ''));
+            ?>
+              <td><?= $phs ? '<img class="res-thumb" src="../' . h($phs[0]['url']) . '" alt="' . h((string)$cell) . '" width="52" height="38" style="object-fit:cover;border-radius:4px">' : '<span class="muted">-</span>' ?></td>
+            <?php else: ?>
+              <td><?= $cell === null || $cell === '' ? '<span class="muted">-</span>' : h($fmt === 'money' ? money($cell) : $cell) ?></td>
+            <?php endif; ?>
           <?php endforeach; ?>
           <td class="row-actions">
             <div class="act-group">
@@ -581,7 +631,8 @@ if ($step === 1):
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>1 · Structures / Buildings <small class="muted">(<?= count($buildingsList) ?>)</small></h2></div>
   <p class="panel-note">Add multi-room buildings (e.g. “Main Wing”) or standalone units (e.g. “Nipa Hut 1”, “Resthouse”, “Beach Villa”).</p>
-  <form method="post" class="grid-form">
+  <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
+  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_building">
     <label><span>Name</span><input name="name" maxlength="80" placeholder="e.g. Main Building, Nipa Hut 1, Resthouse" required></label>
     <label><span>Structure type</span>
@@ -643,7 +694,8 @@ if ($step === 1):
   <?php if (!$multiBuildings): ?>
     <p class="panel-note">Add a <strong>Multi-room</strong> building above to create room types, or skip to the next step if you only have single standalone units.</p>
   <?php else: ?>
-  <form method="post" class="grid-form">
+  <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
+  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_type">
     <label><span>Room type name</span><input name="type_name" maxlength="60" placeholder="e.g. Deluxe Sea View" required></label>
     <label><span>Building</span>
@@ -678,7 +730,8 @@ if ($step === 1):
     <p class="panel-note">Add a <strong>Multi-room building</strong> and a <strong>Room type</strong> above to assign individual rooms.</p>
   <?php else: ?>
     <p class="panel-note">Assign room numbers to a Building and its Room type. Use commas or dashes: <code>101, 102, 105-110</code>.</p>
-    <form method="post" class="grid-form">
+    <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
+  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
       <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_rooms">
       <label><span>Building</span>
         <select name="building_id" id="wiz-room-bldg" required>
@@ -820,7 +873,8 @@ if ($step === 1):
 
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>Go live</h2></div>
-  <form method="post" class="grid-form">
+  <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
+  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?>
     <label class="check wide"><input type="checkbox" name="is_active" value="1"<?= $openDefault ? ' checked' : '' ?>><span>Open for bookings and show this resort on the resort directory</span></label>
     <h3 class="wide form-section">First resort admin account <small>(optional)</small></h3>
