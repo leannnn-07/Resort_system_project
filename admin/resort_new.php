@@ -393,7 +393,9 @@ if ($step === 1):
     <label class="wide"><span>Resort name</span><input placeholder="e.g. Hannah’s Nature Camp" name="name" value="<?= $v('name') ?>" maxlength="80" required autofocus></label>
     <fieldset class="cancel-terms wide">
       <legend>Complete resort address <small class="muted">(City, Barangay, Street / Drive, House / Lot no.)</small></legend>
-      <?= address_fields_html($locParts, 'loc_', true) ?>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Make sure the resort is within <strong>Zamboanga City</strong>.</p>
+      <?= address_fields_html($locParts, 'loc_', true, false) ?>
+      <?php resort_map_picker_fields($form ?: ($res ?: [])); ?>
     </fieldset>
     <label class="wide"><span>Tagline</span><input placeholder="e.g. Rest by the lake" name="tagline" value="<?= $v('tagline') ?>" maxlength="160"></label>
     <label class="wide"><span>About the resort</span><textarea name="description" rows="3" maxlength="1000"><?= $v('description') ?></textarea></label>

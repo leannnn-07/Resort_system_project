@@ -213,19 +213,11 @@ function resort_qr_uploads(string $slug, array $post, array $currentResort): arr
     return $out;
 }
 
-/** The fields shared by "add a resort" and "resort settings". */
-function resort_form_fields(array $r = []): void
+/** Interactive Leaflet map picker for resort latitude & longitude (defaults to Zamboanga City). */
+function resort_map_picker_fields(array $r = []): void
 {
     $v = fn(string $k, string $def = '') => h($r[$k] ?? $def);
-    $locParts = address_parse((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
-    if (!empty($r['island_group'])) {
-        $locParts['island_group'] = (string)$r['island_group'];
-    }
     ?>
-    <label class="wide"><span>Resort name</span><input placeholder="e.g. Hannah’s Nature Camp" name="name" value="<?= $v('name') ?>" maxlength="80" required></label>
-    <fieldset class="cancel-terms wide">
-      <legend>Complete resort address <small class="muted">(Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
-      <?= address_fields_html($locParts, 'loc_', true, true) ?>
       <input type="hidden" name="latitude" id="resort-lat" value="<?= $v('latitude') ?>">
       <input type="hidden" name="longitude" id="resort-lng" value="<?= $v('longitude') ?>">
       <div class="map-picker-wrap" style="margin-top:12px">
@@ -346,7 +338,24 @@ function resort_form_fields(array $r = []): void
         }
       })();
       </script>
-      <?php endif; ?>
+      <?php endif;
+}
+
+/** The fields shared by "add a resort" and "resort settings". */
+function resort_form_fields(array $r = []): void
+{
+    $v = fn(string $k, string $def = '') => h($r[$k] ?? $def);
+    $locParts = address_parse((string)($r['location'] ?? ''), (string)($r['province'] ?? ''));
+    if (!empty($r['island_group'])) {
+        $locParts['island_group'] = (string)$r['island_group'];
+    }
+    ?>
+    <label class="wide"><span>Resort name</span><input placeholder="e.g. Hannah’s Nature Camp" name="name" value="<?= $v('name') ?>" maxlength="80" required></label>
+    <fieldset class="cancel-terms wide">
+      <legend>Complete resort address <small class="muted">(City, Barangay, Street / Drive, House / Lot no.)</small></legend>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Make sure the resort is within <strong>Zamboanga City</strong>.</p>
+      <?= address_fields_html($locParts, 'loc_', true, false) ?>
+      <?php resort_map_picker_fields($r); ?>
     </fieldset>
     <label class="wide"><span>Tagline</span><input placeholder="e.g. Rest by the lake" name="tagline" value="<?= $v('tagline') ?>" maxlength="160"></label>
     <label class="wide"><span>About the resort</span><textarea name="description" rows="3" maxlength="1000"><?= $v('description') ?></textarea></label>

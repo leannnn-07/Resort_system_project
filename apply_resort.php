@@ -204,8 +204,9 @@ site_start('List your resort', 'apply', 'apply-page');
     </label>
 
     <fieldset class="cancel-terms wide">
-      <legend>Complete resort address <small class="muted">(Zamboanga City · Province, City / Municipality, Barangay, Street / Drive, House / Lot no.)</small></legend>
-      <?= address_fields_html($locParts, 'loc_', true, true) ?>
+      <legend>Complete resort address <small class="muted">(City, Barangay, Street / Drive, House / Lot no.)</small></legend>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Make sure the resort is within <strong>Zamboanga City</strong>.</p>
+      <?= address_fields_html($locParts, 'loc_', true, false) ?>
     </fieldset>
 
     <label class="wide"><span>About your resort <small class="muted">(optional)</small></span>
