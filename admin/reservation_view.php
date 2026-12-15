@@ -1232,25 +1232,24 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
               <input type="hidden" name="action" value="approve_discount">
               <input type="hidden" name="from_counter_modal" value="1">
               <p class="muted" style="margin:0">Claimed Senior/PWD: <strong><?= $claimedSrCnt ?>/<?= $totalPax ?> pax</strong> · Discounted total: <strong><?= h(money($raCalc['final_discounted_total'])) ?></strong></p>
-              <label><span>How many Senior / PWD discounts? <small class="muted">(max <?= $totalPax ?>)</small></span>
-                <input type="number" name="verified_senior_count" id="cf-sr-count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1" required>
-              </label>
+              <input type="hidden" name="verified_senior_count" id="cf-sr-count" value="0">
               <div>
-                <span style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">To whom does it belong?</span>
-                <div style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow:auto;padding:8px 10px;border:1px solid var(--line, #e2e8f0);border-radius:8px;background:#f8fafc">
+                <span style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Verify Senior / PWD ID individually <small class="muted">(check each guest whose valid ID matches)</small></span>
+                <div style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow:auto;padding:8px 10px;border:1px solid var(--line, #e2e8f0);border-radius:8px;background:#f8fafc">
                   <?php
                     $allHolders = [$leadGuestDisplay . ' (Lead)'];
                     foreach ($companions as $comp) {
                         $allHolders[] = format_name_inv((string)$comp['last_name'], (string)$comp['first_name'], (string)($comp['middle_name'] ?? '')) . ' (' . ($comp['guest_type'] ?? 'Guest') . ')';
                     }
-                    foreach ($allHolders as $hi => $hLabel):
+                    foreach ($allHolders as $hLabel):
                   ?>
                     <label class="check" style="margin:0">
-                      <input type="checkbox" name="senior_id_holders[]" value="<?= h($hLabel) ?>" class="cf-holder-cb"<?= $hi < $claimedSrCnt ? ' checked' : '' ?>>
-                      <span><?= h($hLabel) ?></span>
+                      <input type="checkbox" name="senior_id_holders[]" value="<?= h($hLabel) ?>" class="cf-holder-cb">
+                      <span><?= h($hLabel) ?> · <small class="muted">Valid Senior / PWD ID verified</small></span>
                     </label>
                   <?php endforeach; ?>
                 </div>
+                <small class="muted" id="cf-sr-summary" style="display:block;margin-top:4px">0 of <?= $totalPax ?> guests verified</small>
               </div>
               <div class="modal-actions" style="justify-content:space-between">
                 <button type="button" class="btn sm danger" data-form-open="reject-discount-modal">Reject</button>
@@ -1258,7 +1257,7 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
                   <?php if ($cfTotalSteps > 1): ?>
                     <button type="button" class="btn sm" data-cf-next>Next &rarr;</button>
                   <?php endif; ?>
-                  <button type="submit" class="btn sm primary">Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
+                  <button type="submit" class="btn sm primary" id="cf-sr-approve-btn" disabled>Approve<?= $cfTotalSteps > 1 ? ' &amp; Next &rarr;' : '' ?></button>
                 </div>
               </div>
             </form>
@@ -1282,45 +1281,10 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
           <?php endif; ?>
         <?php else: ?>
           <div class="modal-actions" style="justify-content:space-between">
-            <button type="button" class="btn sm" id="cf-toggle-voucher"><?= ($hasDisc || $hasVouchers) ? 'Edit vouchers / discount' : 'Add voucher / discount' ?></button>
-            <div style="display:flex;gap:8px">
-              <button type="button" class="btn sm" data-modal-close>Close</button>
-              <?php if ($cfTotalSteps > 1): ?>
-                <button type="button" class="btn sm primary" data-cf-next>Next &rarr;</button>
-              <?php endif; ?>
-            </div>
-          </div>
-          <div id="cf-voucher-box" hidden style="margin-top:8px;padding-top:12px;border-top:1px solid var(--line, #e2e8f0)">
-            <form method="post" class="stack">
-              <?= csrf_field() ?>
-              <input type="hidden" name="id" value="<?= $id ?>">
-              <input type="hidden" name="action" value="apply_staff_discount">
-              <input type="hidden" name="from_counter_modal" value="1">
-              <div class="grid-form two-col">
-                <label><span>Resort voucher <small class="muted">(optional)</small></span>
-                  <input type="text" name="resort_voucher_code" list="staff-rv-list" value="<?= h($rvCode) ?>" maxlength="30" placeholder="Leave blank for none" style="text-transform:uppercase">
-                </label>
-                <label><span>Platform voucher <small class="muted">(optional)</small></span>
-                  <input type="text" name="platform_voucher_code" list="staff-pv-list" value="<?= h($pvCode) ?>" maxlength="30" placeholder="Leave blank for none" style="text-transform:uppercase">
-                </label>
-              </div>
-              <label><span>Over-the-counter discount</span>
-                <select name="discount_choice">
-                  <option value="none"<?= $curChoice === 'none' ? ' selected' : '' ?>>No discount (full regular price)</option>
-                  <option value="Senior"<?= $curChoice === 'Senior' ? ' selected' : '' ?>>RA 9994 Senior Citizen (20% off + 12% VAT-exempt)</option>
-                  <option value="PWD"<?= $curChoice === 'PWD' ? ' selected' : '' ?>>PWD Statutory Discount (20% off + 12% VAT-exempt)</option>
-                </select>
-              </label>
-              <label><span>Verified Senior / PWD Count <small class="muted">(out of <?= $totalPax ?>)</small></span>
-                <input type="number" name="verified_senior_count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1">
-              </label>
-              <label><span>Approval note <small class="muted">(optional)</small></span>
-                <input name="discount_note" value="<?= h((string)($res['discount_note'] ?? '')) ?>" maxlength="255" placeholder="e.g. Verified over the counter">
-              </label>
-              <div class="modal-actions">
-                <button class="btn sm primary" type="submit">Apply &amp; approve</button>
-              </div>
-            </form>
+            <button type="button" class="btn sm" data-modal-close>Close</button>
+            <?php if ($cfTotalSteps > 1): ?>
+              <button type="button" class="btn sm primary" data-cf-next>Next &rarr;</button>
+            <?php endif; ?>
           </div>
         <?php endif; ?>
       </div>
@@ -1450,20 +1414,20 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
     tabs.forEach(function (t, ti) { t.addEventListener('click', function () { showStep(ti); }); });
     modal.querySelectorAll('[data-cf-next]').forEach(function (b) { b.addEventListener('click', function () { showStep(idx + 1); }); });
     modal.querySelectorAll('[data-cf-prev]').forEach(function (b) { b.addEventListener('click', function () { showStep(idx - 1); }); });
-    var tvBtn = document.getElementById('cf-toggle-voucher');
-    var vBox = document.getElementById('cf-voucher-box');
-    if (tvBtn && vBox) {
-      tvBtn.addEventListener('click', function () { vBox.hidden = !vBox.hidden; });
-    }
     var srCntIn = document.getElementById('cf-sr-count');
+    var srSumEl = document.getElementById('cf-sr-summary');
+    var srAppBtn = document.getElementById('cf-sr-approve-btn');
     var holderCbs = [].slice.call(modal.querySelectorAll('.cf-holder-cb'));
-    if (srCntIn && holderCbs.length) {
-      holderCbs.forEach(function (cb) {
-        cb.addEventListener('change', function () {
-          var n = holderCbs.filter(function (c) { return c.checked; }).length;
-          if (n > 0) srCntIn.value = String(n);
-        });
-      });
+    function syncHolders() {
+      if (!srCntIn || !holderCbs.length) return;
+      var n = holderCbs.filter(function (c) { return c.checked; }).length;
+      srCntIn.value = String(n);
+      if (srSumEl) srSumEl.textContent = n + ' of ' + holderCbs.length + ' guests verified';
+      if (srAppBtn) srAppBtn.disabled = (n === 0);
+    }
+    if (holderCbs.length) {
+      holderCbs.forEach(function (cb) { cb.addEventListener('change', syncHolders); });
+      syncHolders();
     }
     <?php if ($reopenCounterModal): ?>
     window.addEventListener('DOMContentLoaded', function () {
