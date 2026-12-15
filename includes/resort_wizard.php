@@ -680,18 +680,18 @@ $title = $isApply
     : ($res ? 'Set up ' . $res['name'] : 'Add a resort');
 
 if ($isApply) {
-    site_start($title, 'apply', 'apply-page');
+    site_start($title, 'apply', 'apply-wizard');
     ?>
-<div class="page-head">
+<div class="ph-back-row">
+  <a class="btn sm page-back" href="resorts.php">&larr; Back to resorts</a>
+  <?php if ($res): ?><a class="btn sm" href="<?= h($self) ?>?new=1">Start a new application</a><?php endif; ?>
+</div>
+<header class="admin-head">
   <div>
     <h1><?= h($title) ?></h1>
     <p class="muted">Step <?= $step ?> of <?= count($STEPS) ?>: <?= h($STEPS[$step][1]) ?></p>
   </div>
-  <div class="head-actions">
-    <?php if ($res): ?><a class="btn sm" href="<?= h($self) ?>?new=1">Start a new application</a><?php endif; ?>
-    <a class="btn sm" href="resorts.php">&larr; Back to resorts</a>
-  </div>
-</div>
+</header>
 <?php
 } else {
     admin_start($title, 'resorts');

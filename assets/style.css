@@ -19544,3 +19544,10 @@ body.site.account-page .acct-logout-bar .btn { min-width: 160px; }
 body.site.account-page .acct-logout-bar { margin: 32px 0 12px; }
 body.site.account-page .acct-logout-bar .btn { min-width: 200px; min-height: 44px; padding: 10px 28px; background: #b91c1c; border-color: #b91c1c; color: #ffffff; font-weight: 600; box-shadow: 0 2px 8px rgba(185, 28, 28, 0.22); }
 body.site.account-page .acct-logout-bar .btn:hover, body.site.account-page .acct-logout-bar .btn:focus-visible { background: #991b1b; border-color: #991b1b; color: #ffffff; }
+
+/* Resort application wizard (apply_resort.php) — matches admin/resort_new.php layout */
+body.site.apply-wizard .ph-back-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 0 8px; }
+body.site.apply-wizard .admin-head { margin: 0 0 18px; }
+body.site.apply-wizard .admin-head h1 { margin: 0; font-family: var(--display); font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 600; letter-spacing: -0.02em; }
+body.site.apply-wizard .admin-head p { margin: 4px 0 0; }
+body.site.apply-wizard .wiz-panel { margin-bottom: 18px; }
