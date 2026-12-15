@@ -149,6 +149,46 @@ function wiz_count(PDO $pdo, string $table, int $rid): int
     return (int)$stmt->fetchColumn();
 }
 
+/** Save multi-photo uploads for a room type or cottage into assets/rooms/<resort-slug>/<item-slug>-<n>.<ext>. */
+function wiz_save_multi_photos(?array $up, string $resortSlug, string $itemName): void
+{
+    if (!$up || !is_array($up['name'] ?? null) || $resortSlug === '' || $itemName === '') {
+        return;
+    }
+    $newSlug = slugify($itemName);
+    if ($newSlug === '') {
+        return;
+    }
+    $roomDir  = __DIR__ . '/../assets/rooms/' . $resortSlug;
+    $existing = is_dir($roomDir) ? (glob($roomDir . '/' . $newSlug . '-*') ?: []) : [];
+    $nextNum  = 1;
+    foreach ($existing as $ep) {
+        if (preg_match('/^' . preg_quote($newSlug, '/') . '-(\d+)\.(jpe?g|png|webp)$/i', basename($ep), $em)) {
+            $nextNum = max($nextNum, (int)$em[1] + 1);
+        }
+    }
+    foreach ($up['name'] as $idx => $_) {
+        $err = $up['error'][$idx] ?? UPLOAD_ERR_NO_FILE;
+        if ($err === UPLOAD_ERR_NO_FILE) { continue; }
+        if (in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($up['size'][$idx] ?? 0) > 8 * 1024 * 1024) {
+            throw new RuntimeException('Each photo must be under 8 MB.');
+        }
+        if ($err !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('One of the photos could not be uploaded.');
+        }
+        $inf = @getimagesize($up['tmp_name'][$idx]);
+        $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$inf[2] ?? 0] ?? null;
+        if (!$ext) {
+            throw new RuntimeException('Use JPG, PNG, or WebP photos only.');
+        }
+        if (!is_dir($roomDir) && !mkdir($roomDir, 0755, true)) {
+            throw new RuntimeException('Could not create the photos folder.');
+        }
+        move_uploaded_file($up['tmp_name'][$idx], $roomDir . '/' . $newSlug . '-' . $nextNum . '.' . $ext);
+        $nextNum++;
+    }
+}
+
 /** One input of a small form, filled from $vals (what was just posted) when there is something. */
 function wiz_field(array $f, array $vals): void
 {
@@ -275,8 +315,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new RuntimeException('Max guests must be between 1 and 100.');
                     }
                 }
-                $pdo->prepare('INSERT INTO building (resort_id, name, structure_type, booking_mode, exclusive_rate, max_guests, description) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$rid, $data['name'], $sType, $bMode, ($exRate !== '' && is_numeric($exRate)) ? (float)$exRate : null, max(1, $maxG), $data['description']]);
+                $bPhotoPath = null;
+                $bf = $_FILES['photo'] ?? null;
+                if ($bf && ($bf['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                    if (in_array($bf['error'] ?? 0, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($bf['size'] ?? 0) > 8 * 1024 * 1024) {
+                        throw new RuntimeException('Structure photo must be under 8 MB.');
+                    }
+                    if (($bf['error'] ?? 0) !== UPLOAD_ERR_OK) {
+                        throw new RuntimeException('Could not upload the structure photo.');
+                    }
+                    $inf = @getimagesize($bf['tmp_name']);
+                    $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$inf[2] ?? 0] ?? null;
+                    if (!$ext) {
+                        throw new RuntimeException('Use JPG, PNG, or WebP photos only.');
+                    }
+                    $bDir = __DIR__ . '/../assets/buildings';
+                    if (!is_dir($bDir) && !mkdir($bDir, 0755, true)) {
+                        throw new RuntimeException('Could not create the buildings photo folder.');
+                    }
+                    $bFile = ($res['slug'] ?: ('resort-' . $rid)) . '-' . uniqid() . '.' . $ext;
+                    if (move_uploaded_file($bf['tmp_name'], $bDir . '/' . $bFile)) {
+                        $bPhotoPath = 'buildings/' . $bFile;
+                    }
+                }
+                $pdo->prepare('INSERT INTO building (resort_id, name, structure_type, booking_mode, exclusive_rate, max_guests, description, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$rid, $data['name'], $sType, $bMode, ($exRate !== '' && is_numeric($exRate)) ? (float)$exRate : null, max(1, $maxG), $data['description'], $bPhotoPath]);
                 flash(h($sType) . ' added.');
                 redirect($to($step));
             } elseif ($action === 'remove_building') {
@@ -293,6 +356,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $pdo->prepare('INSERT INTO room_type (resort_id, building_id, type_name, max_occupancy, base_rate, description) VALUES (?, ?, ?, ?, ?, ?)')
                     ->execute([$rid, $tBid, $data['type_name'], $data['max_occupancy'], $data['base_rate'], $data['description']]);
+                wiz_save_multi_photos($_FILES['room_photos'] ?? null, (string)($res['slug'] ?? ''), (string)$data['type_name']);
                 flash('Room type added.');
                 redirect($to($step));
             } elseif ($action === 'remove_type') {
@@ -356,38 +420,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('INSERT INTO ' . $L['table'] . ' (resort_id, ' . implode(', ', $cols) . ') VALUES (?, ' . implode(', ', array_fill(0, count($cols), '?')) . ')')
                 ->execute(array_merge([$rid], array_values($data)));
             if (!empty($L['photo_field']) && !empty($res['slug']) && !empty($data['item_name'])) {
-                $up = $_FILES[$L['photo_field']] ?? null;
-                if ($up && is_array($up['name'] ?? null)) {
-                    $newSlug = slugify((string)$data['item_name']);
-                    $roomDir = __DIR__ . '/../assets/rooms/' . $res['slug'];
-                    $existing = ($newSlug !== '' && is_dir($roomDir)) ? (glob($roomDir . '/' . $newSlug . '-*') ?: []) : [];
-                    $nextNum = 1;
-                    foreach ($existing as $ep) {
-                        if (preg_match('/^' . preg_quote($newSlug, '/') . '-(\d+)\.(jpe?g|png|webp)$/i', basename($ep), $em)) {
-                            $nextNum = max($nextNum, (int)$em[1] + 1);
-                        }
-                    }
-                    foreach ($up['name'] as $idx => $origName) {
-                        $err = $up['error'][$idx] ?? UPLOAD_ERR_NO_FILE;
-                        if ($err === UPLOAD_ERR_NO_FILE) { continue; }
-                        if (in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($up['size'][$idx] ?? 0) > 8 * 1024 * 1024) {
-                            throw new RuntimeException('Each cottage photo must be under 8 MB.');
-                        }
-                        if ($err !== UPLOAD_ERR_OK) {
-                            throw new RuntimeException('One of the cottage photos could not be uploaded.');
-                        }
-                        $inf = @getimagesize($up['tmp_name'][$idx]);
-                        $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$inf[2] ?? 0] ?? null;
-                        if (!$ext) {
-                            throw new RuntimeException('Use JPG, PNG, or WebP photos only.');
-                        }
-                        if (!is_dir($roomDir) && !mkdir($roomDir, 0755, true)) {
-                            throw new RuntimeException('Could not create the cottage photos folder.');
-                        }
-                        move_uploaded_file($up['tmp_name'][$idx], $roomDir . '/' . $newSlug . '-' . $nextNum . '.' . $ext);
-                        $nextNum++;
-                    }
-                }
+                wiz_save_multi_photos($_FILES[$L['photo_field']] ?? null, (string)$res['slug'], (string)$data['item_name']);
             }
             flash($L['singular'] . ' added. Add another, or continue when you are done.');
             redirect($to($step));
@@ -631,8 +664,7 @@ if ($step === 1):
 <section class="panel wiz-panel">
   <div class="panel-head"><h2>1 · Structures / Buildings <small class="muted">(<?= count($buildingsList) ?>)</small></h2></div>
   <p class="panel-note">Add multi-room buildings (e.g. “Main Wing”) or standalone units (e.g. “Nipa Hut 1”, “Resthouse”, “Beach Villa”).</p>
-  <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
-  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
+  <form method="post" enctype="multipart/form-data" class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_building">
     <label><span>Name</span><input name="name" maxlength="80" placeholder="e.g. Main Building, Nipa Hut 1, Resthouse" required></label>
     <label><span>Structure type</span>
@@ -657,6 +689,7 @@ if ($step === 1):
       <label><span>Max guests</span><input type="number" name="max_guests" value="4" min="1" max="100" step="1"></label>
     </div>
     <label class="wide"><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Near the beachfront"></label>
+    <label class="wide"><span>Photo <small class="muted">(optional, JPG/PNG/WebP)</small></span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
     <div class="actions wide"><button class="btn primary" type="submit">Add structure</button></div>
   </form>
   <script>
@@ -694,8 +727,7 @@ if ($step === 1):
   <?php if (!$multiBuildings): ?>
     <p class="panel-note">Add a <strong>Multi-room</strong> building above to create room types, or skip to the next step if you only have single standalone units.</p>
   <?php else: ?>
-  <?php $hasWizUpload = !empty($L['fields']) && (bool)array_filter($L['fields'], fn($f) => ($f['type'] ?? '') === 'file_multi'); ?>
-  <form method="post"<?= $hasWizUpload ? ' enctype="multipart/form-data"' : '' ?> class="grid-form">
+  <form method="post" enctype="multipart/form-data" class="grid-form">
     <?= csrf_field() ?><?= $hid ?><?= $stepField ?><input type="hidden" name="action" value="add_type">
     <label><span>Room type name</span><input name="type_name" maxlength="60" placeholder="e.g. Deluxe Sea View" required></label>
     <label><span>Building</span>
@@ -708,6 +740,7 @@ if ($step === 1):
     <label><span>Max guests</span><input type="number" name="max_occupancy" value="2" min="1" max="50" step="1" required></label>
     <label><span>Rate per night</span><input type="number" name="base_rate" min="0" step="0.01" placeholder="2500.00" required></label>
     <label class="wide"><span>Short description <small class="muted">(optional)</small></span><input name="description" maxlength="300" placeholder="e.g. Queen bed, balcony"></label>
+    <label class="wide"><span>Room photos <small class="muted">(optional, multiple JPG/PNG/WebP)</small></span><input type="file" name="room_photos[]" accept="image/jpeg,image/png,image/webp" multiple></label>
     <div class="actions wide"><button class="btn primary" type="submit">Add room type</button></div>
   </form>
   <?php endif; ?>
