@@ -451,9 +451,9 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
         $nav = ['rooms' => [ru('rooms.php'), 'Stays'], 'pricelist' => [ru('pricelist.php'), 'Price list'],
                 'reviews' => [ru('reviews.php'), 'Reviews']];
     } elseif ($isHome) {
-        $nav = ['all' => ['resorts.php', 'Resorts'], 'how' => ['#how', 'How it works'], 'reviews' => ['#reviews', 'Reviews'], 'booking' => ['booking.php', 'Manage booking']];
+        $nav = ['all' => ['resorts.php', 'Resorts'], 'how' => ['#how', 'How it works'], 'reviews' => ['#reviews', 'Reviews']];
     } else {
-        $nav = ['all' => ['resorts.php', 'Resorts'], 'booking' => ['booking.php', 'Manage booking']];
+        $nav = ['all' => ['resorts.php', 'Resorts']];
     }
     // Resort pages keep the navbar focused on the resort itself (no "Log in" or "My account" link).
     // The showcase homepage puts auth actions cleanly in the right CTA cluster.
@@ -583,7 +583,6 @@ function site_end(): void
       <?php endif; ?>
       <a href="resorts.php">All resorts</a>
       <a href="apply_resort.php">List your resort</a>
-      <a href="<?= h(ru('booking.php')) ?>">Manage booking</a>
       <?php if (!empty($_SESSION['guest_id'])): ?><a href="<?= h(ru('account.php')) ?>">My account</a><?php else: ?><a href="<?= h(ru('login.php')) ?>">Log in</a> <a href="<?= h(ru('register.php')) ?>">Create account</a><?php endif; ?>
     </div>
     <?php if ($resort): ?>
