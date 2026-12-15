@@ -361,7 +361,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Payment voided. It stays on the record but no longer counts.');
 
         } elseif ($action === 'approve_discount') {
-            $note = trim((string)($_POST['discount_note'] ?? ''));
+            $note    = trim((string)($_POST['discount_note'] ?? ''));
+            $holders = array_values(array_filter(array_map(fn($x) => trim((string)$x), (array)($_POST['senior_id_holders'] ?? []))));
+            if ($holders) {
+                $hText = 'IDs: ' . implode(', ', $holders);
+                $note  = mb_substr($note !== '' ? ($hText . ' · ' . $note) : $hText, 0, 255);
+            }
             $overTheCounter = [
                 'verified_senior_count'  => (int)($_POST['verified_senior_count'] ?? ($res['claimed_senior_count'] ?: 1)),
                 'overpayment_resolution' => trim((string)($_POST['overpayment_resolution'] ?? ($res['overpayment_resolution'] ?? ''))),
@@ -1245,9 +1250,26 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
               <input type="hidden" name="action" value="approve_discount">
               <input type="hidden" name="from_counter_modal" value="1">
               <p class="muted" style="margin:0">Claimed Senior/PWD: <strong><?= $claimedSrCnt ?>/<?= $totalPax ?> pax</strong> · Discounted total: <strong><?= h(money($raCalc['final_discounted_total'])) ?></strong></p>
-              <label><span>Verified Senior / PWD IDs <small class="muted">(max <?= $totalPax ?>)</small></span>
-                <input type="number" name="verified_senior_count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1" required>
+              <label><span>How many Senior / PWD discounts? <small class="muted">(max <?= $totalPax ?>)</small></span>
+                <input type="number" name="verified_senior_count" id="cf-sr-count" value="<?= $verifiedSrCnt > 0 ? $verifiedSrCnt : $claimedSrCnt ?>" min="1" max="<?= $totalPax ?>" step="1" required>
               </label>
+              <div>
+                <span style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">To whom does it belong?</span>
+                <div style="display:flex;flex-direction:column;gap:4px;max-height:140px;overflow:auto;padding:8px 10px;border:1px solid var(--line, #e2e8f0);border-radius:8px;background:#f8fafc">
+                  <?php
+                    $allHolders = [$leadGuestDisplay . ' (Lead)'];
+                    foreach ($companions as $comp) {
+                        $allHolders[] = format_name_inv((string)$comp['last_name'], (string)$comp['first_name'], (string)($comp['middle_name'] ?? '')) . ' (' . ($comp['guest_type'] ?? 'Guest') . ')';
+                    }
+                    foreach ($allHolders as $hi => $hLabel):
+                  ?>
+                    <label class="check" style="margin:0">
+                      <input type="checkbox" name="senior_id_holders[]" value="<?= h($hLabel) ?>" class="cf-holder-cb"<?= $hi < $claimedSrCnt ? ' checked' : '' ?>>
+                      <span><?= h($hLabel) ?></span>
+                    </label>
+                  <?php endforeach; ?>
+                </div>
+              </div>
               <div class="modal-actions" style="justify-content:space-between">
                 <button type="button" class="btn sm danger" data-form-open="reject-discount-modal">Reject</button>
                 <div style="display:flex;gap:8px">
@@ -1411,6 +1433,16 @@ admin_start('Reservation ' . $res['booking_ref'], 'reservations');
     tabs.forEach(function (t, ti) { t.addEventListener('click', function () { showStep(ti); }); });
     modal.querySelectorAll('[data-cf-next]').forEach(function (b) { b.addEventListener('click', function () { showStep(idx + 1); }); });
     modal.querySelectorAll('[data-cf-prev]').forEach(function (b) { b.addEventListener('click', function () { showStep(idx - 1); }); });
+    var srCntIn = document.getElementById('cf-sr-count');
+    var holderCbs = [].slice.call(modal.querySelectorAll('.cf-holder-cb'));
+    if (srCntIn && holderCbs.length) {
+      holderCbs.forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          var n = holderCbs.filter(function (c) { return c.checked; }).length;
+          if (n > 0) srCntIn.value = String(n);
+        });
+      });
+    }
     <?php if ($reopenCounterModal): ?>
     window.addEventListener('DOMContentLoaded', function () {
       var btn = document.getElementById('open-counter-flow-btn');
