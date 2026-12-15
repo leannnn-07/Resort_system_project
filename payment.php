@@ -252,7 +252,7 @@ $step1Url = $canEditStep1
 $topBackHref  = $canEditStep1 ? $step1Url : $backUrl;
 $topBackLabel = $canEditStep1 ? 'Back to your details' : ($isTripPay ? 'Back to trip' : 'Back to booking');
 
-site_start($headingLabel, $isTripPay ? 'trip' : 'booking', 'no-nav');
+site_start($headingLabel, $isTripPay ? 'trip' : 'booking');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">

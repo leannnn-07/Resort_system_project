@@ -578,7 +578,7 @@ if ($pending) {
     }
 }
 
-site_start('Your details', 'rooms', 'no-nav');
+site_start('Your details', 'rooms');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">

@@ -119,7 +119,7 @@ if ($res && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') ==
     redirect(($_POST['back'] ?? '') === 'account' && !empty($_SESSION['guest_id']) ? 'account.php#bookings' : 'booking.php?ref=' . urlencode($ref));
 }
 
-site_start($res ? 'Booking ' . $ref : 'Manage booking', 'booking', $res ? 'no-nav' : '');
+site_start($res ? 'Booking ' . $ref : 'Manage booking', 'booking');
 
 // ---------- Lookup form ----------
 if (!$res):

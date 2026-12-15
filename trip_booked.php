@@ -82,7 +82,7 @@ if ($justBooked) {
     unset($_SESSION['just_booked_trip']);
 }
 
-site_start('Trip ' . $code, 'trip', 'no-nav');
+site_start('Trip ' . $code, 'trip');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">

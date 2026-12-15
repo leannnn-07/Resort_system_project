@@ -351,7 +351,7 @@ if ($pending) {
 }
 $back = urlencode('trip_checkout.php');
 
-site_start('Book your trip', 'trip', 'no-nav');
+site_start('Book your trip', 'trip');
 ?>
 <div class="page-head has-back">
   <div class="ph-left">
