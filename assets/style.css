@@ -19638,3 +19638,196 @@ body.site.privacy .privacy-sheet a:focus-visible {
     padding-top: 20px;
   }
 }
+
+/* Login Page Folio Polish (login.php · DESIGN.md tokens) */
+body.site.login {
+  background: var(--mg-paper, #f7f3ec);
+  color: var(--mg-ink, #091b28);
+  font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+body.site.login .auth-shell {
+  max-width: 960px;
+  margin: 28px auto 24px;
+  border-radius: 3px;
+  border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+  background: var(--mg-surface, #ffffff);
+  box-shadow: none;
+  overflow: hidden;
+}
+body.site.login .auth-visual {
+  border-radius: 0;
+  background-color: var(--mg-abyss, #071926);
+}
+body.site.login .auth-v-badge {
+  border-radius: 3px;
+  background: rgba(7, 25, 38, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+body.site.login .auth-v-body h2 {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  color: #ffffff;
+}
+body.site.login .auth-perks {
+  color: var(--mg-abyss-body, #cbd9e2);
+}
+body.site.login .auth-pane {
+  padding: 32px 36px;
+  background: var(--mg-surface, #ffffff);
+}
+body.site.login .auth-tabs {
+  background: var(--mg-sand, #efe9de);
+  border-radius: 3px;
+  padding: 4px;
+  border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+}
+body.site.login .auth-tabs a {
+  border-radius: 2px;
+  color: var(--mg-ink-muted, #425464);
+  font-weight: 600;
+}
+body.site.login .auth-tabs a[aria-current="page"] {
+  background: var(--mg-surface, #ffffff);
+  color: var(--mg-ink, #091b28);
+  box-shadow: none;
+  border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+}
+body.site.login .auth-head h1 {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.9rem, 3vw, 2.45rem);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  color: var(--mg-ink, #091b28);
+}
+body.site.login .auth-head p.muted {
+  color: var(--mg-ink-muted, #425464);
+  font-size: 15px;
+}
+body.site.login .auth-form label > span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mg-ink-muted, #425464);
+}
+body.site.login .auth-form input[type="email"],
+body.site.login .auth-form input[type="password"],
+body.site.login .auth-form input[type="text"] {
+  border-radius: 3px;
+  border: 1px solid var(--mg-line-strong, rgba(9, 27, 40, 0.24));
+  background: var(--mg-surface, #ffffff);
+  color: var(--mg-ink, #091b28);
+  font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  min-height: 44px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+body.site.login .auth-form input:focus {
+  outline: none;
+  border-color: var(--mg-reef, #065a6b);
+  background: #faf6ef;
+  box-shadow: none;
+}
+body.site.login .auth-forgot,
+body.site.login .auth-foot a {
+  color: var(--mg-reef, #065a6b);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+body.site.login .auth-forgot:hover,
+body.site.login .auth-foot a:hover {
+  color: var(--mg-ochre, #a84217);
+}
+body.site.login .notice.error {
+  border-radius: 3px;
+  border: 1px solid rgba(158, 42, 31, 0.32);
+  background: #fdf2f0;
+  color: #9e2a1f;
+  font-size: 14px;
+}
+body.site.login .auth-submit {
+  height: 48px;
+  border-radius: 3px;
+  background: var(--mg-ochre, #a84217);
+  border-color: var(--mg-ochre, #a84217);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 15px;
+}
+body.site.login .auth-submit:hover {
+  background: var(--mg-ochre-hover, #8d3510);
+  border-color: var(--mg-ochre-hover, #8d3510);
+}
+body.site.login .auth-foot {
+  border-top: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+  padding-top: 16px;
+  margin-top: 18px;
+  color: var(--mg-ink-muted, #425464);
+}
+body.site.login .auth-staff-dir {
+  max-width: 960px;
+  margin: 0 auto 48px;
+  padding: 24px 28px;
+  border-radius: 3px;
+  border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+  background: var(--mg-surface, #ffffff);
+  box-shadow: none;
+}
+body.site.login .auth-dir-head {
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+}
+body.site.login .auth-dir-head h2 {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  font-size: 1.55rem;
+  font-weight: 600;
+  color: var(--mg-ink, #091b28);
+  margin: 0;
+}
+body.site.login .auth-dir-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+body.site.login .auth-dir-group {
+  border-radius: 3px;
+  border: 1px solid var(--mg-line, rgba(9, 27, 40, 0.13));
+  background: #faf8f4;
+  padding: 14px 16px;
+}
+body.site.login .auth-dir-group h3 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mg-ink, #091b28);
+  margin: 0 0 10px;
+}
+body.site.login .auth-dir-email {
+  color: var(--mg-reef, #065a6b);
+}
+body.site.login .auth-dir-email:hover {
+  color: var(--mg-ochre, #a84217);
+}
+@media (max-width: 640px) {
+  body.site.login .auth-shell {
+    margin: 16px auto 18px;
+  }
+  body.site.login .auth-pane {
+    padding: 22px 20px;
+  }
+  body.site.login .auth-staff-dir {
+    padding: 18px 16px;
+    margin-bottom: 36px;
+  }
+}
+body.site.login { max-width: none; margin: 0; padding: 0; }
