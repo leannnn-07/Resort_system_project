@@ -77,8 +77,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Your account is ready. Welcome, ' . $d['first_name'] . '!');
             redirect($next);
         } elseif ($pending && $action === 'resend') {
-            if (code_wait('register') > 0) {
-                throw new RuntimeException('Please wait a minute before asking for another code.');
+            if (($wait = code_wait('register')) > 0) {
+                throw new RuntimeException('Please wait ' . $wait . ' seconds before requesting another code.');
             }
             $p = $pending;
             if ($p['real']) {
@@ -156,7 +156,7 @@ $backUrl = auth_back_url();
         <button class="btn primary auth-submit" type="submit">Verify &amp; create account</button>
       </form>
       <div class="auth-sub-actions">
-        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="resend"><input type="hidden" name="next" value="<?= h($next) ?>"><button class="link" type="submit">Resend code</button></form>
+        <?= code_resend_widget('register', '<input type="hidden" name="next" value="' . h($next) . '">') ?>
         <span class="muted">·</span>
         <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="next" value="<?= h($next) ?>"><button class="link" type="submit">Change email</button></form>
       </div>

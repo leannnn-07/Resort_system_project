@@ -155,11 +155,64 @@ function code_cancel(string $kind): void
     unset($_SESSION['codes'][$kind]);
 }
 
-/** Seconds before another code may be requested (0 = now). */
+/** Seconds before another code may be requested (0 = now, 2-minute cooldown). */
 function code_wait(string $kind): int
 {
     $p = code_pending($kind);
-    return $p ? max(0, 60 - (time() - (int)$p['sent_at'])) : 0;
+    return $p ? max(0, 120 - (time() - (int)$p['sent_at'])) : 0;
+}
+
+/** Render a live 2-minute countdown timer + "Resend another code" button for OTP verification forms. */
+function code_resend_widget(string $kind, string $extraInputsHtml = ''): string
+{
+    $wait = code_wait($kind);
+    $uid  = 'otp-resend-' . preg_replace('/[^a-z0-9_-]/i', '', $kind);
+    $mm   = intdiv($wait, 60);
+    $ss   = str_pad((string)($wait % 60), 2, '0', STR_PAD_LEFT);
+    ob_start();
+    ?>
+    <div class="otp-resend-wrap" id="<?= h($uid) ?>" data-otp-wait="<?= (int)$wait ?>">
+      <span class="muted otp-timer-text" data-otp-timer<?= $wait > 0 ? '' : ' hidden' ?>>
+        Resend another code in <strong data-otp-clock><?= $mm . ':' . $ss ?></strong>
+      </span>
+      <form method="post" class="otp-resend-form" style="display:inline">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="resend">
+        <?= $extraInputsHtml ?>
+        <button class="link" type="submit" data-otp-btn<?= $wait > 0 ? ' disabled hidden' : '' ?>>Resend another code</button>
+      </form>
+    </div>
+    <script>
+    (function () {
+      var wrap = document.getElementById(<?= json_encode($uid) ?>);
+      if (!wrap) return;
+      var left = parseInt(wrap.getAttribute('data-otp-wait') || '0', 10);
+      var timerEl = wrap.querySelector('[data-otp-timer]');
+      var clockEl = wrap.querySelector('[data-otp-clock]');
+      var btnEl   = wrap.querySelector('[data-otp-btn]');
+      function render() {
+        if (left <= 0) {
+          if (timerEl) timerEl.hidden = true;
+          if (btnEl) { btnEl.disabled = false; btnEl.hidden = false; }
+          return false;
+        }
+        var m = Math.floor(left / 60);
+        var s = String(left % 60).padStart(2, '0');
+        if (clockEl) clockEl.textContent = m + ':' + s;
+        if (timerEl) timerEl.hidden = false;
+        if (btnEl) { btnEl.disabled = true; btnEl.hidden = true; }
+        return true;
+      }
+      if (render()) {
+        var iv = setInterval(function () {
+          left--;
+          if (!render()) clearInterval(iv);
+        }, 1000);
+      }
+    })();
+    </script>
+    <?php
+    return (string)ob_get_clean();
 }
 
 /** Check what the guest typed. Returns the stored payload on success. Throws RuntimeException otherwise. */

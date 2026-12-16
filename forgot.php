@@ -56,8 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Password changed. Log in with your new password.');
             redirect(ru('login.php'));
         } elseif ($pending && $action === 'resend') {
-            if (code_wait('reset') > 0) {
-                throw new RuntimeException('Please wait a minute before asking for another code.');
+            if (($wait = code_wait('reset')) > 0) {
+                throw new RuntimeException('Please wait ' . $wait . ' seconds before requesting another code.');
             }
             code_issue($pdo, 'reset', $pending['email'], $pending['first'], $pending['payload'], (bool)$pending['real']);
             $pending = code_pending('reset');
@@ -110,7 +110,7 @@ site_start('Forgot password', 'account');
       <button class="btn primary auth-submit" type="submit">Update password</button>
     </form>
     <div class="auth-sub-actions">
-      <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="resend"><button class="link" type="submit">Resend code</button></form>
+      <?= code_resend_widget('reset') ?>
       <span class="muted">·</span>
       <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><button class="link" type="submit">Use another email</button></form>
     </div>
