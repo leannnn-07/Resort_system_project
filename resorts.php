@@ -146,8 +146,8 @@ endif;
   <div class="hs-inner">
     <div class="hs-head">
       <div>
-        <h1>Find a resort cottage</h1>
-        <p class="hs-sub">Pick a date and group size to see available cottages and rooms in Zamboanga City.</p>
+        <h1>Find your next resort stay</h1>
+        <p class="hs-sub">Pick a date and group size to explore available rooms, cottages, pools, and private resorts in Zamboanga City.</p>
       </div>
       <?php if ($heroSlides): ?>
         <a class="hs-credit" data-hs-credit href="<?= h($heroSlides[0]['href']) ?>">
