@@ -273,6 +273,26 @@ function crud_page(PDO $pdo, array $c): void
                     $pdo->prepare("DELETE FROM $table WHERE $pk = ?$and")->execute([(int)($_POST[$pk] ?? 0)]);
                     flash($c['singular'] . ' deleted.');
                 }
+            } elseif ($action === 'permanent_delete' && !empty($c['allow_permanent_delete'])) {
+                $delId = (int)($_POST[$pk] ?? 0);
+                if (!empty($c['protect_self']) && $delId === (int)($_SESSION['staff_id'] ?? 0)) {
+                    throw new RuntimeException('You can’t delete the account you’re signed in with.');
+                }
+                if ($table === 'staff') {
+                    crud_staff_guard($pdo, $staffMember, $delId, 'archive');
+                    $pdo->beginTransaction();
+                    $pdo->prepare('UPDATE reservation SET staff_id = NULL WHERE staff_id = ?')->execute([$delId]);
+                    $pdo->prepare('UPDATE payment SET recorded_by_staff_id = NULL WHERE recorded_by_staff_id = ?')->execute([$delId]);
+                    $pdo->prepare('UPDATE payment SET verified_by_staff_id = NULL WHERE verified_by_staff_id = ?')->execute([$delId]);
+                    $pdo->prepare('DELETE FROM account_link WHERE staff_id = ?')->execute([$delId]);
+                    $pdo->prepare('DELETE FROM password_reset WHERE staff_id = ?')->execute([$delId]);
+                    $pdo->prepare('DELETE FROM staff_notification_read WHERE staff_id = ?')->execute([$delId]);
+                    $pdo->prepare('DELETE FROM staff WHERE staff_id = ?')->execute([$delId]);
+                    $pdo->commit();
+                } else {
+                    $pdo->prepare("DELETE FROM $table WHERE $pk = ?$and")->execute([$delId]);
+                }
+                flash($c['singular'] . ' permanently deleted.');
             }
         } catch (PDOException $e) {   // must come first: PDOException is a kind of RuntimeException
             $code = (int)($e->errorInfo[1] ?? 0);
@@ -530,7 +550,16 @@ function crud_page(PDO $pdo, array $c): void
                     <?php else: ?>
                     <button class="btn sm danger" type="submit" data-confirm="Are you sure you want to delete this <?= h($one) ?>? This can’t be undone." data-confirm-title="Delete <?= h($one) ?>" data-confirm-ok="Yes, delete" data-confirm-tone="danger">Delete</button>
                     <?php endif; ?>
-                  </form><?php endif; ?>
+                  </form>
+                  <?php if ($archive && !empty($c['allow_permanent_delete']) && !$isSelf): ?>
+                    <form method="post">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="action" value="permanent_delete">
+                      <input type="hidden" name="<?= h($pk) ?>" value="<?= (int)$r[$pk] ?>">
+                      <button class="btn sm danger" type="submit" data-confirm="Permanently delete this <?= h($one) ?>? This cannot be undone." data-confirm-title="Delete <?= h($one) ?>" data-confirm-ok="Yes, delete permanently" data-confirm-tone="danger">Delete</button>
+                    </form>
+                  <?php endif; ?>
+                  <?php endif; ?>
                 </div>
               </td>
             </tr>

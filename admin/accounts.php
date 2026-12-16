@@ -3,7 +3,7 @@ require __DIR__ . '/../includes/crud.php';
 
 // Super admin only: every staff sign-in on the platform (guest accounts are on users.php). Leave "Scope / Resort" on "All resorts (Super admin)" to make another super admin.
 crud_page($pdo, [
-    'title' => 'Staff & admins', 'singular' => 'Account', 'active' => 'admins', 'platform_only' => true, 'protect_self' => true, 'archive' => true, 'archive_col' => 's.archived_at', 'login_toggle' => true,
+    'title' => 'Staff & admins', 'singular' => 'Account', 'active' => 'admins', 'platform_only' => true, 'protect_self' => true, 'archive' => true, 'allow_permanent_delete' => true, 'archive_col' => 's.archived_at', 'login_toggle' => true,
     'table' => 'staff', 'pk' => 'staff_id', 'order' => 'full_name',
     'fields' => [
         ['name' => 'last_name',     'label' => 'Last name',              'type' => 'text',     'required' => true, 'placeholder' => 'e.g. Flores'],

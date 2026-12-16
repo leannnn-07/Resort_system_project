@@ -42,6 +42,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'archive') {
             $pdo->prepare('UPDATE guest SET archived_at = NOW() WHERE guest_id = ? AND archived_at IS NULL')->execute([$gid]);
             flash('Account archived. The guest record and bookings are kept; restore it from Archive.');
+        } elseif ($action === 'delete_permanent') {
+            $resSt = $pdo->prepare('SELECT COUNT(*) FROM reservation WHERE guest_id = ?');
+            $resSt->execute([$gid]);
+            if ((int)$resSt->fetchColumn() > 0) {
+                throw new RuntimeException('This guest has existing booking records, so the account cannot be permanently deleted. Use Archive instead to disable login while keeping booking records.');
+            }
+            $pdo->beginTransaction();
+            $pdo->prepare('DELETE FROM account_link WHERE guest_id = ?')->execute([$gid]);
+            $pdo->prepare('UPDATE review SET guest_id = NULL WHERE guest_id = ?')->execute([$gid]);
+            $pdo->prepare('DELETE FROM guest WHERE guest_id = ?')->execute([$gid]);
+            $pdo->commit();
+            flash('Guest account permanently deleted.');
         } elseif ($action === 'toggle_login') {
             $pdo->prepare('UPDATE guest SET login_enabled = 1 - login_enabled WHERE guest_id = ? AND archived_at IS NULL')->execute([$gid]);
             flash('Login access updated.');
@@ -150,6 +162,12 @@ $qs = $q !== '' ? 'q=' . urlencode($q) : '';
                 <input type="hidden" name="action" value="archive">
                 <input type="hidden" name="guest_id" value="<?= (int)$r['guest_id'] ?>">
                 <button class="btn sm danger" type="submit" data-confirm="Archive this account? They can no longer sign in, but their details and bookings are kept, and it moves to Archive, where you can restore it." data-confirm-title="Archive account" data-confirm-ok="Yes, archive" data-confirm-tone="danger">Archive</button>
+              </form>
+              <form method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="delete_permanent">
+                <input type="hidden" name="guest_id" value="<?= (int)$r['guest_id'] ?>">
+                <button class="btn sm danger" type="submit" data-confirm="Permanently delete this guest account? This cannot be undone." data-confirm-title="Delete account" data-confirm-ok="Yes, delete permanently" data-confirm-tone="danger">Delete</button>
               </form>
             </div>
           </td>

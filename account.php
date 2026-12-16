@@ -7,7 +7,7 @@ optional_resort($pdo);
 
 $guest = require_guest($pdo);
 $gid   = (int)$guest['guest_id'];
-$error = ['profile' => '', 'password' => ''];
+$error = ['profile' => '', 'password' => '', 'account_status' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -52,9 +52,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             flash('Your password was changed.');
             redirect('account.php');
+        } elseif ($action === 'deactivate_account' || $action === 'delete_account') {
+            if (throttle_blocked($pdo, 'account_pw', 6)) {
+                throw new RuntimeException('Too many attempts. Please wait a few minutes and try again.');
+            }
+            $curPw = (string)($_POST['confirm_password'] ?? '');
+            if (!password_verify($curPw, (string)$guest['password_hash'])) {
+                throttle_fail($pdo, 'account_pw');
+                throw new RuntimeException('Your current password isn’t right.');
+            }
+            throttle_clear($pdo, 'account_pw');
+
+            if ($action === 'deactivate_account') {
+                $pdo->prepare('UPDATE guest SET archived_at = NOW(), login_enabled = 0 WHERE guest_id = ?')->execute([$gid]);
+                unset($_SESSION['guest_id'], $_SESSION['guest_name']);
+                session_regenerate_id(true);
+                flash('Your account has been deactivated.');
+                redirect('login.php');
+            }
+
+            $actSt = $pdo->prepare("SELECT COUNT(*) FROM reservation WHERE guest_id = ? AND status IN ('Pending', 'Confirmed', 'Checked-in')");
+            $actSt->execute([$gid]);
+            if ((int)$actSt->fetchColumn() > 0) {
+                throw new RuntimeException('You have active or upcoming bookings. Cancel or complete them first, or deactivate your account instead.');
+            }
+            $allSt = $pdo->prepare('SELECT COUNT(*) FROM reservation WHERE guest_id = ?');
+            $allSt->execute([$gid]);
+            if ((int)$allSt->fetchColumn() > 0) {
+                throw new RuntimeException('Your account is linked to past booking records required by the resort, so it cannot be permanently deleted. You can deactivate your account instead.');
+            }
+
+            $pdo->beginTransaction();
+            $pdo->prepare('DELETE FROM account_link WHERE guest_id = ?')->execute([$gid]);
+            $pdo->prepare('UPDATE review SET guest_id = NULL WHERE guest_id = ?')->execute([$gid]);
+            $pdo->prepare('DELETE FROM guest WHERE guest_id = ?')->execute([$gid]);
+            $pdo->commit();
+
+            unset($_SESSION['guest_id'], $_SESSION['guest_name']);
+            session_regenerate_id(true);
+            flash('Your account has been permanently deleted.');
+            redirect('index.php');
         }
     } catch (RuntimeException $e) {
-        $error[$action === 'password' ? 'password' : 'profile'] = $e->getMessage();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $errKey = $action === 'password'
+            ? 'password'
+            : (in_array($action, ['deactivate_account', 'delete_account'], true) ? 'account_status' : 'profile');
+        $error[$errKey] = $e->getMessage();
         $guest = array_merge($guest, $action === 'profile' ? [
             'first_name' => $first ?? $guest['first_name'], 'middle_name' => $middle ?? ($guest['middle_name'] ?? ''), 'last_name' => $last ?? $guest['last_name'],
             'phone' => $phone ?? $guest['phone'], 'address' => $addr ?? $guest['address'], 'province' => $province ?? ($guest['province'] ?? ''),
@@ -424,6 +470,60 @@ foreach ($statModals as $sm):
       <div class="actions"><button class="btn primary" type="submit" data-confirm="Change your password now?" data-confirm-title="Change password" data-confirm-ok="Yes, change it">Update password</button></div>
     </form>
   </section>
+</div>
+
+<section class="panel stack" id="account-status" style="margin-top:20px">
+  <div class="acct-card-head">
+    <h2>Deactivate or delete account</h2>
+    <p class="muted">Deactivating disables login while keeping your booking history. Deleting permanently removes your account (available when you have no booking records).</p>
+  </div>
+  <?php if ($error['account_status']): ?><div class="notice error" role="alert"><?= h($error['account_status']) ?></div><?php endif; ?>
+  <div class="actions" style="display:flex;flex-wrap:wrap;gap:10px">
+    <button type="button" class="btn" data-form-open="acct-deactivate-modal">Deactivate account</button>
+    <button type="button" class="btn danger" data-form-open="acct-delete-modal">Delete account</button>
+  </div>
+</section>
+
+<div class="modal" id="acct-deactivate-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="acct-deact-title">
+  <div class="modal-card form-card narrow-card">
+    <div class="modal-head">
+      <h2 id="acct-deact-title">Deactivate account</h2>
+      <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+    </div>
+    <form method="post" class="stack">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="deactivate_account">
+      <p class="muted" style="margin:0">You will be signed out and won’t be able to log in unless your account is restored. Existing booking records stay intact.</p>
+      <label><span>Current password</span>
+        <input type="password" name="confirm_password" maxlength="72" autocomplete="current-password" required placeholder="Enter your password to confirm">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-modal-close>Cancel</button>
+        <button type="submit" class="btn primary">Deactivate account</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal" id="acct-delete-modal" data-form-modal role="dialog" aria-modal="true" aria-labelledby="acct-del-title">
+  <div class="modal-card form-card narrow-card">
+    <div class="modal-head">
+      <h2 id="acct-del-title">Delete account permanently</h2>
+      <button type="button" class="modal-x" data-modal-close aria-label="Close">&times;</button>
+    </div>
+    <form method="post" class="stack">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="delete_account">
+      <p class="muted" style="margin:0">This permanently removes your account and cannot be undone.</p>
+      <label><span>Current password</span>
+        <input type="password" name="confirm_password" maxlength="72" autocomplete="current-password" required placeholder="Enter your password to confirm">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-modal-close>Cancel</button>
+        <button type="submit" class="btn danger">Yes, delete permanently</button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <div class="acct-logout-bar">
