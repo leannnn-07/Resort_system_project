@@ -394,6 +394,7 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
     $isLoginPage = ($scriptName === 'login.php');
     $isRegisterPage = ($scriptName === 'register.php');
     $isForgotPage = ($scriptName === 'forgot.php');
+    $isPrivacyPage = ($scriptName === 'privacy.php');
     $isAccountPage = ($scriptName === 'account.php');
     if ($isRoomsPage && !str_contains(' ' . $bodyClass . ' ', ' rooms-page ')) {
         $bodyClass = trim($bodyClass . ' rooms-page');
@@ -478,7 +479,7 @@ function site_start(string $title, string $active = '', string $bodyClass = ''):
 <?php $lpHero = $isHome ? platform_hero_url() : ''; if ($resort && resort_hero() !== '' && str_contains($bodyClass, 'landing')): ?><link rel="preload" as="image" href="<?= h(resort_hero()) ?>"><?php elseif ($lpHero !== ''): ?><link rel="preload" as="image" href="<?= h($lpHero) ?>"><?php endif; ?>
 <?= str_contains(' ' . $bodyClass . ' ', ' apply-page ')
     ? font_links(false, false)
-    : font_links(true, $isHome || $isRoomsPage || $isExclPage || $isPricePage || $isPhotosPage || $isRevPage || $isSearchPage || $isBookPage || $isBookingPage || $isCheckoutPage || $isPaymentPage || $isTripPage || $isTripBookedPage || $isTripCheckoutPage || $isLoginPage || $isRegisterPage || $isForgotPage || $isAccountPage || str_contains(' ' . $bodyClass . ' ', ' landing ') || str_contains(' ' . $bodyClass . ' ', ' platform ') || str_contains(' ' . $bodyClass . ' ', ' room-detail ')) ?>
+    : font_links(true, $isHome || $isRoomsPage || $isExclPage || $isPricePage || $isPhotosPage || $isRevPage || $isSearchPage || $isBookPage || $isBookingPage || $isCheckoutPage || $isPaymentPage || $isTripPage || $isTripBookedPage || $isTripCheckoutPage || $isLoginPage || $isRegisterPage || $isForgotPage || $isPrivacyPage || $isAccountPage || str_contains(' ' . $bodyClass . ' ', ' landing ') || str_contains(' ' . $bodyClass . ' ', ' platform ') || str_contains(' ' . $bodyClass . ' ', ' room-detail ')) ?>
 <link rel="stylesheet" href="<?= h(asset_url('style.css')) ?>">
 <style><?= theme_css() ?></style>
 <script src="<?= h(asset_url('app.js')) ?>" defer></script>
